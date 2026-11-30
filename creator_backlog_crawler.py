@@ -341,6 +341,21 @@ def hook_text(raw_title: str) -> str:
 
 
 _TITLE_SUBJECT_RE = re.compile(r"^(He|She|They|This Guy|This Man|This Scientist)\b", re.IGNORECASE)
+_REPEAT_WORD_RE = re.compile(r"\b([A-Za-z][\w'-]*(?:\s+[A-Za-z][\w'-]*)?)\s+\1\b", re.IGNORECASE)
+
+
+def _tidy_hook_text(text: str) -> str:
+    """Collapses duplicated names and punctuation runs out of a hook.
+
+    Source titles like "CJ Kirk Rides A New Bike?" used to become
+    "Can CJ Kirk CJ Kirk Rides A New Bike? ?" once the name prefix and question
+    packaging were applied, and that is exactly what run #101 uploaded.
+    """
+    out = _strip_packaging(text or "")
+    out = _REPEAT_WORD_RE.sub(r"\1", out)
+    out = re.sub(r"(?:\s*[?!.,])+", lambda m: m.group(0).strip()[0], out)
+    out = re.sub(r"\s+", " ", out).strip(" -–—|:;,")
+    return out
 
 
 def finalize_title(title: Optional[str], fallback: str, creator_info: Dict[str, Any]) -> str:
@@ -352,16 +367,11 @@ def finalize_title(title: Optional[str], fallback: str, creator_info: Dict[str, 
     declarative hook + one shock emoji + the source handle, so anything that
     does not fit is replaced by the already-packaged fallback.
     """
-    fallback = fallback or "Short (@YouTube/YT)"
-    if not isinstance(title, str) or not title.strip():
-        return fallback
-
-    hook = _strip_packaging(title)
-    hook = re.sub(r"\s+", " ", hook).strip()
-    if not hook or hook.endswith("?") or not _TITLE_SUBJECT_RE.match(hook):
-        return fallback
-    if len(hook.split()) < 3:
-        return fallback
+    hook = _tidy_hook_text(title) if isinstance(title, str) else ""
+    if not hook or hook.endswith("?") or not _TITLE_SUBJECT_RE.match(hook) or len(hook.split()) < 3:
+        # The packaged fallback is re-tidied too: when the source title itself
+        # was malformed, returning it untouched kept the malformed title.
+        hook = _tidy_hook_text(fallback) or "He Did Something Wild"
 
     emoji = _first_emoji(creator_info.get("packaging", {}).get("shock_emojis", "😳"))
     handle = creator_info.get("channel_handle", "@YouTube")

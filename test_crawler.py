@@ -259,6 +259,16 @@ class TestTitleHardening(unittest.TestCase):
         self.assertEqual(finalize_title(None, fallback, self.airrack), fallback)
         self.assertEqual(finalize_title("  ", fallback, self.airrack), fallback)
 
+    def test_repeated_creator_name_and_question_marks_are_collapsed(self):
+        # Run #101 published "Can CJ Kirk CJ Kirk Rides A New Bike? ️? (@CJKirk/YT)".
+        cj = {"name": "CJ Kirk", "channel_handle": "@CJKirk",
+              "packaging": {"shock_emojis": "🏍️"}}
+        self.assertEqual(
+            finalize_title("Can CJ Kirk CJ Kirk Rides A New Bike? ️? 🏽️ (@CJKirk/YT)",
+                           "Can CJ Kirk Rides A New Bike? 🏍️ (@CJKirk/YT)", cj),
+            "Can CJ Kirk Rides A New Bike? 🏍 (@CJKirk/YT)",
+        )
+
     def test_finalize_strips_hashtags_and_normalises_packaging(self):
         title = finalize_title(
             "He Cheated Until The Park Banned Me #christisking #2kcommunity 😳 (@Airrack/YT)",

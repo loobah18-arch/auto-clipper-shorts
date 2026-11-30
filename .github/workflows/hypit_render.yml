@@ -243,6 +243,10 @@ jobs:
 
           print(f'🎯 Selected Creator: {creator} ({selection[\"creator_name\"]})')
           print(f'🎬 Selection Mode: {selection[\"selection_mode\"]} (Backlog Index: {selection[\"backlog_index\"]})')
+          if str(source_vid.get('video_id', '')).startswith('catalog_sample_'):
+              sample_title = source_vid['title']
+              print(f'::warning title=Search fallback source::No channel backlog for {creator}; clipped a YouTube search result instead ({sample_title}). Verify the footage matches the creator.')
+              print('⚠️ This source is a search fallback, not a real channel upload: short results also skip the highlight renderer (it needs >=120s).')
           print(f'📺 Target Source Video: {source_vid[\"title\"]} [{source_vid[\"video_id\"]}]')
           print(f'📄 Manifest: {manifest}')
           print(f'📦 Output filename: {out_name}')
