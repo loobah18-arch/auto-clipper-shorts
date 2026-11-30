@@ -89,6 +89,60 @@ def plan_arc_cuts(
     return cuts
 
 
+def hook_anchor_from_rms(
+    buckets: List[float],
+    bucket_seconds: float,
+    hook_duration: float,
+    peak_ratio: float = 0.3,
+) -> Optional[float]:
+    """Start second that places the loudest sampled moment `peak_ratio` into the HOOK cut.
+
+    The arc's HOOK used to open at a fixed gap offset, which is just an arbitrary
+    mid-video frame. Anchoring the opening seconds on the loudest moment in the
+    first part of the source means the Short opens on real action.
+    """
+    if not buckets or hook_duration <= 0 or bucket_seconds <= 0:
+        return None
+    peak_idx = max(range(len(buckets)), key=lambda i: buckets[i])
+    peak_time = (peak_idx + 0.5) * bucket_seconds
+    span = len(buckets) * bucket_seconds
+    return max(0.0, min(peak_time - peak_ratio * hook_duration, max(span - hook_duration, 0.0)))
+
+
+def sample_rms(video_path: Path, span: float, bucket_seconds: float = 0.5) -> List[float]:
+    """RMS loudness per `bucket_seconds` for the first `span` seconds of the source."""
+    import array
+    import math
+
+    sample_rate = 4000
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-v", "error", "-t", f"{max(span, 1.0):.2f}", "-i", str(video_path),
+             "-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=180,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return []
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+
+    pcm = array.array("h")
+    pcm.frombytes(proc.stdout[: len(proc.stdout) - (len(proc.stdout) % 2)])
+    per_bucket = max(1, int(sample_rate * bucket_seconds))
+    buckets: List[float] = []
+    for i in range(0, len(pcm), per_bucket):
+        window = pcm[i:i + per_bucket]
+        if window:
+            buckets.append(math.sqrt(sum(s * s for s in window) / len(window)))
+    return buckets
+
+
+def pick_hook_start(video_path: Path, hook_duration: float, search_span: float) -> Optional[float]:
+    """Best opening second for the HOOK stage, or None when audio cannot be read."""
+    buckets = sample_rms(video_path, search_span)
+    return hook_anchor_from_rms(buckets, 0.5, hook_duration)
+
+
 def build_arc_filter_complex(
     cuts: List[ArcCut],
     w: int,
@@ -707,6 +761,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         raw_duration = _probe_duration(raw_video)
         arc_cuts = plan_arc_cuts(raw_duration, duration, has_intro_narration)
+        if arc_cuts is not None and raw_duration:
+            hook_search = max(60.0, min(raw_duration * 0.34, 900.0))
+            hook_start = pick_hook_start(raw_video, arc_cuts[0][2], hook_search)
+            next_start = arc_cuts[1][1] if len(arc_cuts) > 1 else raw_duration
+            if hook_start is not None and hook_start + arc_cuts[0][2] <= next_start:
+                arc_cuts[0] = (arc_cuts[0][0], hook_start, arc_cuts[0][2])
+                print(f"[Hypit] 🎯 HOOK anchored to the loudest opening moment @{hook_start:.1f}s")
         if arc_cuts is not None:
             arc_trace = " -> ".join(f"{stage}@{start:.1f}s" for stage, start, _ in arc_cuts)
             print(f"[Hypit] ✂️ Story-Arc Cuts: {arc_trace}")
@@ -789,9 +850,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             "-t", str(duration),
             "-c:v", "libx264",
             "-preset", "fast",
-            "-crf", "18",
+            # CRF 22 + a 6 Mbps ceiling: the same 90s cut ships at roughly a
+            # third of the CRF-18 master size without a visible Shorts penalty.
+            "-crf", "22",
+            "-maxrate", "6M",
+            "-bufsize", "12M",
             "-c:a", "aac",
-            "-b:a", "192k",
+            "-b:a", "128k",
             "-ar", "44100",
             "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",

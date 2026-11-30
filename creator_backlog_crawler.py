@@ -230,7 +230,36 @@ def _past_verb(word: str) -> Optional[str]:
         return _PAST_TENSE[w]
     if w.endswith("ing") and len(w) > 4:
         return _PAST_TENSE.get(_gerund_base(w))
+    # Regular -ed verbs the map does not know (Cheated, Banned, Escaped, ...)
+    # already read as past tense, so keep them as-is instead of dropping the
+    # whole declarative hook and falling back to a question title.
+    if w.endswith("ed") and len(w) > 3:
+        return w[:1].upper() + w[1:]
     return None
+
+
+_FIRST_PERSON_FIXES = (
+    (r"\bI\b", "he"), (r"\bwe\b", "they"), (r"\bWe\b", "They"),
+    (r"\bme\b", "him"), (r"\bMe\b", "him"),
+    (r"\bmy\b", "his"), (r"\bMy\b", "his"),
+    (r"\bmine\b", "his"), (r"\bMine\b", "his"),
+    (r"\bour\b", "their"), (r"\bOur\b", "their"),
+    (r"\bours\b", "theirs"), (r"\bOurs\b", "theirs"),
+    (r"\bus\b", "them"), (r"\bUs\b", "them"),
+    (r"\bmyself\b", "himself"), (r"\bMyself\b", "himself"),
+)
+
+
+def _normalise_person(text: str) -> str:
+    """Rewrites first-person leftovers so a 'He ...' hook reads in third person.
+
+    "I Cheated Until The Park Banned Me" becomes
+    "He Cheated Until The Park Banned him" instead of "... Banned Me".
+    """
+    out = text or ""
+    for pattern, repl in _FIRST_PERSON_FIXES:
+        out = re.sub(pattern, repl, out)
+    return out
 
 
 def _declarative_hook(clean_title: str) -> Optional[str]:
@@ -246,18 +275,18 @@ def _declarative_hook(clean_title: str) -> Optional[str]:
     m = re.match(r"^([A-Za-z]+ing)\b(.*)$", clean_title)
     if m:
         past = _past_verb(m.group(1))
-        return f"He {past}{m.group(2)}" if past else None
+        return _normalise_person(f"He {past}{m.group(2)}") if past else None
 
     # "I Made a Working Lightsaber" -> "He Made a Working Lightsaber"
     m = re.match(r"^(?:I)\s+([A-Za-z]+)\b(.*)$", clean_title)
     if m:
         past = _past_verb(m.group(1))
-        return f"He {past}{m.group(2)}" if past else None
+        return _normalise_person(f"He {past}{m.group(2)}") if past else None
 
     m = re.match(r"^We\s+([A-Za-z]+)\b(.*)$", clean_title)
     if m:
         past = _past_verb(m.group(1))
-        return f"They {past}{m.group(2)}" if past else None
+        return _normalise_person(f"They {past}{m.group(2)}") if past else None
 
     # Already declarative ("He Condensed 20 beers into 1 Super Beer")
     m = re.match(r"^(He|She|They|This guy|This man)\s+([A-Za-z]+)\b(.*)$", clean_title, re.IGNORECASE)
@@ -265,7 +294,12 @@ def _declarative_hook(clean_title: str) -> Optional[str]:
         subject = m.group(1).lower()
         pronoun = {"she": "She", "they": "They"}.get(subject, "He")
         past = _past_verb(m.group(2))
-        return f"{pronoun} {past}{m.group(3)}" if past else None
+        return _normalise_person(f"{pronoun} {past}{m.group(3)}") if past else None
+
+    # A bare past-tense opening ("Cheated Until The Park Banned Me")
+    m = re.match(r"^([A-Za-z]+ed)\b(.*)$", clean_title)
+    if m and len(m.group(1)) > 4:
+        return _normalise_person(f"He {m.group(1)}{m.group(2)}")
 
     return None
 
@@ -286,6 +320,7 @@ def format_tested_proved_hook(raw_title: str, creator_info: Dict[str, Any]) -> s
     if not hook:
         return format_jack_craig_hook(raw_title, creator_info)
 
+    hook = _normalise_person(hook)
     emoji = _first_emoji(creator_info.get("packaging", {}).get("shock_emojis", "😳"))
     handle = creator_info.get("channel_handle", "@YouTube")
     suffix = f" {emoji} ({handle}/YT)" if emoji else f" ({handle}/YT)"
@@ -303,6 +338,42 @@ def hook_text(raw_title: str) -> str:
     """Spoken/plain hook without emojis or handle — safe for TTS narration."""
     clean_title = _strip_packaging(raw_title)
     return _declarative_hook(clean_title) or clean_title
+
+
+_TITLE_SUBJECT_RE = re.compile(r"^(He|She|They|This Guy|This Man|This Scientist)\b", re.IGNORECASE)
+
+
+def finalize_title(title: Optional[str], fallback: str, creator_info: Dict[str, Any]) -> str:
+    """Sanitises ANY title right before upload, whatever produced it.
+
+    LLM recap/highlight titles have leaked hashtags, missing attribution and
+    non-transformation phrasing ("Vice City Did xQc So Dirty", "Can Yamaha
+    Best Bikes Ranked! (Honda V3R, ..."). Every published title must be one
+    declarative hook + one shock emoji + the source handle, so anything that
+    does not fit is replaced by the already-packaged fallback.
+    """
+    fallback = fallback or "Short (@YouTube/YT)"
+    if not isinstance(title, str) or not title.strip():
+        return fallback
+
+    hook = _strip_packaging(title)
+    hook = re.sub(r"\s+", " ", hook).strip()
+    if not hook or hook.endswith("?") or not _TITLE_SUBJECT_RE.match(hook):
+        return fallback
+    if len(hook.split()) < 3:
+        return fallback
+
+    emoji = _first_emoji(creator_info.get("packaging", {}).get("shock_emojis", "😳"))
+    handle = creator_info.get("channel_handle", "@YouTube")
+    suffix = f" {emoji} ({handle}/YT)" if emoji else f" ({handle}/YT)"
+
+    max_hook = max(95 - len(suffix), 24)
+    if len(hook) > max_hook:
+        cut = hook[:max_hook]
+        if " " in cut:
+            cut = cut[: cut.rfind(" ")]
+        hook = cut.rstrip(" ,;:-–—") + "…"
+    return f"{hook}{suffix}"
 
 
 # ---------------------------------------------------------------------------

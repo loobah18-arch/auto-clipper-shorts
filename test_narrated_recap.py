@@ -3,6 +3,7 @@
 
 import json
 import unittest
+from unittest import mock
 
 import narrated_recap as nr
 
@@ -265,6 +266,60 @@ class TestOriginalAudio(unittest.TestCase):
         self.assertIn("[0:a]aresample=44100", af_no_bgm)
         self.assertIn("loudnorm=I=-14:TP=-1.5:LRA=11[a]", af_no_bgm)
         self.assertNotIn("amix", af_no_bgm)
+
+
+class TestPayloadTooLargeRecovery(unittest.TestCase):
+    """Run #98 died on a Groq HTTP 413; the transcript now shrinks and retries."""
+
+    def test_detects_413(self):
+        self.assertTrue(nr.is_payload_too_large(RuntimeError(
+            "HTTP 413 from https://api.groq.com: Request too large for model")))
+        self.assertFalse(nr.is_payload_too_large(RuntimeError("HTTP 401 unauthorized")))
+
+    def test_write_script_shrinks_the_transcript_and_recovers(self):
+        segments = [{"start": float(i * 5), "end": float(i * 5 + 4), "text": "some words in the source"}
+                    for i in range(60)]
+        script_json = json.dumps({
+            "title_hook": "He Turned Air Into Alcohol",
+            "description": "He pulled CO2 from the air.",
+            "lines": [{"text": "He pulled carbon dioxide straight out of the open air and turned it "
+                               "into drinkable alcohol inside his garage lab.",
+                       "start": i * 30, "end": i * 30 + 8}
+                      for i in range(8)],
+        })
+        budgets = []
+        real_condense = nr.condense_transcript
+        calls = {"n": 0}
+
+        def fake_condense(segments, block_seconds=20.0, max_words=nr.MAX_TRANSCRIPT_WORDS):
+            budgets.append(max_words)
+            return real_condense(segments, block_seconds=block_seconds, max_words=max_words)
+
+        def fake_chat(system, user):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("HTTP 413 from groq: Request too large")
+            return script_json
+
+        with mock.patch.object(nr, "condense_transcript", fake_condense), \
+                mock.patch.object(nr, "chat_completion", fake_chat):
+            script = nr.write_script(segments, "Turning Air Into Alcohol", "NileRed", 600.0)
+
+        self.assertEqual(budgets[:2], [nr.TRANSCRIPT_BUDGETS[0], nr.TRANSCRIPT_BUDGETS[1]])
+        self.assertEqual(len(script["lines"]), 8)
+
+
+class TestPackageTitleValidation(unittest.TestCase):
+    def setUp(self):
+        self.info = {"channel_handle": "@NileRed", "packaging": {"shock_emojis": "😳"}}
+
+    def test_question_hook_falls_back(self):
+        self.assertEqual(nr.package_title("Can You Turn Air Into Alcohol?", "fallback", self.info),
+                         "fallback")
+
+    def test_hashtags_are_stripped(self):
+        self.assertEqual(nr.package_title("He Turned Air Into Alcohol #shorts", "fallback", self.info),
+                         "He Turned Air Into Alcohol 😳 (@NileRed/YT)")
 
 
 if __name__ == "__main__":

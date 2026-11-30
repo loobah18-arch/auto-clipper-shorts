@@ -304,7 +304,12 @@ class YouTubeUploader:
 
         tags = meta.get("tags", creator_info.get("packaging", {}).get("hashtags", ["shorts", "viral", creator_id]))
 
-        title = self.format_title(raw_title, creator_id) if not custom_title or "@" not in custom_title else custom_title
+        from creator_backlog_crawler import finalize_title
+
+        # Whatever produced the title (LLM recap hook, highlight hook, manual
+        # override), it is re-packaged here so every upload ships exactly one
+        # declarative hook + shock emoji + source handle, with no hashtags.
+        title = finalize_title(custom_title, self.format_title(raw_title, creator_id), creator_info)
         description = self.format_description(raw_desc, creator_id, meta)
 
         log(f"📋 Title: '{title}'")

@@ -7,7 +7,10 @@ Validates SVML/SVS/SVRun parsing, subtitle generation, and pipeline integrity.
 import json
 import unittest
 from pathlib import Path
-from hypit_engine import ARC_STAGES, HypitSVMLParser, HypitRunParser, HypitEngine, build_arc_filter_complex, plan_arc_cuts
+from hypit_engine import (
+    ARC_STAGES, HypitSVMLParser, HypitRunParser, HypitEngine,
+    build_arc_filter_complex, plan_arc_cuts, hook_anchor_from_rms, sample_rms,
+)
 from creator_backlog_crawler import build_stage_script, format_tested_proved_hook
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -216,6 +219,24 @@ class TestStoryArcCutting(unittest.TestCase):
         self.assertEqual(fc.count("[0:a]atrim=start="), 6)
         self.assertIn("concat=n=6:v=0:a=1[a_dialogue];", fc)
         self.assertIn("[a_dialogue]alimiter=limit=0.95[a]", fc)
+
+
+class TestHookAnchor(unittest.TestCase):
+    """The HOOK stage opens on the loudest moment, not an arbitrary gap offset."""
+
+    def test_anchor_centres_the_loudest_bucket_in_the_hook(self):
+        rms = [10.0] * 20
+        rms[12] = 900.0  # loudest at 6.0-6.5s
+        start = hook_anchor_from_rms(rms, 0.5, 4.0)
+        self.assertAlmostEqual(start, 6.25 - 0.3 * 4.0, places=3)
+
+    def test_anchor_clamps_inside_the_sampled_span(self):
+        self.assertEqual(hook_anchor_from_rms([900.0] + [1.0] * 9, 0.5, 4.0), 0.0)
+        self.assertIsNone(hook_anchor_from_rms([], 0.5, 4.0))
+        self.assertIsNone(hook_anchor_from_rms([1.0], 0.5, 0.0))
+
+    def test_sample_rms_is_safe_without_a_readable_file(self):
+        self.assertEqual(sample_rms(Path("/nonexistent/source.mp4"), 10.0), [])
 
 
 if __name__ == "__main__":

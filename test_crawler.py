@@ -10,6 +10,7 @@ from creator_backlog_crawler import (
     select_target_upload,
     format_jack_craig_hook,
     format_tested_proved_hook,
+    finalize_title,
     build_stage_script,
     build_metadata,
     hook_text,
@@ -225,6 +226,46 @@ class TestHookToPayoffScript(unittest.TestCase):
         self.assertEqual(len(meta["stages"]), 6)
         self.assertEqual(meta["intro_narration"]["spoken_text"], script["hook"])
         self.assertIn("Payoff", meta["arc_type"])
+
+
+class TestTitleHardening(unittest.TestCase):
+    """Regression: published titles are one declarative hook + emoji + handle."""
+
+    def setUp(self):
+        self.airrack = {
+            "name": "Airrack",
+            "channel_handle": "@Airrack",
+            "packaging": {"shock_emojis": "😳", "hashtags": ["#shorts"]},
+        }
+
+    def test_first_person_title_becomes_declarative(self):
+        self.assertEqual(
+            format_tested_proved_hook("I Cheated Until The Theme Park Banned Me", self.airrack),
+            "He Cheated Until The Theme Park Banned him 😳 (@Airrack/YT)",
+        )
+
+    def test_unknown_regular_past_verb_is_kept(self):
+        self.assertEqual(hook_text("I Escaped A Real Prison"), "He Escaped A Real Prison")
+        self.assertEqual(hook_text("Cheated Until The Park Banned Me"),
+                         "He Cheated Until The Park Banned him")
+
+    def test_finalize_rejects_question_and_fragment_titles(self):
+        fallback = format_tested_proved_hook("I Cheated Until The Theme Park Banned Me", self.airrack)
+        self.assertEqual(
+            finalize_title("Can Yammie Noob Best EICMA 2026 Bikes Ranked! (Honda V3R)", fallback, self.airrack),
+            fallback,
+        )
+        self.assertEqual(finalize_title("Vice City Did xQc So Dirty 😭", fallback, self.airrack), fallback)
+        self.assertEqual(finalize_title(None, fallback, self.airrack), fallback)
+        self.assertEqual(finalize_title("  ", fallback, self.airrack), fallback)
+
+    def test_finalize_strips_hashtags_and_normalises_packaging(self):
+        title = finalize_title(
+            "He Cheated Until The Park Banned Me #christisking #2kcommunity 😳 (@Airrack/YT)",
+            "fallback", self.airrack,
+        )
+        self.assertEqual(title, "He Cheated Until The Park Banned Me 😳 (@Airrack/YT)")
+        self.assertNotIn("#", title)
 
 
 if __name__ == "__main__":

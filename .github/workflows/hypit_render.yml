@@ -2,11 +2,12 @@ name: 🎬 Hypit Cloud Render & YouTube Upload Pipeline
 
 on:
   schedule:
-    # 6-hour polling cadence: 00/06/12/18 UTC. The pre-flight gate job
-    # (preflight_gate.py, Layer 0) skips the pipeline unless >= 24h have
-    # elapsed since the last successful upload in upload_history.json.
-    # Cadence only bounds post-24h latency; the gate enforces the true cycle.
-    - cron: '0 0,6,12,18 * * *'
+    # Hourly polling cadence at :17. The pre-flight gate job (preflight_gate.py,
+    # Layer 0) skips the pipeline unless >= 24h have elapsed since the last
+    # successful upload in upload_history.json. A 6-hourly cron made the publish
+    # slot drift by up to several hours; hourly polling plus the exact-due timer
+    # keeps uploads within minutes of the 24h mark.
+    - cron: '17 * * * *'
 
   workflow_dispatch:
     inputs:
@@ -114,9 +115,9 @@ jobs:
   exact_due_timer:
     name: ⏰ Trigger Pipeline Exactly When 24h Is Up
     needs: preflight_gate
-    if: needs.preflight_gate.outputs.proceed == 'false' && needs.preflight_gate.outputs.remaining_seconds != '' && fromJSON(needs.preflight_gate.outputs.remaining_seconds) > 0 && fromJSON(needs.preflight_gate.outputs.remaining_seconds) <= 21300
+    if: needs.preflight_gate.outputs.proceed == 'false' && needs.preflight_gate.outputs.remaining_seconds != '' && fromJSON(needs.preflight_gate.outputs.remaining_seconds) > 0 && fromJSON(needs.preflight_gate.outputs.remaining_seconds) <= 3300
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 90
     concurrency:
       group: hypit-exact-due-timer
       cancel-in-progress: true
@@ -615,11 +616,17 @@ jobs:
           RAW="${RAW# }"
           if [ -z "${GROQ_API_KEY}${OPENROUTER_API_KEY}" ]; then
             echo "::warning title=Highlight skipped::No GROQ_API_KEY secret. Falling back to the classic render."
-            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "RENDER_PATH=classic" >> "$GITHUB_ENV"
+            echo "HIGHLIGHT_STATUS=skipped (no LLM key)" >> "$GITHUB_ENV"
+            exit 0
           fi
           if [ -z "$RAW" ] || [ ! -f "$RAW" ]; then
             echo "::warning title=Highlight skipped::No downloaded source video. Falling back to the classic render."
-            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "RENDER_PATH=classic" >> "$GITHUB_ENV"
+            echo "HIGHLIGHT_STATUS=skipped (no source video)" >> "$GITHUB_ENV"
+            exit 0
           fi
           if timeout 600 python3 highlight_clip.py \
               --raw-video "$RAW" \
@@ -628,8 +635,10 @@ jobs:
               --fallback-title "$FALLBACK_TITLE" \
               --metadata metadata.json \
               --output "output/$OUTPUT_NAME" \
-              --title-out .recap_title.txt; then
+              --title-out .recap_title.txt > highlight_clip.log 2>&1; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "RENDER_PATH=highlight" >> "$GITHUB_ENV"
+            echo "HIGHLIGHT_STATUS=ok" >> "$GITHUB_ENV"
             {
               echo "recap_title<<TITLE_EOF"
               cat .recap_title.txt
@@ -637,8 +646,27 @@ jobs:
               echo "TITLE_EOF"
             } >> "$GITHUB_ENV"
           else
-            echo "::warning title=Highlight failed::Falling back to the classic render."
+            # A fallback must be loud. The job still ends green because the
+            # classic render publishes, so without an error annotation the
+            # highlight failure (run #98's Groq 413) disappears from the run UI.
+            REASON=$(grep -m1 -E '\[recap\] FAILED|RuntimeError|Traceback' highlight_clip.log 2>/dev/null | tail -n1 || true)
+            REASON=${REASON:-$(tail -n1 highlight_clip.log 2>/dev/null || echo "unknown error")}
+            echo "::error title=Highlight render failed::Classic fallback used - ${REASON}"
             echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "RENDER_PATH=classic" >> "$GITHUB_ENV"
+            echo "HIGHLIGHT_STATUS=failed" >> "$GITHUB_ENV"
+            {
+              echo "HIGHLIGHT_FAILURE<<REASON_EOF"
+              echo "${REASON}"
+              echo "REASON_EOF"
+            } >> "$GITHUB_ENV"
+            {
+              echo "### WARNING: highlight render failed - classic fallback published"
+              echo ""
+              echo '```'
+              tail -n 25 highlight_clip.log 2>/dev/null || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: 🎬 Render Hypit Deliverable (classic fallback)
@@ -646,6 +674,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output
+          echo "RENDER_PATH=classic" >> "$GITHUB_ENV"
           MANIFEST="${{ steps.resolve.outputs.manifest }}"
           CREATOR_ID="${{ steps.resolve.outputs.creator }}"
           OUTPUT_NAME="${{ steps.resolve.outputs.output_filename }}"
@@ -720,3 +749,39 @@ jobs:
           git checkout -- . 2>/dev/null || true
           git rebase "origin/$TARGET_BRANCH"
           git push origin "HEAD:$TARGET_BRANCH"
+
+      - name: 🧾 Run Summary (which renderer produced this Short)
+        if: always()
+        env:
+          CREATOR_ID: ${{ steps.resolve.outputs.creator }}
+          RAW_SOURCE_TITLE: ${{ steps.resolve.outputs.raw_source_title }}
+          RESOLVED_TITLE: ${{ steps.resolve.outputs.formatted_title }}
+          OUTPUT_NAME: ${{ steps.resolve.outputs.output_filename }}
+        run: |
+          set -uo pipefail
+          SIZE=0
+          if [ -n "${OUTPUT_NAME:-}" ] && [ -f "output/$OUTPUT_NAME" ]; then
+            SIZE=$(stat -c%s "output/$OUTPUT_NAME" 2>/dev/null || echo 0)
+          fi
+          FINAL_TITLE="${recap_title:-${validated_title:-${RESOLVED_TITLE:-}}}"
+          {
+            echo "## 🎬 Hypit run summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Renderer | ${RENDER_PATH:-not reached} |"
+            echo "| Highlight status | ${HIGHLIGHT_STATUS:-not attempted} |"
+            echo "| Creator | ${CREATOR_ID:-unknown} |"
+            echo "| Source | ${RAW_SOURCE_TITLE:-unknown} |"
+            echo "| Published title | ${FINAL_TITLE:-none} |"
+            echo "| Output size | ${SIZE} bytes |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${HIGHLIGHT_STATUS:-}" = "failed" ]; then
+            {
+              echo ""
+              echo "> ⚠️ The highlight renderer failed and the classic \`hypit_engine\` render published instead."
+              echo "> Reason: \`${HIGHLIGHT_FAILURE:-unknown}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Degraded run::Published from the classic fallback, not the highlight renderer."
+          fi
+          echo "Renderer: ${RENDER_PATH:-not reached} | Highlight: ${HIGHLIGHT_STATUS:-not attempted} | Size: ${SIZE} bytes"

@@ -144,8 +144,9 @@ OUTPUT strict JSON, no markdown:
  "clips": [{"start": 12.3, "end": 24.0, "badge": "..."}]}"""
 
 
-def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]], duration: float) -> str:
-    transcript = nr.condense_transcript(segments, block_seconds=6.0)
+def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]], duration: float,
+                      max_words: int = nr.MAX_TRANSCRIPT_WORDS) -> str:
+    transcript = nr.condense_transcript(segments, block_seconds=6.0, max_words=max_words)
     return (f"SOURCE VIDEO: \"{source_title}\" by {creator_name} (length {int(duration)} seconds)\n\n"
             f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}\n\n"
             "Return the JSON now.")
@@ -240,28 +241,39 @@ def validate_clips(raw_clips: Any, segments: List[Dict[str, Any]], source_durati
 
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
-    prompt = build_pick_prompt(source_title, creator_name, segments, source_duration)
+    """Picks the headline moments, shrinking the transcript when Groq answers 413."""
     last_exc: Optional[Exception] = None
-    for _ in range(2):
-        try:
-            raw = nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt))
-            clips = validate_clips(raw.get("clips"), segments, source_duration, budget)
-            teaser = raw.get("teaser_start")
+    for word_budget in nr.TRANSCRIPT_BUDGETS:
+        prompt = build_pick_prompt(source_title, creator_name, segments, source_duration,
+                                   max_words=word_budget)
+        for attempt in range(2):
             try:
-                teaser = float(teaser)
-            except (TypeError, ValueError):
-                teaser = clips[-1]["start"]
-            return {
-                "spoken_hook": clean_spoken_hook(raw.get("spoken_hook")) or fallback_spoken_hook(source_title, creator_name),
-                "title_hook": nr.clean_title_hook(raw.get("title_hook")),
-                "description": str(raw.get("description") or "").strip(),
-                "teaser_start": max(0.0, min(teaser, source_duration - 5.0)),
-                "clips": clips,
-            }
-        except Exception as exc:  # noqa: BLE001
-            last_exc = exc
-            log(f"moment picking failed, retrying: {exc}")
+                return _parse_pick(nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt)),
+                                   segments, source_title, creator_name, source_duration, budget)
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                log(f"moment picking failed (budget={word_budget}, attempt={attempt + 1}): {exc}")
+                if nr.is_payload_too_large(exc):
+                    log(f"transcript too large for the model; retrying with a {word_budget // 2}-word budget")
+                    break
     raise RuntimeError(f"could not pick moments: {last_exc}")
+
+
+def _parse_pick(raw: Dict[str, Any], segments: List[Dict[str, Any]], source_title: str,
+                creator_name: str, source_duration: float, budget: float) -> Dict[str, Any]:
+    clips = validate_clips(raw.get("clips"), segments, source_duration, budget)
+    teaser = raw.get("teaser_start")
+    try:
+        teaser = float(teaser)
+    except (TypeError, ValueError):
+        teaser = clips[-1]["start"]
+    return {
+        "spoken_hook": clean_spoken_hook(raw.get("spoken_hook")) or fallback_spoken_hook(source_title, creator_name),
+        "title_hook": nr.clean_title_hook(raw.get("title_hook")),
+        "description": str(raw.get("description") or "").strip(),
+        "teaser_start": max(0.0, min(teaser, source_duration - 5.0)),
+        "clips": clips,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +378,7 @@ def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: P
          "-i", str(hook_wav), "-filter_complex",
          f"[0:v]{VF},eq=contrast=1.12:brightness=-0.05:saturation=1.2,tpad=stop_mode=clone:stop_duration=2,"
          f"trim=0:{dur:.3f}[v];{af}",
-         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
 
 
@@ -374,7 +386,7 @@ def render_clip(source: Path, clip: Dict[str, Any], out: Path) -> None:
     dur = clip["end"] - clip["start"]
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
          "-vf", f"{VF},eq=contrast=1.06:saturation=1.12", "-af", "aresample=44100,apad", "-t", f"{dur:.3f}",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", str(out)])
 
 
@@ -388,8 +400,11 @@ def finish(parts: List[Path], ass: Path, out: Path, work: Path, duration: float)
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined),
          "-vf", f"subtitles='{ass_arg}':fontsdir='{fonts_arg}'",
          "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)])
+         # CRF 22 + 6 Mbps ceiling: ~12-18 MB for a 58s Short instead of the
+         # 46 MB CRF-19 master run #98 published.
+         "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+         "-maxrate", "6M", "-bufsize", "12M", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)])
 
 
 def update_metadata(path: Path, title: str, plan: Dict[str, Any], duration: float) -> None:

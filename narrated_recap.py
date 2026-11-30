@@ -49,7 +49,11 @@ ASPECT_LABEL = next((k for k, v in _ASPECTS.items() if v == (OUT_W, OUT_H)), "1:
 FPS = 30
 MAX_SECONDS = 58.0          # Shorts must stay under 60s
 TARGET_WORDS = (150, 185)   # reference channel runs ~190-240 words per minute of narration
-MAX_TRANSCRIPT_WORDS = 4500  # keeps the prompt inside Groq's free-tier token budget
+# Groq's free tier rejects oversized prompts with HTTP 413 (run #98:
+# "Request too large"), so the transcript starts small and shrinks further on
+# rejection instead of losing the whole highlight render.
+MAX_TRANSCRIPT_WORDS = 2600
+TRANSCRIPT_BUDGETS = (MAX_TRANSCRIPT_WORDS, 1500, 900)
 SUBCLIP_SECONDS = 2.6       # fast cutting: a new shot roughly every 2.6s
 
 GROQ_BASE = "https://api.groq.com/openai/v1"
@@ -113,6 +117,15 @@ def extract_audio(video: Path, out_dir: Path, chunk_seconds: int = 1200) -> List
         start += chunk_seconds
         idx += 1
     return chunks
+
+
+def is_payload_too_large(exc: BaseException) -> bool:
+    """True when the provider rejected the request for being oversized."""
+    msg = str(exc).lower()
+    return any(token in msg for token in (
+        "http 413", "413", "request too large", "too large",
+        "too many tokens", "context_length", "maximum context",
+    ))
 
 
 def _http_post(url: str, headers: Dict[str, str], **kwargs: Any) -> Dict[str, Any]:
@@ -376,16 +389,21 @@ def validate_script(raw: Dict[str, Any], source_duration: float) -> Dict[str, An
 
 def write_script(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float) -> Dict[str, Any]:
-    transcript = condense_transcript(segments)
-    prompt = build_prompt(source_title, creator_name, transcript, source_duration)
+    """Writes the script, shrinking the transcript when the provider says 413."""
     last_err: Optional[Exception] = None
-    for attempt in range(2):
-        try:
-            raw = _extract_json(chat_completion(SCRIPT_SYSTEM, prompt))
-            return validate_script(raw, source_duration)
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-            log(f"script attempt {attempt + 1} rejected: {exc}")
+    for budget in TRANSCRIPT_BUDGETS:
+        transcript = condense_transcript(segments, max_words=budget)
+        prompt = build_prompt(source_title, creator_name, transcript, source_duration)
+        for attempt in range(2):
+            try:
+                raw = _extract_json(chat_completion(SCRIPT_SYSTEM, prompt))
+                return validate_script(raw, source_duration)
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                log(f"script attempt {attempt + 1} rejected: {exc}")
+                if is_payload_too_large(exc):
+                    log(f"transcript too large for the model; retrying with a {budget // 2}-word budget")
+                    break
     raise RuntimeError(f"could not get a usable script: {last_err}")
 
 
@@ -774,7 +792,7 @@ def render_shots(source: Path, cuts: List[Dict[str, float]], work: Path,
         cmd = [
             "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{cut['src_start']:.3f}", "-i", str(source),
             "-t", f"{cut['duration']:.3f}", "-vf", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
         ]
         if include_audio:
             cmd += ["-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2"]
@@ -852,8 +870,11 @@ def final_mux(video: Path, voice: Optional[Path], ass: Path, bgm: Optional[Path]
     af = build_audio_filter(duration, has_bgm=bool(bgm), keep_original_audio=keep_original_audio)
     cmd += [
         "-filter_complex", f"{vf};{af}", "-map", "[v]", "-map", "[a]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(output),
+        # CRF 22 + a 6 Mbps ceiling keeps a 58s 1080x1080 Short around 12-18 MB
+        # instead of the 46 MB CRF-19 masters run #98 uploaded.
+        "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+        "-maxrate", "6M", "-bufsize", "12M", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(output),
     ]
     run(cmd)
 
@@ -863,7 +884,12 @@ def final_mux(video: Path, voice: Optional[Path], ass: Path, bgm: Optional[Path]
 # ---------------------------------------------------------------------------
 
 def package_title(hook: Optional[str], fallback_title: str, creator_info: Dict[str, Any]) -> str:
-    if not hook:
+    """Packages an LLM hook, rejecting anything that is not the declarative form."""
+    if not isinstance(hook, str):
+        return fallback_title
+    hook = re.sub(r"#\w+", " ", hook)
+    hook = re.sub(r"\s+", " ", hook).strip(" -–—:;,")
+    if not hook or hook.endswith("?") or not _HOOK_SUBJECT_RE.match(hook):
         return fallback_title
     emoji_src = (creator_info.get("packaging") or {}).get("shock_emojis", "😳")
     emoji = emoji_src[0] if emoji_src else ""

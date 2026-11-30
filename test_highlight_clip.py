@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Unit tests for highlight_clip.py (no network, no ffmpeg)."""
 
+import json
 import unittest
+from unittest import mock
 
 import highlight_clip as hc
 
@@ -76,6 +78,42 @@ class TestCaptions(unittest.TestCase):
         self.assertIn("BEHIND ME", ass)
         self.assertIn("ESCAPE CHALLENGE", ass)
         self.assertIn(f"PlayResY: {hc.OUT_H}", ass)
+
+
+class TestPayloadTooLargeRecovery(unittest.TestCase):
+    """Run #98's highlight path failed with a Groq 413; budgets now shrink."""
+
+    def test_pick_moments_shrinks_the_transcript_and_recovers(self):
+        budgets = []
+        real_build = hc.build_pick_prompt
+        calls = {"n": 0}
+        reply = json.dumps({
+            "spoken_hook": "Can he escape 100 real cops?",
+            "title_hook": "He Escaped 100 Real Cops",
+            "description": "He ran from 100 cops.",
+            "teaser_start": 5.0,
+            "clips": [{"start": 0.0, "end": 10.0, "badge": "challenge"},
+                      {"start": 50.0, "end": 60.0, "badge": "outcome"}],
+        })
+
+        def fake_build(source_title, creator_name, segments, duration,
+                       max_words=hc.nr.MAX_TRANSCRIPT_WORDS):
+            budgets.append(max_words)
+            return real_build(source_title, creator_name, segments, duration, max_words=max_words)
+
+        def fake_chat(system, user):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("HTTP 413 from groq: Request too large")
+            return reply
+
+        with mock.patch.object(hc, "build_pick_prompt", fake_build), \
+                mock.patch.object(hc.nr, "chat_completion", fake_chat):
+            plan = hc.pick_moments(SEGMENTS, "Escape 100 Cops", "Speed", 400.0, 50.0)
+
+        self.assertEqual(budgets[:2], [hc.nr.TRANSCRIPT_BUDGETS[0], hc.nr.TRANSCRIPT_BUDGETS[1]])
+        self.assertEqual(len(plan["clips"]), 2)
+        self.assertEqual(plan["title_hook"], "He Escaped 100 Real Cops")
 
 
 if __name__ == "__main__":
