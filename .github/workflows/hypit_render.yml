@@ -2,11 +2,22 @@ name: 🎬 Hypit Cloud Render & YouTube Upload Pipeline
 
 on:
   schedule:
-    # 6-hour polling cadence: 00/06/12/18 UTC. The pre-flight gate job
-    # (preflight_gate.py, Layer 0) skips the pipeline unless >= 24h have
-    # elapsed since the last successful upload in upload_history.json.
-    # Cadence only bounds post-24h latency; the gate enforces the true cycle.
-    - cron: '0 0,6,12,18 * * *'
+    # US peak-hour publishing (upload_slots.py, America/New_York via zoneinfo).
+    # The 24h spacing gate allows 1 upload/day, so only the first slot in the
+    # order 15:00, 21:00, 12:00, 18:00 ET is active: 15:00 ET +/-20 min
+    # = 19:00 UTC in EDT, 20:00 UTC in EST. Every cron below fires before the
+    # slot in both EST and EDT, off the top of the hour (GitHub delays
+    # top-of-hour crons by hours). The pre-flight gate proceeds when the slot is
+    # <= 60 min away; otherwise it arms the exact-due timer to dispatch the
+    # pipeline 60 min before the slot. The render job publishes only at the slot.
+    #   14:23 UTC = 10:23 EDT /  9:23 EST  (early: arms the timer)
+    #   17:23 UTC = 13:23 EDT / 12:23 EST  (timer or direct)
+    #   18:53 UTC = 14:53 EDT / 13:53 EST  (backup if the earlier ones are late)
+    # If the spacing gate ever allows more uploads/day, add crons before the
+    # next slots (test_upload_slots.py checks every active slot is covered).
+    - cron: '23 14 * * *'
+    - cron: '23 17 * * *'
+    - cron: '53 18 * * *'
 
   workflow_dispatch:
     inputs:
@@ -77,11 +88,9 @@ permissions:
   contents: write
   actions: write
 
-# One pipeline run at a time per branch. A run that arrives while another is
-# going waits its turn, then its gate re-reads the fresh upload history.
-concurrency:
-  group: hypit-pipeline-${{ github.ref }}
-  cancel-in-progress: false
+# Concurrency lives on the render job only (see below). A workflow-level group
+# made a sleeping timer run hold the lock, so later cron runs queued up and
+# GitHub cancelled the older pending one.
 
 jobs:
   preflight_gate:
@@ -100,26 +109,49 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
-      - name: 🕯️ Evaluate 24-Hour Upload Spacing (skip pipeline unless due)
+      - name: 🔒 Detect a pipeline already rendering or a timer already armed
+        id: busy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          busy=false; timer=false
+          for st in in_progress queued; do
+            ids=$(gh api "repos/${{ github.repository }}/actions/workflows/hypit_render.yml/runs?status=$st&per_page=20" \
+                    --jq ".workflow_runs[] | select(.id != ${{ github.run_id }}) | .id" 2>/dev/null || true)
+            for id in $ids; do
+              jobs=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" \
+                       --jq '.jobs[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting" or .status=="pending") | .name' 2>/dev/null || true)
+              echo "$jobs" | grep -q '^hypit_build_render_and_publish$' && busy=true
+              echo "$jobs" | grep -q 'Trigger Pipeline' && timer=true
+            done
+          done
+          echo "pipeline busy=$busy, timer armed=$timer"
+          echo "busy=$busy" >> "$GITHUB_OUTPUT"
+          echo "timer=$timer" >> "$GITHUB_OUTPUT"
+
+      - name: 🕯️ Evaluate US Slot + 24-Hour Spacing (skip pipeline unless due)
         id: gate
         env:
           PREFLIGHT_BYPASS: ${{ github.event_name != 'schedule' && !inputs.from_timer }}
+          PIPELINE_BUSY: ${{ steps.busy.outputs.busy }}
         run: |
           set -euo pipefail
           python3 preflight_gate.py
+          # Do not arm a second timer when one is already sleeping in another run.
+          if [ "${{ steps.busy.outputs.timer }}" = "true" ]; then
+            echo "remaining_seconds=0" >> "$GITHUB_OUTPUT"
+          fi
 
-  # When the 24h gate skips, wait for the exact moment the next upload is due
-  # and dispatch the pipeline then, instead of waiting for the next 6-hour cron.
-  # Only arms when the due time falls before the next cron (job limit is 6h).
+  # When the gate skips because the US slot is still far off, wait until 60 min
+  # before the slot (due_at) and dispatch the pipeline then.
+  # Only arms when due_at is within the 6h job limit.
   exact_due_timer:
     name: ⏰ Trigger Pipeline Exactly When 24h Is Up
     needs: preflight_gate
     if: needs.preflight_gate.outputs.proceed == 'false' && needs.preflight_gate.outputs.remaining_seconds != '' && fromJSON(needs.preflight_gate.outputs.remaining_seconds) > 0 && fromJSON(needs.preflight_gate.outputs.remaining_seconds) <= 21300
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    concurrency:
-      group: hypit-exact-due-timer
-      cancel-in-progress: true
     steps:
       - name: ⏳ Sleep until due (${{ needs.preflight_gate.outputs.due_at }})
         run: |
@@ -131,6 +163,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Skip if another run is already rendering/publishing this slot.
+          for st in in_progress queued; do
+            for id in $(gh api "repos/${{ github.repository }}/actions/workflows/hypit_render.yml/runs?status=$st&per_page=20" \
+                          --jq ".workflow_runs[] | select(.id != ${{ github.run_id }}) | .id" 2>/dev/null || true); do
+              if gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" \
+                   --jq '.jobs[] | select(.status!="completed") | .name' 2>/dev/null | grep -q '^hypit_build_render_and_publish$'; then
+                echo "Run $id is already rendering this slot; not dispatching another."
+                exit 0
+              fi
+            done
+          done
           gh workflow run hypit_render.yml \
             --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
             -f creator=auto -f upload_to_youtube=true -f privacy_status=public -f from_timer=true
@@ -139,9 +182,21 @@ jobs:
     needs: preflight_gate
     if: needs.preflight_gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Render budget (~35 min) + up to 60 min waiting for the US slot + publish.
+    # upload_slots.py caps the wait with JOB_TIMEOUT_MINUTES; keep them equal.
+    timeout-minutes: 110
+    env:
+      JOB_TIMEOUT_MINUTES: 110
+    # One render/publish at a time per branch; a second one waits its turn and
+    # its slot step re-reads the fresh upload history before publishing.
+    concurrency:
+      group: hypit-pipeline-${{ github.ref }}
+      cancel-in-progress: false
 
     steps:
+      - name: ⏱️ Record job start (caps the slot wait)
+        run: echo "JOB_START_EPOCH=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - name: 📥 Check out repository
         uses: actions/checkout@v4
         with:
@@ -181,6 +236,8 @@ jobs:
           python3 test_crawler.py
           python3 test_narrated_recap.py
           python3 test_highlight_clip.py
+          python3 test_preflight_gate.py
+          python3 test_upload_slots.py
 
       - name: 🔄 Resolve Creator Rotation & Backlog Upload
         id: resolve
@@ -269,7 +326,13 @@ jobs:
           set -uo pipefail
           # Title text must arrive via env: interpolating it into the script body
           # lets bash expand '$' in titles like "Win $100,000" ($1 → unbound).
-          REAL_TITLE=$(yt-dlp -4 --skip-download --no-warnings --print "%(title)s" "$SOURCE_URL" 2>/dev/null | head -n1 || true)
+          # Bounded probe: a results?search_query= backlog URL made the bare
+          # yt-dlp call walk the endless search feed until the 35-min job
+          # timeout cancelled runs 46478517710, 46605060318, 46855252345.
+          # --flat-playlist --playlist-items 1 reads only the first hit (the one
+          # the download step clips), and `timeout` caps any other stall.
+          REAL_TITLE=$(timeout 90 yt-dlp -4 --skip-download --no-warnings --flat-playlist --playlist-items 1 \
+                         --socket-timeout 20 --print "%(title)s" "$SOURCE_URL" 2>/dev/null | head -n1 || true)
           if [ -n "$REAL_TITLE" ] && [ "$REAL_TITLE" != "$RAW_EXPECTED" ]; then
             echo "::warning title=Backlog title drift::Backlog says '$RAW_EXPECTED' but the video is actually '$REAL_TITLE'"
             VALIDATED=$(REAL_TITLE="$REAL_TITLE" python3 -c "
@@ -665,8 +728,24 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+      # Scheduled and timer runs publish only inside the US slot: re-read the
+      # freshest upload history (another run may have published), then sleep
+      # until the slot, capped so the job still ends inside timeout-minutes.
+      # Manual dispatches publish straight away, as before.
+      - name: 🇺🇸 Wait for US Peak-Hour Slot (America/New_York)
+        id: slot
+        if: ${{ github.event_name == 'schedule' || inputs.from_timer == true || inputs.from_timer == 'true' }}
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_REF_NAME:-main}"
+          git fetch -q origin "$BRANCH"
+          git merge -q --ff-only "origin/$BRANCH" 2>/dev/null || echo "::warning::could not fast-forward; using origin history for the slot check only"
+          git show "origin/$BRANCH:upload_history.json" > .fresh_upload_history.json 2>/dev/null || cp upload_history.json .fresh_upload_history.json
+          python3 upload_slots.py wait --history .fresh_upload_history.json \
+            --job-start "$JOB_START_EPOCH" --timeout-minutes "$JOB_TIMEOUT_MINUTES"
+
       - name: 🚀 Publish Short to YouTube (@woosclips)
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.upload_to_youtube == true || inputs.upload_to_youtube == 'true')) }}
+        if: ${{ steps.slot.outputs.publish != 'false' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.upload_to_youtube == true || inputs.upload_to_youtube == 'true'))) }}
         env:
           CLIENT_ID: ${{ secrets.CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}

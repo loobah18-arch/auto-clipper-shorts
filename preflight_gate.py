@@ -13,6 +13,14 @@ Decision matrix (fail-open by design, mirroring candle_gate.py):
   - remaining <= 30 min                          -> inline sleep, then proceed
   - otherwise                                    -> skip pipeline (proceed=false)
 
+US peak-hour slots (upload_slots.py, default on; PUBLISH_SLOTS=off restores
+the plain 24h behaviour): scheduled / timer runs proceed only when the next
+America/New_York slot (spacing folded in) is <= PROCEED_LEAD_MINUTES away;
+the render job then waits for the slot right before publishing. When the slot
+is further out, due_at/remaining_seconds tell the exact-due timer when to
+dispatch the pipeline (slot - lead). PIPELINE_BUSY=true (another run already
+renders) skips without arming a timer.
+
 Manual workflow_dispatch runs set PREFLIGHT_BYPASS to always proceed.
 Exit code is always 0; the decision is carried via the `proceed` GitHub
 Actions output so downstream `if:` conditions stay simple.
@@ -26,6 +34,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from candle_gate import CandleGate
+import upload_slots
 
 DEFAULT_HISTORY = Path(__file__).resolve().parent / "upload_history.json"
 DEFAULT_MIN_SPACING_HOURS = 24.0
@@ -109,6 +118,34 @@ def decide(
             "due_at": due_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "reason": spacing["recommendation"]}
 
 
+def decide_slot(
+    history_path=DEFAULT_HISTORY,
+    now=None,
+    lead_minutes: int = upload_slots.PROCEED_LEAD_MINUTES,
+    min_spacing_hours: float = DEFAULT_MIN_SPACING_HOURS,
+) -> dict:
+    """Slot-aware decision (pure). Spacing is folded into the slot target."""
+    now = now or datetime.now(timezone.utc)
+    last, last_id = upload_slots.last_upload_time(Path(history_path))
+    elapsed = round(max((now - last).total_seconds() / 3600.0, 0.0), 2) if last else None
+    base = {"elapsed_hours": elapsed, "last_video_id": last_id, "sleep_seconds": 0}
+    plan = upload_slots.plan_next(now, last, min_spacing_hours)
+    if plan is None:
+        return {**base, "proceed": False, "remaining_seconds": 0, "due_at": "",
+                "reason": "no open US peak-hour slot respects the spacing gate"}
+    info = plan.as_dict()
+    wait = (plan.publish_at(now) - now).total_seconds()
+    base.update({"slot": plan.slot, "target_at": info["target_utc"]})
+    if wait <= lead_minutes * 60:
+        return {**base, "proceed": True,
+                "reason": f"🇺🇸 {plan.slot} slot in {wait / 60:.0f} min (target {info['target_et']}); render now, publish at the slot"}
+    dispatch_at = plan.target - timedelta(minutes=lead_minutes)
+    return {**base, "proceed": False,
+            "remaining_seconds": int(round((dispatch_at - now).total_seconds())),
+            "due_at": dispatch_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "reason": f"⏳ next {plan.slot} slot at {info['target_et']}; pipeline due {lead_minutes} min before"}
+
+
 def main() -> int:
     bypass = (
         os.environ.get("PREFLIGHT_BYPASS", "").strip().lower() in {"1", "true", "yes"}
@@ -119,6 +156,17 @@ def main() -> int:
         result = {"proceed": True, "sleep_seconds": 0, "elapsed_hours": None,
                   "last_video_id": None,
                   "reason": "PREFLIGHT_BYPASS set (manual dispatch) — spacing gate bypassed"}
+    elif os.environ.get("PIPELINE_BUSY", "").strip().lower() == "true":
+        result = {"proceed": False, "sleep_seconds": 0, "elapsed_hours": None,
+                  "last_video_id": None, "remaining_seconds": 0, "due_at": "",
+                  "reason": "another run is already rendering/publishing; skipping (it owns this slot)"}
+    elif os.environ.get("PUBLISH_SLOTS", "on").strip().lower() != "off":
+        try:
+            result = decide_slot()
+        except Exception as exc:  # slot logic must never open an off-slot publish
+            result = {"proceed": False, "sleep_seconds": 0, "elapsed_hours": None,
+                      "last_video_id": None, "remaining_seconds": 0, "due_at": "",
+                      "reason": f"slot gate error ({exc}); skipping this run"}
     else:
         try:
             result = decide()
@@ -145,6 +193,8 @@ def main() -> int:
             f.write(f"sleep_seconds={result['sleep_seconds']}\n")
             f.write(f"remaining_seconds={result.get('remaining_seconds', 0)}\n")
             f.write(f"due_at={result.get('due_at', '')}\n")
+            f.write(f"target_at={result.get('target_at', '')}\n")
+            f.write(f"slot={result.get('slot', '')}\n")
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

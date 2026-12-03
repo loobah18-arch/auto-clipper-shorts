@@ -78,3 +78,14 @@ Matches the channel's benchmark Short (GKz-NtMJFg8), with the hook read like YDO
 3. The narrator (BrianMultilingualNeural, +6%) reads the hook over the teaser with the original audio ducked, then the clips play with the creator's original audio, captions follow the real words, and a small HUD badge names each beat. Output is 1080x1440 (3:4), under 58s.
 
 `highlight_clip.py` does the render; if it fails or no key is set, the workflow falls back to the classic `hypit_engine.py` render.
+
+
+## US peak-hour publishing
+
+Scheduled uploads go public only in a US peak-hour slot, computed in `America/New_York` with `zoneinfo` (EST/EDT handled by the tz database) in `upload_slots.py`.
+
+- Uploads per day = what the candle gate's 24h spacing allows: **1**.
+- Slots in order of use: 15:00, 21:00, 12:00, 18:00 ET, each with a fixed per-day jitter of ±20 min, always ≥ 2h apart. With 1/day only **15:00 ET** is active.
+- The 24h spacing stays a hard floor: publish time = max(jittered slot, last upload + 24h). Spacing may push it up to 30 min past the slot's +20 edge; beyond that the next day's slot is used.
+- Crons (14:23, 17:23, 18:53 UTC) all fire before 15:00 ET in both EST and EDT. The pre-flight gate proceeds when the slot is ≤ 60 min away, otherwise it arms the exact-due timer for slot − 60 min. The render job renders, re-reads the fresh upload history, then waits for the slot (capped to its `timeout-minutes`) before publishing. Manual dispatches publish right away.
+- `python3 upload_slots.py plan` prints the next slot.
