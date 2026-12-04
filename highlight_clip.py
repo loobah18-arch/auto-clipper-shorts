@@ -143,6 +143,7 @@ BEATS (5 to 7 beats in chronological order, total ~46-52s):
   - "badge": 2-4 word HUD tag in CAPITALS (e.g. "THE CHALLENGE", "FAILED LAUNCH", "DIRECT HIT", "FINAL RESULT").
 - Never pick sponsor reads, intros, outros, or "subscribe" requests.
 - Only state what really happens in the transcript.
+- SPEAKER & SUBJECT ACCURACY (CRITICAL): Do NOT assume the channel creator (e.g. MrBeast) is the one doing every action or speaking every "I"/"we" in the transcript. In challenge videos, contestants, guests, or crew often drive, compete, get injured, or win while the creator hosts. Only name the creator for an action if the transcript clearly confirms they did it; otherwise use their actual name from the transcript, "a contestant", "the driver", or "the team".
 
 TEASER: the second of the most visually striking moment, shown under the opening hook.
 
