@@ -153,8 +153,9 @@ OUTPUT strict JSON, no markdown:
  "clips": [{"start": 12.3, "end": 20.0, "mode": "narrate", "narration": "...", "badge": "..."}]}"""
 
 
-def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]], duration: float) -> str:
-    transcript = nr.condense_transcript(segments, block_seconds=6.0)
+def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]],
+                      duration: float, max_words: int = 2200) -> str:
+    transcript = nr.condense_transcript(segments, block_seconds=12.0, max_words=max_words)
     return (f"SOURCE VIDEO: \"{source_title}\" by {creator_name} (length {int(duration)} seconds)\n\n"
             f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}\n\n"
             "Return the JSON now.")
@@ -326,9 +327,9 @@ def trim_clips_to_words(clips: List[Dict[str, Any]], words: List[Dict[str, Any]]
 
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
-    prompt = build_pick_prompt(source_title, creator_name, segments, source_duration)
     last_exc: Optional[Exception] = None
-    for _ in range(2):
+    for max_words in (2200, 1200):
+        prompt = build_pick_prompt(source_title, creator_name, segments, source_duration, max_words=max_words)
         try:
             raw = nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt))
             clips = validate_clips(raw.get("clips"), segments, source_duration, budget)
@@ -346,7 +347,7 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
             }
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
-            log(f"moment picking failed, retrying: {exc}")
+            log(f"moment picking failed (max_words={max_words}), retrying: {exc}")
     raise RuntimeError(f"could not pick moments: {last_exc}")
 
 
