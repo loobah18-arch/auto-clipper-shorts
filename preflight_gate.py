@@ -21,7 +21,12 @@ is further out, due_at/remaining_seconds tell the exact-due timer when to
 dispatch the pipeline (slot - lead). PIPELINE_BUSY=true (another run already
 renders) skips without arming a timer.
 
-Manual workflow_dispatch runs set PREFLIGHT_BYPASS to always proceed.
+Slot mode uses the 23h20m floor (candle_gate.MIN_UPLOAD_SPACING_HOURS), the
+same one the publish wait and the uploader use, so the three always agree.
+
+Manual workflow_dispatch runs set PREFLIGHT_BYPASS to always proceed, unless
+they set slot_run=true: those run exactly like a scheduled run (this gate,
+the timer, the slot wait and every upload gate).
 Exit code is always 0; the decision is carried via the `proceed` GitHub
 Actions output so downstream `if:` conditions stay simple.
 """
@@ -33,11 +38,12 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from candle_gate import CandleGate
+from candle_gate import CandleGate, MIN_UPLOAD_SPACING_HOURS
 import upload_slots
 
 DEFAULT_HISTORY = Path(__file__).resolve().parent / "upload_history.json"
-DEFAULT_MIN_SPACING_HOURS = 24.0
+DEFAULT_MIN_SPACING_HOURS = 24.0          # legacy PUBLISH_SLOTS=off path only
+SLOT_MIN_SPACING_HOURS = MIN_UPLOAD_SPACING_HOURS  # 23h20m, same floor as candle_gate + uploader
 DEFAULT_MAX_INLINE_WAIT_HOURS = 0.5
 HARD_SLEEP_CAP_SECONDS = 1900  # defensive: below the preflight job's 45-min timeout
 
@@ -122,7 +128,7 @@ def decide_slot(
     history_path=DEFAULT_HISTORY,
     now=None,
     lead_minutes: int = upload_slots.PROCEED_LEAD_MINUTES,
-    min_spacing_hours: float = DEFAULT_MIN_SPACING_HOURS,
+    min_spacing_hours: float = SLOT_MIN_SPACING_HOURS,
 ) -> dict:
     """Slot-aware decision (pure). Spacing is folded into the slot target."""
     now = now or datetime.now(timezone.utc)

@@ -13,13 +13,17 @@ every job of every run, so the pre-flight gate and the publish wait agree).
 Active slots stay >= 2h apart even at the jitter extremes.
 
 Uploads per day = what the candle gate's Layer 0 spacing allows:
-floor(24h / MIN_UPLOAD_SPACING_HOURS) -> 24h spacing = 1 upload per day.
+floor(24h / MIN_UPLOAD_SPACING_HOURS) -> 23h20m spacing = 1 upload per day.
+With one active slot a day, at most one upload per ET calendar day is also
+enforced directly (a day that already has an upload is never planned).
 
-The 24h spacing guard is kept as a hard floor: a slot's publish time is
-max(jittered slot, last upload + spacing). If the spacing pushes it past the
-slot's +20 min edge it may still run up to SPACING_OVERFLOW_MINUTES later
-(the same 30-min inline window candle_gate Layer 0 already tolerates);
-past that the slot is given up and the next active slot is used.
+The spacing floor stays hard: a slot's publish time is
+max(jittered slot, last upload + spacing). 23h20m = 24h - 2 x 20 min, so a
++20 min upload can be followed by a -20 min one the next day: the floor never
+pushes a publish past the slot's +20 min edge (a strict 24h floor did on
+~77% of days and made the time drift late). Only the 23-hour spring-forward
+day can still be pushed past +20 by up to SPACING_OVERFLOW_MINUTES; past that
+the slot is given up and the next active slot is used.
 
 CLI (used by the workflow, never publishes anything itself):
     python3 upload_slots.py wait --history upload_history.json \
@@ -97,10 +101,28 @@ def active_slots(n: Optional[int] = None) -> List[dtime]:
     return list(SLOT_ORDER[:max(1, min(n, len(SLOT_ORDER)))])
 
 
+# Upload-to-history delay the spring-forward clamp leaves room for (the
+# uploader writes the history timestamp when the upload finishes).
+DST_CLAMP_MARGIN_MINUTES = 10
+
+
 def jitter_minutes(day: date, slot: dtime) -> int:
-    """Deterministic per-(ET day, slot) jitter in [-JITTER_MINUTES, +JITTER_MINUTES]."""
+    """Deterministic per-(ET day, slot) jitter in [-JITTER_MINUTES, +JITTER_MINUTES].
+
+    Only on the eve of the 23-hour spring-forward day the upper bound is
+    lowered (to -10 min), so the spacing floor (23h20m) after that upload
+    still lands inside the next slot's +/-20 min window."""
     digest = hashlib.sha256(f"{day.isoformat()}|{slot.strftime('%H:%M')}".encode()).hexdigest()
-    return int(digest[:8], 16) % (2 * JITTER_MINUTES + 1) - JITTER_MINUTES
+    lo, hi = -JITTER_MINUTES, JITTER_MINUTES
+    gap_min = (slot_center(day + timedelta(days=1), slot).astimezone(timezone.utc)
+               - slot_center(day, slot).astimezone(timezone.utc)).total_seconds() / 60
+    shrink = int(round(24 * 60 - gap_min))       # 60 on the spring-forward eve, else 0 / -60
+    if shrink > 0:
+        # due = this upload + floor must stay <= next centre + JITTER:
+        #   j <= 24h + JITTER - floor - shrink - margin  (= 60 - 60 - 10 = -10)
+        floor_min = max(MIN_UPLOAD_SPACING_HOURS, MIN_SLOT_GAP_HOURS) * 60
+        hi = max(lo, min(hi, int(24 * 60 + JITTER_MINUTES - floor_min) - shrink - DST_CLAMP_MARGIN_MINUTES))
+    return int(digest[:8], 16) % (hi - lo + 1) + lo
 
 
 def slot_center(day: date, slot: dtime) -> datetime:
@@ -121,18 +143,28 @@ def plan_next(
     """Earliest active slot that is still open at `now` and respects spacing."""
     now = _as_aware(now)
     spacing = max(min_spacing_hours, MIN_SLOT_GAP_HOURS)
-    due = _as_aware(last_upload) + timedelta(hours=spacing) if last_upload else None
+    # Elapsed-time maths in UTC: adding a timedelta to an ET-aware datetime is
+    # wall-clock arithmetic in Python and would be off by 1h across a DST switch.
+    due = _as_aware(last_upload).astimezone(timezone.utc) + timedelta(hours=spacing) if last_upload else None
     today = now.astimezone(ET).date()
+    slots = active_slots(n_slots)
+    # One active slot a day -> at most one upload per ET calendar day.
+    last_day = _as_aware(last_upload).astimezone(ET).date() if (last_upload and len(slots) == 1) else None
     plans: List[SlotPlan] = []
     for offset in range(-1, 4):
         day = today + timedelta(days=offset)
-        for slot in active_slots(n_slots):
+        if last_day is not None and day <= last_day:
+            continue
+        for slot in slots:
             center = slot_center(day, slot)
             jittered = center + timedelta(minutes=jitter_minutes(day, slot))
             w_start = center - timedelta(minutes=JITTER_MINUTES)
             w_end = center + timedelta(minutes=JITTER_MINUTES)
-            latest = w_end + timedelta(minutes=overflow_minutes)
             target = max(jittered, due) if due else jittered
+            # Only the spacing floor may push a publish past +20 min (overflow);
+            # a run that is merely late (slow render, delayed cron) never
+            # publishes outside the window: it gives the slot up instead.
+            latest = w_end + timedelta(minutes=overflow_minutes) if (due and due > w_end) else w_end
             # Never publish past `latest`, even when the run arrives late.
             if target > latest or now > latest:
                 continue
@@ -171,7 +203,7 @@ def wait_for_slot(
     last, last_id = last_upload_time(history_path)
     plan = plan_next(now, last)
     if plan is None:
-        return {"publish": False, "reason": "no open US slot respects the 24h spacing", "last_video_id": last_id}
+        return {"publish": False, "reason": "no open US slot respects the upload spacing", "last_video_id": last_id}
 
     budget = timeout_minutes * 60 - (now.timestamp() - job_start) - reserve_minutes * 60
     wait = (plan.publish_at(now) - now).total_seconds()

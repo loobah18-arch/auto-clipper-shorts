@@ -29,8 +29,9 @@ def utc(*a):
 class TestSlotConfig(unittest.TestCase):
 
     def test_uploads_per_day_follows_spacing_gate(self):
-        self.assertEqual(MIN_UPLOAD_SPACING_HOURS, 24.0)
+        self.assertAlmostEqual(MIN_UPLOAD_SPACING_HOURS, 23 + 20 / 60)   # 23h20m floor
         self.assertEqual(us.uploads_per_day(), 1)   # count kept: 1/day
+        self.assertEqual(us.uploads_per_day(24.0), 1)
         self.assertEqual(us.uploads_per_day(12), 2)
         self.assertEqual(us.uploads_per_day(6), 4)
         self.assertEqual(us.uploads_per_day(1), 4)  # capped at the slot list
@@ -93,13 +94,14 @@ class TestPlanNext(unittest.TestCase):
             d = date(2026, 1, 1) + timedelta(days=i)
             last = us.slot_center(d, us.SLOT_ORDER[0]) + timedelta(minutes=us.jitter_minutes(d, us.SLOT_ORDER[0]))
             p = us.plan_next(last + timedelta(hours=20), last)
-            self.assertGreaterEqual(p.target - last, timedelta(hours=24))
+            self.assertGreaterEqual(p.target - last, timedelta(hours=23, minutes=20))
+            self.assertTrue(p.window_start <= p.target <= p.window_end)  # floor never pushes past +20
             self.assertLessEqual(p.target, p.window_end + timedelta(minutes=us.SPACING_OVERFLOW_MINUTES))
 
     def test_spacing_overflow_rolls_to_next_day(self):
         d = date(2026, 12, 3)
         center = us.slot_center(d, us.SLOT_ORDER[0])
-        last = center + timedelta(minutes=55)  # next day's due is past +20 +30
+        last = center + timedelta(minutes=95)  # next day's due (+55) is past +20 +30
         p = us.plan_next(last + timedelta(hours=2), last)
         self.assertEqual(p.day, d + timedelta(days=2))
 

@@ -22,9 +22,9 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
-from candle_gate import CandleGate
+from candle_gate import CandleGate, MIN_UPLOAD_SPACING_HOURS, format_spacing_hours
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
@@ -206,6 +206,31 @@ class YouTubeUploader:
             remaining -= step
         log("✅ Timer completed! Re-evaluating channel velocity now...")
 
+    def check_history_spacing(self, now: Optional[datetime] = None,
+                              min_spacing_hours: float = MIN_UPLOAD_SPACING_HOURS) -> Tuple[bool, str]:
+        """Layer 0 backstop on the local upload history (23h20m floor).
+
+        The workflow fast-forwards to origin right before publishing, so this
+        file holds any upload another run made a moment ago. Blocks a second
+        upload inside the spacing floor even when the YouTube API check is
+        unavailable. Fail-open on unreadable history, like the other gates."""
+        from preflight_gate import _last_valid_upload, _parse_timestamp  # lazy: avoids import cycle
+        floor = format_spacing_hours(min_spacing_hours)
+        try:
+            records = json.loads(self.history_file.read_text(encoding="utf-8")) if self.history_file.exists() else []
+            rec, raw = _last_valid_upload(records)
+            if rec is None:
+                return True, "no prior upload in history"
+            last = _parse_timestamp(raw)
+        except Exception as exc:
+            return True, f"history unreadable ({exc}); fail-open"
+        now = now or datetime.now(timezone.utc)
+        elapsed = (now - last).total_seconds() / 3600.0
+        if elapsed < min_spacing_hours:
+            return False, (f"⏳ {floor} Spacing Guard (history): {rec.get('video_id')} went up "
+                           f"{elapsed:.2f}h ago (< {floor}); not uploading a second Short.")
+        return True, f"last upload {elapsed:.2f}h ago (>= {floor})"
+
     def check_candle_gate(
         self,
         force: bool = False,
@@ -246,10 +271,10 @@ class YouTubeUploader:
         candle_eval = gate_state.get("candle_evaluation", {})
         if candle_eval.get("requires_spacing_sleep", False) and auto_timer:
             sleep_sec = candle_eval.get("spacing_sleep_seconds", 0)
-            log(f"⏱️ [SpacingGuard] Active video is within inline window of 24h upload spacing ({sleep_sec // 60}m remaining). Sleeping inline...")
+            log(f"⏱️ [SpacingGuard] Active video is within inline window of the {format_spacing_hours(MIN_UPLOAD_SPACING_HOURS)} upload spacing ({sleep_sec // 60}m remaining). Sleeping inline...")
             sleep_fn(sleep_sec)
             can_upload = True
-            recommendation = "✅ 24-Hour Spacing Cleared after inline sleep. Proceeding with upload."
+            recommendation = f"✅ {format_spacing_hours(MIN_UPLOAD_SPACING_HOURS)} Spacing Cleared after inline sleep. Proceeding with upload."
             return can_upload, recommendation
 
         if candle_eval.get("requires_timer", False) and auto_timer and sleep_fn != time.sleep:
@@ -309,6 +334,14 @@ class YouTubeUploader:
 
         log(f"📋 Title: '{title}'")
         log(f"🔒 Privacy: {privacy_status} | Category: {category_id} | Dry-Run: {dry_run}")
+
+        # 0. Spacing floor on the (freshly synced) upload history
+        if not force:
+            ok, spacing_msg = self.check_history_spacing()
+            log(f"🕯️ Layer 0 history check: {spacing_msg}")
+            if not ok:
+                log("🛑 Upload aborted: another upload is inside the spacing floor.")
+                return {"status": "blocked_by_candle_gate", "reason": spacing_msg, "video_path": str(video_path)}
 
         # 1. Connect to API or check cached state for Candle Gate
         youtube = None
