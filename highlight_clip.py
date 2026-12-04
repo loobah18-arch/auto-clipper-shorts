@@ -238,6 +238,41 @@ def validate_clips(raw_clips: Any, segments: List[Dict[str, Any]], source_durati
     return merged
 
 
+def clean_highlight_title(hook: Any) -> Optional[str]:
+    """Accepts clean declarative LLM titles (including creator-named ones), else delegates."""
+    if not isinstance(hook, str):
+        return None
+    strict = nr.clean_title_hook(hook)
+    if strict:
+        return strict
+    t = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", "", hook)
+    t = re.sub(r"\s*\(@[^)]*\)", "", t)
+    t = re.sub(r"#\w+", "", t)
+    t = re.sub(r"\s+", " ", t).strip(" \"'.!-")
+    if "@" in t or "#" in t or "?" in t or not (12 <= len(t) <= 70):
+        return None
+    if re.match(r"^(can|could|will|would|what|how|why|who|did|does|is|are)\b", t, re.I):
+        return None
+    return t
+
+
+def trim_clips_to_words(clips: List[Dict[str, Any]], words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Tightens each clip's start/end to actual spoken words to eliminate dead-air pauses."""
+    if not words:
+        return clips
+    out: List[Dict[str, Any]] = []
+    for c in clips:
+        inside = [w for w in words if w["start"] >= c["start"] - 0.05 and w["end"] <= c["end"] + 0.15]
+        if len(inside) >= 2:
+            ns = max(c["start"], round(inside[0]["start"] - 0.12, 2))
+            ne = min(c["end"], round(inside[-1]["end"] + 0.18, 2))
+            if ne - ns >= 2.5:
+                out.append({**c, "start": ns, "end": ne})
+                continue
+        out.append(c)
+    return out
+
+
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
     prompt = build_pick_prompt(source_title, creator_name, segments, source_duration)
@@ -253,7 +288,7 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
                 teaser = clips[-1]["start"]
             return {
                 "spoken_hook": clean_spoken_hook(raw.get("spoken_hook")) or fallback_spoken_hook(source_title, creator_name),
-                "title_hook": nr.clean_title_hook(raw.get("title_hook")),
+                "title_hook": clean_highlight_title(raw.get("title_hook")),
                 "description": str(raw.get("description") or "").strip(),
                 "teaser_start": max(0.0, min(teaser, source_duration - 5.0)),
                 "clips": clips,
@@ -313,8 +348,55 @@ def _t(t: float) -> str:
     return nr._ass_time(t)
 
 
+def word_highlight_cues(clips: List[Dict[str, Any]], words: List[Dict[str, Any]], intro: float,
+                         per_chunk: int = 3) -> List[Tuple[float, float, str]]:
+    """Builds Hormozi-style per-word yellow-highlighted ASS cues for 2-3 word chunks."""
+    cues: List[Tuple[float, float, str]] = []
+    cursor = intro
+    clean = lambda s: s.upper().replace("{", "(").replace("}", ")").replace("\\", "/")  # noqa: E731
+    for c in clips:
+        inside = [w for w in words if w["start"] >= c["start"] - 0.05 and w["end"] <= c["end"] + 0.15]
+        chunks: List[List[Dict[str, Any]]] = []
+        cur_chunk: List[Dict[str, Any]] = []
+        for w in inside:
+            cur_chunk.append(w)
+            if len(cur_chunk) >= per_chunk or re.search(r"[.!?,]$", w["word"]):
+                chunks.append(cur_chunk)
+                cur_chunk = []
+        if cur_chunk:
+            chunks.append(cur_chunk)
+
+        for chunk in chunks:
+            chunk_end = cursor + min(c["end"], chunk[-1]["end"] + 0.12) - c["start"]
+            for idx, w in enumerate(chunk):
+                ws = cursor + max(0.0, w["start"] - c["start"])
+                if idx + 1 < len(chunk):
+                    we = cursor + max(0.0, chunk[idx + 1]["start"] - c["start"])
+                else:
+                    we = chunk_end
+                we = max(we, ws + 0.08)
+                parts = []
+                for j, cw in enumerate(chunk):
+                    tok = clean(cw["word"])
+                    if j == idx:
+                        parts.append(r"{\c&H0000D5FF&\fscx112\fscy112}" + tok + r"{\c&H00FFFFFF&\fscx100\fscy100}")
+                    else:
+                        parts.append(tok)
+                cues.append((round(ws, 3), round(we, 3), " ".join(parts)))
+        cursor += c["end"] - c["start"]
+
+    fixed: List[Tuple[float, float, str]] = []
+    for i, (s, e, t) in enumerate(cues):
+        if i + 1 < len(cues):
+            e = min(e, cues[i + 1][0])
+        if e - s >= 0.06:
+            fixed.append((s, e, t))
+    return fixed
+
+
 def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
-              badges: List[Tuple[float, float, str]], font: str = "Montserrat") -> str:
+              badges: List[Tuple[float, float, str]], font: str = "Montserrat",
+              raw_ass_cues: bool = False) -> str:
     cap_size = 54 if OUT_W <= 1080 else 60
     header = (
         "[Script Info]\nScriptType: v4.00+\n"
@@ -347,7 +429,7 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
         ev.append(f"Dialogue: 1,{_t(cur)},{_t(end)},Hook,,0,0,0,,{clean(' '.join(g))}")
         cur += d
     for s, e, t in cues:
-        ev.append(f"Dialogue: 1,{_t(s)},{_t(e)},Cap,,0,0,0,,{clean(t)}")
+        ev.append(f"Dialogue: 1,{_t(s)},{_t(e)},Cap,,0,0,0,,{t if raw_ass_cues else clean(t)}")
     for s, e, t in badges:
         if t:
             ev.append(f"Dialogue: 0,{_t(s)},{_t(e)},Badge,,0,0,0,,{clean(t)}")
@@ -356,40 +438,61 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
 
 VF = (f"scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,crop={OUT_W}:{OUT_H},"
       f"setsar=1,fps={FPS}")
+WHOOSH_SFX = ROOT_DIR / "assets" / "sfx" / "whoosh.mp3"
 
 
 def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: Path) -> None:
+    fade_st = max(0.0, dur - 0.05)
     af = (f"[0:a]aresample=44100,volume={TEASER_AMBIENCE},lowpass=f=1400[amb];"
           f"[1:a]adelay=150|150,volume={HOOK_VOLUME}[vo];"
-          f"[amb][vo]amix=inputs=2:normalize=0:duration=longest,apad,atrim=0:{dur:.3f}[a]")
+          f"[amb][vo]amix=inputs=2:normalize=0:duration=longest,apad,atrim=0:{dur:.3f},"
+          f"afade=t=out:st={fade_st:.3f}:d=0.05[a]")
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
          "-i", str(hook_wav), "-filter_complex",
-         f"[0:v]{VF},eq=contrast=1.12:brightness=-0.05:saturation=1.2,tpad=stop_mode=clone:stop_duration=2,"
+         f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,tpad=stop_mode=clone:stop_duration=2,"
          f"trim=0:{dur:.3f}[v];{af}",
-         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
 
 
 def render_clip(source: Path, clip: Dict[str, Any], out: Path) -> None:
     dur = clip["end"] - clip["start"]
+    fade_st = max(0.0, dur - 0.04)
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
-         "-vf", f"{VF},eq=contrast=1.06:saturation=1.12", "-af", "aresample=44100,apad", "-t", f"{dur:.3f}",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", str(out)])
+         "-vf", f"{VF},eq=contrast=1.08:saturation=1.14",
+         "-af", f"aresample=44100,apad,atrim=0:{dur:.3f},afade=t=in:d=0.04,afade=t=out:st={fade_st:.3f}:d=0.04",
+         "-t", f"{dur:.3f}",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", str(out)])
 
 
-def finish(parts: List[Path], ass: Path, out: Path, work: Path, duration: float) -> None:
+def finish(parts: List[Path], ass: Path, out: Path, work: Path, duration: float,
+           intro: float = 0.0) -> None:
     lst = work / "parts.txt"
     lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
     joined = work / "joined.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)])
     ass_arg = ass.as_posix().replace(":", r"\:")
     fonts_arg = FONTS_DIR.as_posix().replace(":", r"\:")
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined),
-         "-vf", f"subtitles='{ass_arg}':fontsdir='{fonts_arg}'",
-         "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)])
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined)]
+    if intro > 0.5 and WHOOSH_SFX.exists():
+        delay_ms = max(0, int((intro - 0.15) * 1000))
+        cmd += [
+            "-i", str(WHOOSH_SFX),
+            "-filter_complex",
+            f"[0:v]subtitles='{ass_arg}':fontsdir='{fonts_arg}'[v];"
+            f"[1:a]aresample=44100,adelay={delay_ms}|{delay_ms},volume=0.28[sfx];"
+            f"[0:a][sfx]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]",
+            "-map", "[v]", "-map", "[a]",
+        ]
+    else:
+        cmd += [
+            "-vf", f"subtitles='{ass_arg}':fontsdir='{fonts_arg}'",
+            "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100",
+        ]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)]
+    run(cmd)
 
 
 def update_metadata(path: Path, title: str, plan: Dict[str, Any], duration: float) -> None:
@@ -449,6 +552,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         log("picking highlight moments from transcript via LLM...")
         plan = pick_moments(segments, args.source_title, creator_name, source_duration, CLIP_BUDGET[1])
         log(f"picked {len(plan['clips'])} candidate clips; synthesizing spoken hook...")
+        plan["clips"] = trim_clips_to_words(plan["clips"], words)
         hook_wav = synth_hook(plan["spoken_hook"] or draft_hook, work)
         intro = round(nr.probe_duration(hook_wav) + 0.45, 2)
         budget = MAX_SECONDS - intro
@@ -475,10 +579,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         log("generating subtitles and muxing final output...")
         ass = work / "captions.ass"
-        ass.write_text(build_ass(plan["spoken_hook"], intro, caption_cues(plan["clips"], words, intro), badges),
+        cues = word_highlight_cues(plan["clips"], words, intro)
+        ass.write_text(build_ass(plan["spoken_hook"], intro, cues, badges, raw_ass_cues=True),
                        encoding="utf-8")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        finish(parts, ass, args.output, work, duration)
+        finish(parts, ass, args.output, work, duration, intro=intro)
 
         title = nr.package_title(plan["title_hook"], args.fallback_title, creator_info)
         update_metadata(args.metadata, title, plan, duration)

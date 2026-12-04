@@ -77,6 +77,26 @@ class TestCaptions(unittest.TestCase):
         self.assertIn("ESCAPE CHALLENGE", ass)
         self.assertIn(f"PlayResY: {hc.OUT_H}", ass)
 
+    def test_word_highlight_cues_karaoke_tags(self):
+        words = hc.words_from_segments([{"start": 10.0, "end": 12.0, "text": "Look at this."}])
+        cues = hc.word_highlight_cues([{"start": 10.0, "end": 12.5}], words, intro=3.0)
+        self.assertEqual(len(cues), 3)
+        self.assertIn(r"\c&H0000D5FF&", cues[0][2])
+        ass = hc.build_ass("Can he do it?", 3.0, cues, [], raw_ass_cues=True)
+        self.assertIn(r"{\c&H0000D5FF&\fscx112\fscy112}LOOK", ass)
+
+    def test_trim_clips_to_words_removes_dead_air(self):
+        words = [{"start": 12.0, "end": 12.4, "word": "Hello"},
+                 {"start": 14.5, "end": 15.0, "word": "world."}]
+        trimmed = hc.trim_clips_to_words([{"start": 10.0, "end": 18.0, "badge": "OPEN"}], words)
+        self.assertAlmostEqual(trimmed[0]["start"], 11.88, places=2)
+        self.assertAlmostEqual(trimmed[0]["end"], 15.18, places=2)
+
+    def test_clean_highlight_title_accepts_creator_subject(self):
+        self.assertEqual(hc.clean_highlight_title("Drew Binsky Explored the Largest Family Home"),
+                         "Drew Binsky Explored the Largest Family Home")
+        self.assertIsNone(hc.clean_highlight_title("Can he survive 24 hours?"))
+
 
 if __name__ == "__main__":
     unittest.main()

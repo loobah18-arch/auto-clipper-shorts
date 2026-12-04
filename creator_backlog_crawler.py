@@ -137,8 +137,9 @@ def format_jack_craig_hook(raw_title: str, creator_info: Dict[str, Any]) -> str:
     base_title = raw_title.strip()
     # Strip any existing parenthetical handles, hashtags, or emojis
     clean_title = re.sub(r"\s*\(@[^)]+\)", "", base_title)
+    clean_title = re.sub(r"#\w+", "", clean_title)
     clean_title = re.sub(r"[\U00010000-\U0010ffff]", "", clean_title)
-    clean_title = clean_title.replace("#shorts", "").strip()
+    clean_title = re.sub(r"\s+", " ", clean_title).strip(" -–—|:;,.")
 
     # Formulate question hook if not already phrased as question
     creator_display_name = creator_info.get("name", "They").split("/")[0].strip()
@@ -152,6 +153,9 @@ def format_jack_craig_hook(raw_title: str, creator_info: Dict[str, Any]) -> str:
         elif re.match(r"^I\s", clean_title):
             # First-person titles: "I Made a Working Lightsaber" -> "NileBlue Made a Working Lightsaber?"
             hook = f"{creator_display_name} {clean_title[1:].strip()}?"
+        elif re.match(r"^(Inside|Behind|Aboard|Across|Through|Into|Under|Over)\b", clean_title, re.IGNORECASE):
+            # Prepositional phrases read badly as "Can Drew Binsky Inside..."
+            hook = f"{creator_display_name}: {clean_title}?"
         else:
             hook = f"Can {creator_display_name} {clean_title}?"
     else:
