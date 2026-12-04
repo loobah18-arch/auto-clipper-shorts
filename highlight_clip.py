@@ -524,9 +524,7 @@ WHOOSH_SFX = ROOT_DIR / "assets" / "sfx" / "whoosh.mp3"
 
 def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: Path) -> None:
     fade_st = max(0.0, dur - 0.05)
-    af = (f"[0:a]aresample=44100,volume={TEASER_AMBIENCE},lowpass=f=1400[amb];"
-          f"[1:a]adelay=100|100,volume={HOOK_VOLUME}[vo];"
-          f"[amb][vo]amix=inputs=2:normalize=0:duration=longest,apad,atrim=0:{dur:.3f},"
+    af = (f"[1:a]aresample=44100,adelay=100|100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
           f"afade=t=out:st={fade_st:.3f}:d=0.05[a]")
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
          "-i", str(hook_wav), "-filter_complex",
@@ -537,11 +535,9 @@ def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: P
 
 
 def render_narrated_beat(source: Path, clip: Dict[str, Any], voice_wav: Path, dur: float, out: Path) -> None:
-    """Renders AI-narrated story beat over matched source video with subtle ambience."""
+    """Renders AI-narrated story beat over muted source video."""
     fade_st = max(0.0, dur - 0.04)
-    af = (f"[0:a]aresample=44100,volume=0.08,lowpass=f=1200[amb];"
-          f"[1:a]volume={HOOK_VOLUME}[vo];"
-          f"[amb][vo]amix=inputs=2:normalize=0:duration=longest,apad,atrim=0:{dur:.3f},"
+    af = (f"[1:a]aresample=44100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
           f"afade=t=in:d=0.04,afade=t=out:st={fade_st:.3f}:d=0.04[a]")
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
          "-i", str(voice_wav), "-filter_complex",
