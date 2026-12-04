@@ -45,10 +45,17 @@ OUT_W, OUT_H = _ASPECTS.get(ASPECT, _ASPECTS["3:4"])
 FPS = 30
 MAX_SECONDS = 58.0
 CLIP_BUDGET = (44.0, 52.0)
-HOOK_VOICE = os.environ.get("HIGHLIGHT_VOICE", "en-US-BrianMultilingualNeural")
-HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+6%")
-HOOK_VOLUME = float(os.environ.get("HIGHLIGHT_HOOK_VOLUME", "1.6"))
-TEASER_AMBIENCE = 0.18
+HOOK_VOICE = os.environ.get("HIGHLIGHT_VOICE", "en-US-AndrewMultilingualNeural")
+HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+10%")
+HOOK_VOLUME = float(os.environ.get("HIGHLIGHT_HOOK_VOLUME", "1.45"))
+TEASER_AMBIENCE = 0.14
+BGM_VOLUME = float(os.environ.get("HIGHLIGHT_BGM_VOLUME", "0.035"))
+STUDIO_MIC_AF = (
+    "highpass=f=85,"
+    "equalizer=f=180:width_type=o:width=1.5:g=2.5,"
+    "equalizer=f=3200:width_type=o:width=1.5:g=2.0,"
+    "acompressor=threshold=-18dB:ratio=3:attack=5:release=60"
+)
 
 log = nr.log
 run = nr.run
@@ -114,38 +121,43 @@ def words_from_segments(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # 2. Picking the hook and the moments
 # ---------------------------------------------------------------------------
 
-PICK_SYSTEM = """You cut one long YouTube video into a single highlight Short of about 55 seconds for the channel "woo's clips".
+PICK_SYSTEM = """You turn one long YouTube video into a tight ~50-second HYBRID NARRATED Short for the channel "woo's clips".
 
-The Short opens with a narrator reading ONE curiosity hook over a teaser shot, then plays the creator's ORIGINAL footage and audio, cut down to the best moments in story order. Viewers must understand the whole story from the clips alone.
+FORMAT:
+- An AI narrator tells the whole story clearly from start to finish over matched footage from the video, AND includes 1 or 2 short ORIGINAL-AUDIO YouTuber reaction/climax moments so viewers feel the real energy.
+- Viewers must understand the complete story (setup -> attempt -> twist/setback -> payoff).
 
-SPOKEN HOOK (read aloud by the narrator, this matters most):
-- One question, 7-16 words, in the Tested&Proved style. Examples:
-  "What would happen if Speed went undercover as Spider-Man for Halloween?"
+SPOKEN HOOK (read aloud by the narrator at 0.0s, this matters most):
+- One gripping question or bold hook, 7-15 words. Examples:
+  "What would happen if Mark tried to trap real lightning in a bottle?"
   "Can he escape 100 real cops for $500,000?"
-  "What would happen if you compressed 100 cans of Red Bull into one drink?"
 - Name the creator by the short name fans use (Speed, MrBeast, NileRed, Mark Rober, Ruhi) or say "he"/"this guy". Plain English, no emoji, no hashtags.
 
-TITLE HOOK (upload title): true to how the video ends, starts with He, She, They or This Guy, states what happened as a completed act, Title Case, max 60 characters, no emoji, no @handle. Example: "He Went Undercover as Spider-Man for Halloween".
+TITLE HOOK (upload title): true to how the video ends, starts with He, She, They, This Guy, or the creator's name, states what happened as a completed act, Title Case, max 60 characters, no emoji, no @handle.
 
-CLIPS:
-- Only state what really happens in the transcript; if the attempt fails, the title must not claim success.
-- 4 to 7 clips in chronological order, each 5-14 seconds, together 44-52 seconds.
-- Each clip starts at the START of a transcript line and ends at the END of a line, so nobody is cut mid-sentence. Use the [start-end] numbers exactly.
-- First clip: the creator setting up the challenge or premise. Middle clips: the key turning points. Last clip: the final result or reaction.
-- Never pick sponsor reads, intros, outros or "subscribe" requests.
-- badge: a 2-5 word HUD tag in capitals for that beat, e.g. "$500,000 ESCAPE CHALLENGE", "CORNERED | DEAD END", "OUTCOME: COPS WIN $500,000".
+BEATS (5 to 7 beats in chronological order, total ~46-52s):
+- Each beat has:
+  - "start", "end": EXACT [start-end] timestamps from the transcript where the visual action you describe is actually happening on screen (never point to an earlier setup shot when describing the action).
+  - "mode": "narrate" (AI narrator tells this part over the footage; 4-5 beats) OR "reaction" (play the YouTuber's REAL voice/audio for 4-7s; pick ONLY 1 or 2 beats at the most exciting turning point or payoff!).
+  - "narration": for "narrate" beats, ONE clear, unhurried third-person sentence (12-18 words) describing ONLY what is visibly happening in [start, end]. Leave "" for "reaction" beats.
+  - "badge": 2-4 word HUD tag in CAPITALS (e.g. "THE CHALLENGE", "FAILED LAUNCH", "DIRECT HIT", "FINAL RESULT").
+- Never pick sponsor reads, intros, outros, or "subscribe" requests.
+- Only state what really happens in the transcript.
+- FINAL BEAT RULE: The last beat MUST come from the final 15% of the video so it shows the true ending/outcome.
+- SPEAKER & SUBJECT ACCURACY (CRITICAL): Whisper transcripts have NO speaker labels. Do NOT assume the channel creator (e.g. MrBeast) is doing the challenge, driving, winning, or getting hurt when the transcript says "I" or "we". Only name the creator for an action or injury if that exact transcript window literally names them; otherwise say "a contestant", "the driver", "one of the players", or "they".
 
-TEASER: the second of the most visually striking moment, shown silently for ~4 seconds under the hook. It may come from anywhere in the video.
+TEASER: the second of the most visually striking moment, shown under the opening hook.
 
 DESCRIPTION: one or two plain sentences telling the story.
 
 OUTPUT strict JSON, no markdown:
 {"spoken_hook": "...?", "title_hook": "...", "description": "...", "teaser_start": 123.0,
- "clips": [{"start": 12.3, "end": 24.0, "badge": "..."}]}"""
+ "clips": [{"start": 12.3, "end": 20.0, "mode": "narrate", "narration": "...", "badge": "..."}]}"""
 
 
-def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]], duration: float) -> str:
-    transcript = nr.condense_transcript(segments, block_seconds=6.0)
+def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]],
+                      duration: float, max_words: int = 1800) -> str:
+    transcript = nr.condense_transcript(segments, block_seconds=5.0, max_words=max_words)
     return (f"SOURCE VIDEO: \"{source_title}\" by {creator_name} (length {int(duration)} seconds)\n\n"
             f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}\n\n"
             "Return the JSON now.")
@@ -199,7 +211,19 @@ def validate_clips(raw_clips: Any, segments: List[Dict[str, Any]], source_durati
         if e - s < 2.5:
             continue
         badge = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f{}\\]", "", str(c.get("badge", ""))).strip().upper()
-        clips.append({"start": round(s, 2), "end": round(e, 2), "badge": badge[:40]})
+        mode = str(c.get("mode", "reaction")).strip().lower()
+        if mode not in ("narrate", "reaction"):
+            mode = "reaction"
+        narration = re.sub(r"\s+", " ", str(c.get("narration") or "")).strip()
+        if mode == "narrate" and len(narration.split()) < 3:
+            mode = "reaction"
+        clips.append({
+            "start": round(s, 2),
+            "end": round(e, 2),
+            "badge": badge[:40],
+            "mode": mode,
+            "narration": narration,
+        })
     clips.sort(key=lambda c: c["start"])
     merged: List[Dict[str, Any]] = []
     for c in clips:
@@ -238,11 +262,76 @@ def validate_clips(raw_clips: Any, segments: List[Dict[str, Any]], source_durati
     return merged
 
 
+def clean_highlight_title(hook: Any) -> Optional[str]:
+    """Accepts clean declarative LLM titles (including creator-named ones), else delegates."""
+    if not isinstance(hook, str):
+        return None
+    strict = nr.clean_title_hook(hook)
+    if strict:
+        return strict
+    t = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", "", hook)
+    t = re.sub(r"\s*\(@[^)]*\)", "", t)
+    t = re.sub(r"#\w+", "", t)
+    t = re.sub(r"\s+", " ", t).strip(" \"'.!-")
+    if "@" in t or "#" in t or "?" in t or not (12 <= len(t) <= 70):
+        return None
+    if re.match(r"^(can|could|will|would|what|how|why|who|did|does|is|are)\b", t, re.I):
+        return None
+    return t
+
+
+def snap_reactions_to_sentences(clips: List[Dict[str, Any]], segments: List[Dict[str, Any]],
+                                words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Ensures reaction (original-audio) clips start and end on complete sentences, never mid-conversation."""
+    sent_ends = [w["end"] for w in words if re.search(r"[.!?]$", w["word"])] or [s["end"] for s in segments]
+    sent_starts = [segments[0]["start"]] if segments else []
+    for i, w in enumerate(words):
+        if i > 0 and re.search(r"[.!?]$", words[i - 1]["word"]):
+            sent_starts.append(w["start"])
+    if not sent_starts:
+        sent_starts = [s["start"] for s in segments]
+
+    reaction_idxs = [i for i, c in enumerate(clips) if c.get("mode") == "reaction"]
+    # Cap reaction inserts at 2 (keep the latest/climax ones) so AI narration carries the story
+    keep_reactions = set(reaction_idxs[-2:])
+
+    out: List[Dict[str, Any]] = []
+    for i, c in enumerate(clips):
+        if c.get("mode") != "reaction" or i not in keep_reactions:
+            out.append({**c, "mode": "narrate"} if c.get("narration") else c)
+            continue
+        ns = _snap(c["start"], sent_starts)
+        later = [e for e in sent_ends if ns + 2.8 <= e <= ns + 9.0]
+        ne = min(later, key=lambda e: abs(e - c["end"])) if later else _snap(c["end"], sent_ends)
+        if ne - ns < 2.5:
+            ne = c["end"]
+            ns = c["start"]
+        out.append({**c, "start": round(ns, 2), "end": round(ne, 2), "mode": "reaction"})
+    return out
+
+
+def trim_clips_to_words(clips: List[Dict[str, Any]], words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Tightens each clip's start/end to actual spoken words to eliminate dead-air pauses."""
+    if not words:
+        return clips
+    out: List[Dict[str, Any]] = []
+    for c in clips:
+        inside = [w for w in words if w["start"] >= c["start"] - 0.05 and w["end"] <= c["end"] + 0.15]
+        if len(inside) >= 2:
+            ns = max(c["start"], round(inside[0]["start"] - 0.12, 2))
+            ne = min(c["end"], round(inside[-1]["end"] + 0.18, 2))
+            if ne - ns >= 2.5:
+                out.append({**c, "start": ns, "end": ne})
+                continue
+        out.append(c)
+    return out
+
+
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
-    prompt = build_pick_prompt(source_title, creator_name, segments, source_duration)
     last_exc: Optional[Exception] = None
-    for _ in range(2):
+    for max_words in (1800, 1100):
+        prompt = build_pick_prompt(source_title, creator_name, segments, source_duration, max_words=max_words)
         try:
             raw = nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt))
             clips = validate_clips(raw.get("clips"), segments, source_duration, budget)
@@ -253,14 +342,14 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
                 teaser = clips[-1]["start"]
             return {
                 "spoken_hook": clean_spoken_hook(raw.get("spoken_hook")) or fallback_spoken_hook(source_title, creator_name),
-                "title_hook": nr.clean_title_hook(raw.get("title_hook")),
+                "title_hook": clean_highlight_title(raw.get("title_hook")),
                 "description": str(raw.get("description") or "").strip(),
                 "teaser_start": max(0.0, min(teaser, source_duration - 5.0)),
                 "clips": clips,
             }
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
-            log(f"moment picking failed, retrying: {exc}")
+            log(f"moment picking failed (max_words={max_words}), retrying: {exc}")
     raise RuntimeError(f"could not pick moments: {last_exc}")
 
 
@@ -268,12 +357,21 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
 # 3. Hook voice, captions, render
 # ---------------------------------------------------------------------------
 
-def synth_hook(text: str, work: Path) -> Path:
-    mp3 = work / "hook.mp3"
-    asyncio.run(nr._tts_line(text, HOOK_VOICE, HOOK_RATE, mp3))
-    wav = work / "hook.wav"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-ar", "44100", "-ac", "2", str(wav)])
+def synth_voice_line(text: str, stem: str, work: Path, pitch: str = "+2Hz") -> Path:
+    """Synthesizes speech with warm studio-mic EQ and compression, keeping natural tail breath."""
+    mp3 = work / f"{stem}.mp3"
+    asyncio.run(nr._tts_line(text, HOOK_VOICE, HOOK_RATE, mp3, pitch=pitch))
+    wav = work / f"{stem}.wav"
+    run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+        "-af", f"{STUDIO_MIC_AF},silenceremove=start_periods=1:start_threshold=-45dB",
+        "-ar", "44100", "-ac", "2", str(wav),
+    ])
     return wav
+
+
+def synth_hook(text: str, work: Path) -> Path:
+    return synth_voice_line(text, "hook", work, pitch="+1Hz")
 
 
 def caption_cues(clips: List[Dict[str, Any]], words: List[Dict[str, Any]], intro: float,
@@ -313,9 +411,73 @@ def _t(t: float) -> str:
     return nr._ass_time(t)
 
 
+def word_highlight_cues(clips: List[Dict[str, Any]], words: List[Dict[str, Any]], intro: float,
+                         per_chunk: int = 3) -> List[Tuple[float, float, str]]:
+    """Builds Hormozi-style per-word yellow-highlighted ASS cues for 2-3 word chunks."""
+    cues: List[Tuple[float, float, str]] = []
+    cursor = intro
+    clean = lambda s: s.upper().replace("{", "(").replace("}", ")").replace("\\", "/")  # noqa: E731
+    for c in clips:
+        beat_dur = float(c.get("out_dur") or (c["end"] - c["start"]))
+        if c.get("mode") == "narrate" and c.get("narration"):
+            toks = c["narration"].split()
+            span = max(0.2, beat_dur)
+            weights = [len(t) + 1 for t in toks]
+            total_w = float(sum(weights)) or 1.0
+            cur_t = c["start"]
+            inside = []
+            for t, w in zip(toks, weights):
+                d = span * w / total_w
+                inside.append({"start": round(cur_t, 3), "end": round(cur_t + d, 3), "word": t})
+                cur_t += d
+            clip_end_ref = c["start"] + span
+        else:
+            inside = [w for w in words if w["start"] >= c["start"] - 0.05 and w["end"] <= c["end"] + 0.15]
+            clip_end_ref = c["end"]
+
+        chunks: List[List[Dict[str, Any]]] = []
+        cur_chunk: List[Dict[str, Any]] = []
+        for w in inside:
+            cur_chunk.append(w)
+            if len(cur_chunk) >= per_chunk or re.search(r"[.!?,]$", w["word"]):
+                chunks.append(cur_chunk)
+                cur_chunk = []
+        if cur_chunk:
+            chunks.append(cur_chunk)
+
+        for chunk in chunks:
+            chunk_end = cursor + min(clip_end_ref, chunk[-1]["end"] + 0.12) - c["start"]
+            for idx, w in enumerate(chunk):
+                ws = cursor + max(0.0, w["start"] - c["start"])
+                if idx + 1 < len(chunk):
+                    we = cursor + max(0.0, chunk[idx + 1]["start"] - c["start"])
+                else:
+                    we = chunk_end
+                we = max(we, ws + 0.08)
+                parts = []
+                for j, cw in enumerate(chunk):
+                    tok = clean(cw["word"])
+                    if j == idx:
+                        parts.append(r"{\c&H0000D5FF&\fscx112\fscy112}" + tok + r"{\c&H00FFFFFF&\fscx100\fscy100}")
+                    else:
+                        parts.append(tok)
+                cues.append((round(ws, 3), round(we, 3), " ".join(parts)))
+        cursor += beat_dur
+
+    fixed: List[Tuple[float, float, str]] = []
+    for i, (s, e, t) in enumerate(cues):
+        if i + 1 < len(cues):
+            e = min(e, cues[i + 1][0])
+        if e - s >= 0.06:
+            fixed.append((s, e, t))
+    return fixed
+
+
 def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
-              badges: List[Tuple[float, float, str]], font: str = "Montserrat") -> str:
+              badges: List[Tuple[float, float, str]], font: str = "Montserrat",
+              raw_ass_cues: bool = False) -> str:
     cap_size = 54 if OUT_W <= 1080 else 60
+    hook_size = cap_size + 10
     header = (
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {OUT_W}\nPlayResY: {OUT_H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
@@ -323,8 +485,8 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Hook,{font},{cap_size + 4},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
-        f"-1,0,0,0,100,100,0,0,1,6,3,5,80,80,0,1\n"
+        f"Style: Hook,{font},{hook_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
+        f"-1,0,0,0,100,100,0,0,1,7,4,5,70,70,0,1\n"
         f"Style: Cap,{font},{cap_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
         f"-1,0,0,0,100,100,0,0,1,6,3,2,80,80,{int(OUT_H * 0.20)},1\n"
         f"Style: Badge,{font},30,&H0000D5FF,&H0000D5FF,&H00000000,&HA0000000,"
@@ -333,21 +495,23 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
     )
     clean = lambda s: s.upper().replace("{", "(").replace("}", ")").replace("\\", "/")  # noqa: E731
     ev = []
-    # hook captions follow the narrator: 4-5 word chunks timed by length over the voice
+    # Visual hook: 3-4 word punchy chunks with pop-in and alternating yellow/white emphasis
     hw = hook.split()
-    groups = [hw[i:i + 5] for i in range(0, len(hw), 5)]
-    if len(groups) > 1 and len(groups[-1]) <= 2:
+    groups = [hw[i:i + 4] for i in range(0, len(hw), 4)]
+    if len(groups) > 1 and len(groups[-1]) <= 1:
         groups[-2].extend(groups.pop())
     weights = [sum(len(w) + 1 for w in g) for g in groups]
     total_w = float(sum(weights)) or 1.0
-    cur, span = 0.15, max(0.5, hook_end - 0.45)
-    for g, w in zip(groups, weights):
+    cur, span = 0.08, max(0.5, hook_end - 0.35)
+    for idx, (g, w) in enumerate(zip(groups, weights)):
         d = span * w / total_w
         end = hook_end if g is groups[-1] else cur + d
-        ev.append(f"Dialogue: 1,{_t(cur)},{_t(end)},Hook,,0,0,0,,{clean(' '.join(g))}")
+        pop = r"\fscx115\fscy115\t(0,130,\fscx100\fscy100)"
+        col = r"\c&H0000D5FF&" if idx % 2 == 0 else r"\c&H00FFFFFF&"
+        ev.append(f"Dialogue: 1,{_t(cur)},{_t(end)},Hook,,0,0,0,,{{{pop}{col}}}{clean(' '.join(g))}")
         cur += d
     for s, e, t in cues:
-        ev.append(f"Dialogue: 1,{_t(s)},{_t(e)},Cap,,0,0,0,,{clean(t)}")
+        ev.append(f"Dialogue: 1,{_t(s)},{_t(e)},Cap,,0,0,0,,{t if raw_ass_cues else clean(t)}")
     for s, e, t in badges:
         if t:
             ev.append(f"Dialogue: 0,{_t(s)},{_t(e)},Badge,,0,0,0,,{clean(t)}")
@@ -356,40 +520,98 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
 
 VF = (f"scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,crop={OUT_W}:{OUT_H},"
       f"setsar=1,fps={FPS}")
+WHOOSH_SFX = ROOT_DIR / "assets" / "sfx" / "whoosh.mp3"
 
 
 def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: Path) -> None:
-    af = (f"[0:a]aresample=44100,volume={TEASER_AMBIENCE},lowpass=f=1400[amb];"
-          f"[1:a]adelay=150|150,volume={HOOK_VOLUME}[vo];"
-          f"[amb][vo]amix=inputs=2:normalize=0:duration=longest,apad,atrim=0:{dur:.3f}[a]")
+    fade_st = max(0.0, dur - 0.05)
+    af = (f"[1:a]aresample=44100,adelay=100|100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
+          f"afade=t=out:st={fade_st:.3f}:d=0.05[a]")
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
          "-i", str(hook_wav), "-filter_complex",
-         f"[0:v]{VF},eq=contrast=1.12:brightness=-0.05:saturation=1.2,tpad=stop_mode=clone:stop_duration=2,"
+         f"[0:v]{VF},eq=contrast=1.12:brightness=-0.06:saturation=1.18,tpad=stop_mode=clone:stop_duration=2,"
          f"trim=0:{dur:.3f}[v];{af}",
-         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+
+
+def render_narrated_beat(source: Path, clip: Dict[str, Any], voice_wav: Path, dur: float, out: Path) -> None:
+    """Renders AI-narrated story beat over muted, window-matched source video."""
+    fade_st = max(0.0, dur - 0.04)
+    af = (f"[2:a]aresample=44100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
+          f"afade=t=in:d=0.04,afade=t=out:st={fade_st:.3f}:d=0.04[a]")
+    span = clip["end"] - clip["start"]
+    if span >= dur + 2.0:
+        half = dur / 2.0
+        mid = clip["start"] + span * 0.5
+        run(["ffmpeg", "-y", "-loglevel", "error",
+             "-ss", f"{clip['start']:.3f}", "-t", f"{half:.3f}", "-i", str(source),
+             "-ss", f"{mid:.3f}", "-t", f"{dur - half:.3f}", "-i", str(source),
+             "-i", str(voice_wav), "-filter_complex",
+             f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,trim=0:{half:.3f},setpts=PTS-STARTPTS[v0];"
+             f"[1:v]{VF},eq=contrast=1.08:saturation=1.14,trim=0:{dur - half:.3f},setpts=PTS-STARTPTS[v1];"
+             f"[v0][v1]concat=n=2:v=1:a=0,tpad=stop_mode=clone:stop_duration=2,trim=0:{dur:.3f}[v];{af}",
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+    else:
+        af1 = af.replace("[2:a]", "[1:a]")
+        run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
+             "-i", str(voice_wav), "-filter_complex",
+             f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,tpad=stop_mode=clone:stop_duration=2,"
+             f"trim=0:{dur:.3f}[v];{af1}",
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
 
 
 def render_clip(source: Path, clip: Dict[str, Any], out: Path) -> None:
     dur = clip["end"] - clip["start"]
+    fade_st = max(0.0, dur - 0.04)
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
-         "-vf", f"{VF},eq=contrast=1.06:saturation=1.12", "-af", "aresample=44100,apad", "-t", f"{dur:.3f}",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", str(out)])
+         "-vf", f"{VF},eq=contrast=1.08:saturation=1.14",
+         "-af", f"aresample=44100,apad,atrim=0:{dur:.3f},afade=t=in:d=0.04,afade=t=out:st={fade_st:.3f}:d=0.04",
+         "-t", f"{dur:.3f}",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", str(out)])
 
 
-def finish(parts: List[Path], ass: Path, out: Path, work: Path, duration: float) -> None:
+def finish(parts: List[Path], ass: Path, out: Path, work: Path, duration: float,
+           intro: float = 0.0, bgm: Optional[Path] = None) -> None:
     lst = work / "parts.txt"
     lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
     joined = work / "joined.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)])
     ass_arg = ass.as_posix().replace(":", r"\:")
     fonts_arg = FONTS_DIR.as_posix().replace(":", r"\:")
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined),
-         "-vf", f"subtitles='{ass_arg}':fontsdir='{fonts_arg}'",
-         "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)])
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined)]
+    extra_audio_inputs: List[str] = []
+    idx = 1
+    if intro > 0.5 and WHOOSH_SFX.exists():
+        delay_ms = max(0, int((intro - 0.15) * 1000))
+        cmd += ["-i", str(WHOOSH_SFX)]
+        extra_audio_inputs.append(f"[{idx}:a]aresample=44100,adelay={delay_ms}|{delay_ms},volume=0.28[sfx]")
+        idx += 1
+    if bgm and bgm.exists():
+        cmd += ["-stream_loop", "-1", "-i", str(bgm)]
+        extra_audio_inputs.append(f"[{idx}:a]aresample=44100,volume={BGM_VOLUME:.3f}[bg]")
+        idx += 1
+
+    if extra_audio_inputs:
+        labels = "[0:a]" + "".join(f"[{s.split('[')[-1]}" for s in extra_audio_inputs)
+        n_in = 1 + len(extra_audio_inputs)
+        fc = (
+            f"[0:v]subtitles='{ass_arg}':fontsdir='{fonts_arg}'[v];"
+            + ";".join(extra_audio_inputs) + ";"
+            + f"{labels}amix=inputs={n_in}:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[a]"
+        )
+        cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]"]
+    else:
+        cmd += [
+            "-vf", f"subtitles='{ass_arg}':fontsdir='{fonts_arg}'",
+            "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100",
+        ]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{duration:.3f}", str(out)]
+    run(cmd)
 
 
 def update_metadata(path: Path, title: str, plan: Dict[str, Any], duration: float) -> None:
@@ -448,37 +670,70 @@ def main(argv: Optional[List[str]] = None) -> int:
         draft_hook = fallback_spoken_hook(args.source_title, creator_name)
         log("picking highlight moments from transcript via LLM...")
         plan = pick_moments(segments, args.source_title, creator_name, source_duration, CLIP_BUDGET[1])
-        log(f"picked {len(plan['clips'])} candidate clips; synthesizing spoken hook...")
+        log(f"picked {len(plan['clips'])} candidate beats; snapping reactions to full sentences...")
+        plan["clips"] = snap_reactions_to_sentences(plan["clips"], segments, words)
+        plan["clips"] = [
+            trim_clips_to_words([c], words)[0] if c.get("mode") == "reaction" else c
+            for c in plan["clips"]
+        ]
         hook_wav = synth_hook(plan["spoken_hook"] or draft_hook, work)
         intro = round(nr.probe_duration(hook_wav) + 0.45, 2)
+
+        # Synthesize AI narration for "narrate" beats with natural breathing room
+        beat_wavs: Dict[int, Path] = {}
+        total_body = 0.0
+        for i, c in enumerate(plan["clips"]):
+            if c.get("mode") == "narrate" and c.get("narration"):
+                bw = synth_voice_line(c["narration"], f"beat_{i:02d}", work)
+                beat_wavs[i] = bw
+                c["out_dur"] = round(nr.probe_duration(bw) + 0.38, 2)
+            else:
+                c["out_dur"] = round(c["end"] - c["start"], 2)
+            total_body += c["out_dur"]
+
+        # Fit within MAX_SECONDS by trimming reaction beats if needed
         budget = MAX_SECONDS - intro
-        if sum(c["end"] - c["start"] for c in plan["clips"]) > budget:
-            plan["clips"] = validate_clips(plan["clips"], segments, source_duration, budget)
-        log(f"hook ({intro:.1f}s): {plan['spoken_hook']}")
+        if total_body > budget:
+            excess = total_body - budget
+            for c in reversed(plan["clips"]):
+                if excess <= 0:
+                    break
+                if c.get("mode") == "reaction" and c["out_dur"] > 3.5:
+                    cut = min(excess, c["out_dur"] - 3.0)
+                    c["end"] = round(c["end"] - cut, 2)
+                    c["out_dur"] = round(c["end"] - c["start"], 2)
+                    excess -= cut
+
+        log(f"hook ({intro:.1f}s, {HOOK_VOICE}): {plan['spoken_hook']}")
         for c in plan["clips"]:
-            log(f"  clip {c['start']:.1f}-{c['end']:.1f}s  [{c['badge']}]")
+            log(f"  [{c.get('mode', 'reaction').upper()}] {c['start']:.1f}-{c['end']:.1f}s (out {c['out_dur']:.1f}s) [{c['badge']}] {c.get('narration', '')}")
 
         log("rendering teaser shot...")
         parts = [work / "p00_teaser.mp4"]
         render_teaser(args.raw_video, plan["teaser_start"], hook_wav, intro, parts[0])
         badges: List[Tuple[float, float, str]] = []
         cursor = intro
-        for i, c in enumerate(plan["clips"], start=1):
-            log(f"rendering clip {i}/{len(plan['clips'])} ({c['start']:.1f}-{c['end']:.1f}s)...")
-            p = work / f"p{i:02d}.mp4"
-            render_clip(args.raw_video, c, p)
+        for i, c in enumerate(plan["clips"]):
+            dur = float(c["out_dur"])
+            p = work / f"p{i + 1:02d}.mp4"
+            if i in beat_wavs:
+                log(f"rendering narrated beat {i + 1}/{len(plan['clips'])} ({dur:.1f}s)...")
+                render_narrated_beat(args.raw_video, c, beat_wavs[i], dur, p)
+            else:
+                log(f"rendering reaction clip {i + 1}/{len(plan['clips'])} ({c['start']:.1f}-{c['end']:.1f}s)...")
+                render_clip(args.raw_video, c, p)
             parts.append(p)
-            dur = c["end"] - c["start"]
             badges.append((cursor, cursor + dur, c["badge"]))
             cursor += dur
         duration = round(cursor, 2)
 
         log("generating subtitles and muxing final output...")
         ass = work / "captions.ass"
-        ass.write_text(build_ass(plan["spoken_hook"], intro, caption_cues(plan["clips"], words, intro), badges),
+        cues = word_highlight_cues(plan["clips"], words, intro)
+        ass.write_text(build_ass(plan["spoken_hook"], intro, cues, badges, raw_ass_cues=True),
                        encoding="utf-8")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        finish(parts, ass, args.output, work, duration)
+        finish(parts, ass, args.output, work, duration, intro=intro, bgm=nr.pick_bgm(creator_info))
 
         title = nr.package_title(plan["title_hook"], args.fallback_title, creator_info)
         update_metadata(args.metadata, title, plan, duration)
