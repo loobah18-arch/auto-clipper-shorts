@@ -46,7 +46,7 @@ FPS = 30
 MAX_SECONDS = 58.0
 CLIP_BUDGET = (44.0, 52.0)
 HOOK_VOICE = os.environ.get("HIGHLIGHT_VOICE", "en-US-AndrewMultilingualNeural")
-HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+6%")
+HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+0%")
 HOOK_VOLUME = float(os.environ.get("HIGHLIGHT_HOOK_VOLUME", "1.45"))
 TEASER_AMBIENCE = 0.14
 BGM_VOLUME = float(os.environ.get("HIGHLIGHT_BGM_VOLUME", "0.035"))
@@ -135,11 +135,11 @@ SPOKEN HOOK (read aloud by the narrator at 0.0s, this matters most):
 
 TITLE HOOK (upload title): true to how the video ends, starts with He, She, They, This Guy, or the creator's name, states what happened as a completed act, Title Case, max 60 characters, no emoji, no @handle.
 
-BEATS (5 to 7 beats in chronological order, total ~45s):
+BEATS (5 to 7 beats in chronological order, total ~46-52s):
 - Each beat has:
-  - "start", "end": exact [start-end] timestamps from the transcript for the matching footage.
-  - "mode": "narrate" (AI narrator tells this part over the footage; 4-5 beats) OR "reaction" (play the YouTuber's REAL voice/audio for 3.5-7.5s; pick ONLY 1 or 2 beats at the most exciting turning point or payoff!).
-  - "narration": for "narrate" beats, ONE crisp, energetic third-person sentence (9-16 words) telling what happens in that moment. Leave "" for "reaction" beats.
+  - "start", "end": EXACT [start-end] timestamps from the transcript where the visual action you describe is actually happening on screen (never point to an earlier setup shot when describing the action).
+  - "mode": "narrate" (AI narrator tells this part over the footage; 4-5 beats) OR "reaction" (play the YouTuber's REAL voice/audio for 4-7s; pick ONLY 1 or 2 beats at the most exciting turning point or payoff!).
+  - "narration": for "narrate" beats, ONE clear, unhurried third-person sentence (12-18 words) describing ONLY what is visibly happening in [start, end]. Leave "" for "reaction" beats.
   - "badge": 2-4 word HUD tag in CAPITALS (e.g. "THE CHALLENGE", "FAILED LAUNCH", "DIRECT HIT", "FINAL RESULT").
 - Never pick sponsor reads, intros, outros, or "subscribe" requests.
 - Only state what really happens in the transcript.
@@ -154,8 +154,8 @@ OUTPUT strict JSON, no markdown:
 
 
 def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]],
-                      duration: float, max_words: int = 2200) -> str:
-    transcript = nr.condense_transcript(segments, block_seconds=12.0, max_words=max_words)
+                      duration: float, max_words: int = 1800) -> str:
+    transcript = nr.condense_transcript(segments, block_seconds=5.0, max_words=max_words)
     return (f"SOURCE VIDEO: \"{source_title}\" by {creator_name} (length {int(duration)} seconds)\n\n"
             f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}\n\n"
             "Return the JSON now.")
@@ -328,7 +328,7 @@ def trim_clips_to_words(clips: List[Dict[str, Any]], words: List[Dict[str, Any]]
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
     last_exc: Optional[Exception] = None
-    for max_words in (2200, 1200):
+    for max_words in (1800, 1100):
         prompt = build_pick_prompt(source_title, creator_name, segments, source_duration, max_words=max_words)
         try:
             raw = nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt))
@@ -356,14 +356,13 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
 # ---------------------------------------------------------------------------
 
 def synth_voice_line(text: str, stem: str, work: Path, pitch: str = "+0Hz") -> Path:
-    """Synthesizes speech with warm studio-mic EQ and compression."""
+    """Synthesizes speech with warm studio-mic EQ and compression, keeping natural tail breath."""
     mp3 = work / f"{stem}.mp3"
     asyncio.run(nr._tts_line(text, HOOK_VOICE, HOOK_RATE, mp3, pitch=pitch))
     wav = work / f"{stem}.wav"
     run([
         "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
-        "-af", f"{STUDIO_MIC_AF},silenceremove=start_periods=1:start_threshold=-45dB,"
-               f"areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse",
+        "-af", f"{STUDIO_MIC_AF},silenceremove=start_periods=1:start_threshold=-45dB",
         "-ar", "44100", "-ac", "2", str(wav),
     ])
     return wav
@@ -535,16 +534,31 @@ def render_teaser(source: Path, start: float, hook_wav: Path, dur: float, out: P
 
 
 def render_narrated_beat(source: Path, clip: Dict[str, Any], voice_wav: Path, dur: float, out: Path) -> None:
-    """Renders AI-narrated story beat over muted source video."""
+    """Renders AI-narrated story beat over muted, window-matched source video."""
     fade_st = max(0.0, dur - 0.04)
-    af = (f"[1:a]aresample=44100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
+    af = (f"[2:a]aresample=44100,volume={HOOK_VOLUME},apad,atrim=0:{dur:.3f},"
           f"afade=t=in:d=0.04,afade=t=out:st={fade_st:.3f}:d=0.04[a]")
-    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
-         "-i", str(voice_wav), "-filter_complex",
-         f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,tpad=stop_mode=clone:stop_duration=2,"
-         f"trim=0:{dur:.3f}[v];{af}",
-         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+    span = clip["end"] - clip["start"]
+    if span >= dur + 2.0:
+        half = dur / 2.0
+        mid = clip["start"] + span * 0.5
+        run(["ffmpeg", "-y", "-loglevel", "error",
+             "-ss", f"{clip['start']:.3f}", "-t", f"{half:.3f}", "-i", str(source),
+             "-ss", f"{mid:.3f}", "-t", f"{dur - half:.3f}", "-i", str(source),
+             "-i", str(voice_wav), "-filter_complex",
+             f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,trim=0:{half:.3f},setpts=PTS-STARTPTS[v0];"
+             f"[1:v]{VF},eq=contrast=1.08:saturation=1.14,trim=0:{dur - half:.3f},setpts=PTS-STARTPTS[v1];"
+             f"[v0][v1]concat=n=2:v=1:a=0,tpad=stop_mode=clone:stop_duration=2,trim=0:{dur:.3f}[v];{af}",
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
+    else:
+        af1 = af.replace("[2:a]", "[1:a]")
+        run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{clip['start']:.3f}", "-t", f"{dur:.3f}", "-i", str(source),
+             "-i", str(voice_wav), "-filter_complex",
+             f"[0:v]{VF},eq=contrast=1.08:saturation=1.14,tpad=stop_mode=clone:stop_duration=2,"
+             f"trim=0:{dur:.3f}[v];{af1}",
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", "-ac", "2", "-t", f"{dur:.3f}", str(out)])
 
 
 def render_clip(source: Path, clip: Dict[str, Any], out: Path) -> None:
@@ -661,16 +675,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             for c in plan["clips"]
         ]
         hook_wav = synth_hook(plan["spoken_hook"] or draft_hook, work)
-        intro = round(nr.probe_duration(hook_wav) + 0.35, 2)
+        intro = round(nr.probe_duration(hook_wav) + 0.45, 2)
 
-        # Synthesize AI narration for "narrate" beats so each beat's exact duration is known
+        # Synthesize AI narration for "narrate" beats with natural breathing room
         beat_wavs: Dict[int, Path] = {}
         total_body = 0.0
         for i, c in enumerate(plan["clips"]):
             if c.get("mode") == "narrate" and c.get("narration"):
                 bw = synth_voice_line(c["narration"], f"beat_{i:02d}", work)
                 beat_wavs[i] = bw
-                c["out_dur"] = round(nr.probe_duration(bw) + 0.20, 2)
+                c["out_dur"] = round(nr.probe_duration(bw) + 0.38, 2)
             else:
                 c["out_dur"] = round(c["end"] - c["start"], 2)
             total_body += c["out_dur"]
