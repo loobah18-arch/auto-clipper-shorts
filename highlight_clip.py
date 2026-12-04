@@ -46,7 +46,7 @@ FPS = 30
 MAX_SECONDS = 58.0
 CLIP_BUDGET = (44.0, 52.0)
 HOOK_VOICE = os.environ.get("HIGHLIGHT_VOICE", "en-US-AndrewMultilingualNeural")
-HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+0%")
+HOOK_RATE = os.environ.get("HIGHLIGHT_RATE", "+10%")
 HOOK_VOLUME = float(os.environ.get("HIGHLIGHT_HOOK_VOLUME", "1.45"))
 TEASER_AMBIENCE = 0.14
 BGM_VOLUME = float(os.environ.get("HIGHLIGHT_BGM_VOLUME", "0.035"))
@@ -355,7 +355,7 @@ def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name
 # 3. Hook voice, captions, render
 # ---------------------------------------------------------------------------
 
-def synth_voice_line(text: str, stem: str, work: Path, pitch: str = "+0Hz") -> Path:
+def synth_voice_line(text: str, stem: str, work: Path, pitch: str = "+2Hz") -> Path:
     """Synthesizes speech with warm studio-mic EQ and compression, keeping natural tail breath."""
     mp3 = work / f"{stem}.mp3"
     asyncio.run(nr._tts_line(text, HOOK_VOICE, HOOK_RATE, mp3, pitch=pitch))
@@ -369,7 +369,7 @@ def synth_voice_line(text: str, stem: str, work: Path, pitch: str = "+0Hz") -> P
 
 
 def synth_hook(text: str, work: Path) -> Path:
-    return synth_voice_line(text, "hook", work, pitch="-1Hz")
+    return synth_voice_line(text, "hook", work, pitch="+1Hz")
 
 
 def caption_cues(clips: List[Dict[str, Any]], words: List[Dict[str, Any]], intro: float,
