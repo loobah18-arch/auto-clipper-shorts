@@ -123,6 +123,12 @@ class TestCaptions(unittest.TestCase):
         self.assertGreaterEqual(cues[0][0], 2.0)
         self.assertLessEqual(cues[-1][1], 5.2)
 
+    def test_build_ass_uses_pill_badge_and_safe_margins(self):
+        ass = hc.build_ass("Can he survive?", 2.5, [(2.6, 4.0, "HELLO")], [(2.5, 5.0, "THE JOURNEY")])
+        self.assertIn("Style: Badge,Montserrat,29,&H0000D5FF,&H0000D5FF,&H480A0D14,&H00000000,-1,0,0,0,100,100,1.5,0,3,11,0,7,52,52,72,1", ass)
+        self.assertIn("Style: Hook,Montserrat,64,", ass)
+        self.assertIn("Dialogue: 0,", ass)
+
 
 if __name__ == "__main__":
     unittest.main()

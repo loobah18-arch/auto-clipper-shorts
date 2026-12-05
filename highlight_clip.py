@@ -486,11 +486,11 @@ def build_ass(hook: str, hook_end: float, cues: List[Tuple[float, float, str]],
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Hook,{font},{hook_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
-        f"-1,0,0,0,100,100,0,0,1,7,4,5,70,70,0,1\n"
+        f"-1,0,0,0,100,100,1,0,1,6,3,5,84,84,0,1\n"
         f"Style: Cap,{font},{cap_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
-        f"-1,0,0,0,100,100,0,0,1,6,3,2,80,80,{int(OUT_H * 0.20)},1\n"
-        f"Style: Badge,{font},30,&H0000D5FF,&H0000D5FF,&H00000000,&HA0000000,"
-        f"-1,0,0,0,100,100,1,0,1,3,1,7,40,40,40,1\n\n"
+        f"-1,0,0,0,100,100,0,0,1,6,4,2,80,80,{int(OUT_H * 0.20)},1\n"
+        f"Style: Badge,{font},29,&H0000D5FF,&H0000D5FF,&H480A0D14,&H00000000,"
+        f"-1,0,0,0,100,100,1.5,0,3,11,0,7,52,52,72,1\n\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     clean = lambda s: s.upper().replace("{", "(").replace("}", ")").replace("\\", "/")  # noqa: E731

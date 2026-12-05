@@ -393,6 +393,26 @@ def write_script(segments: List[Dict[str, Any]], source_title: str, creator_name
 # 3. Voiceover
 # ---------------------------------------------------------------------------
 
+def sanitize_tts_text(text: str) -> str:
+    """Normalizes typographic punctuation to ASCII before stripping emojis/non-ASCII for edge-tts."""
+    normalized = (
+        str(text or "")
+        .replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .replace("\u02bc", "'")
+        .replace("\u201c", "")
+        .replace("\u201d", "")
+        .replace("\u2014", ", ")
+        .replace("\u2013", ", ")
+        .replace("\u2026", "...")
+        .replace("\u00a0", " ")
+    )
+    clean_text = re.sub(r"[^\x00-\x7F]+", " ", normalized).replace("*", "").replace('"', "").strip()
+    clean_text = re.sub(r"\s+", " ", clean_text)
+    clean_text = re.sub(r"\s+([,.;!?])", r"\1", clean_text)
+    return clean_text or str(text or "").strip()
+
+
 async def _tts_line(text: str, voice: str, rate: str, out: Path, pitch: str = "+0Hz") -> None:
     import edge_tts
 
@@ -401,11 +421,7 @@ async def _tts_line(text: str, voice: str, rate: str, out: Path, pitch: str = "+
         if alt not in voices_to_try:
             voices_to_try.append(alt)
 
-    # Sanitize speakable text: strip non-ASCII/emojis, asterisks, and quotes that can break TTS
-    clean_text = re.sub(r"[^\x00-\x7F]+", " ", text).replace("*", "").replace('"', "").strip()
-    clean_text = re.sub(r"\s+", " ", clean_text)
-    if not clean_text:
-        clean_text = text.strip()
+    clean_text = sanitize_tts_text(text)
 
     last_exc = None
     for v in voices_to_try:
@@ -431,10 +447,7 @@ async def _synthesize_continuous_tts(full_text: str, voice: str, rate: str, out_
         if alt not in voices_to_try:
             voices_to_try.append(alt)
 
-    clean_text = re.sub(r"[^\x00-\x7F]+", " ", full_text).replace("*", "").replace('"', "").strip()
-    clean_text = re.sub(r"\s+", " ", clean_text)
-    if not clean_text:
-        clean_text = full_text.strip()
+    clean_text = sanitize_tts_text(full_text)
 
     last_exc = None
     for v in voices_to_try:

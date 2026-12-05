@@ -266,6 +266,12 @@ class TestOriginalAudio(unittest.TestCase):
         self.assertIn("loudnorm=I=-14:TP=-1.5:LRA=11[a]", af_no_bgm)
         self.assertNotIn("amix", af_no_bgm)
 
+    def test_sanitize_tts_text_preserves_smart_apostrophes(self):
+        raw = "Survive the world\u2019s most remote island \u2014 don\u2019t blink \U0001f976"
+        cleaned = nr.sanitize_tts_text(raw)
+        self.assertEqual(cleaned, "Survive the world's most remote island, don't blink")
+        self.assertNotIn("world s", cleaned)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
