@@ -360,6 +360,21 @@ jobs:
           print(f'📦 Output filename: {out_name}')
           print(f'✨ Formatted Title: {title}')
 
+          # Save up to 5 candidate URLs so ingestion can fall back to the next video
+          # if the top pick is unavailable/geo-blocked on datacenter IPs.
+          from creator_backlog_crawler import format_tested_proved_hook as _fmt_hook
+          cand_list = []
+          for cv in selection.get('candidate_videos', [source_vid]):
+              vid_id = cv['video_id']
+              cand_list.append({
+                  'video_id': vid_id,
+                  'url': cv['url'],
+                  'title': cv['title'],
+                  'formatted_title': _fmt_hook(cv['title'], creator_info) if vid_id != source_vid['video_id'] else title,
+                  'output_filename': (manual_output if manual_output else f'hypit_{creator}_{vid_id[:8]}.mp4'),
+              })
+          open('.candidates.json', 'w', encoding='utf-8').write(json.dumps(cand_list))
+
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write(f'creator={creator}\n')
               f.write(f'manifest={manifest}\n')
@@ -505,7 +520,28 @@ jobs:
             echo "ℹ️ No PO Token available — Tier 2 will try with bgutil/cookies only"
           fi
 
+          # Loop over candidate videos so an unavailable/geo-blocked top video
+          # automatically falls back to the next unclipped video for that creator.
+          CANDIDATES_LIST=$(
+            SRC_ID="${{ steps.resolve.outputs.source_video_id }}" \
+            SRC_URL="$SOURCE_URL" \
+            SRC_TITLE="${{ steps.resolve.outputs.raw_source_title }}" \
+            FMT_TITLE="${{ steps.resolve.outputs.formatted_title }}" \
+            OUT_NAME="${{ steps.resolve.outputs.output_filename }}" \
+            python3 -c "import json, os; c = json.load(open('.candidates.json')) if os.path.exists('.candidates.json') else [{'video_id': os.environ['SRC_ID'], 'url': os.environ['SRC_URL'], 'title': os.environ['SRC_TITLE'], 'formatted_title': os.environ['FMT_TITLE'], 'output_filename': os.environ['OUT_NAME']}]; print(json.dumps(c))"
+          )
+
+          CAND_COUNT=$(python3 -c "import json, sys; print(len(json.loads(sys.argv[1])))" "$CANDIDATES_LIST")
           DOWNLOAD_SUCCESS=false
+          DWN_FILE=""
+          for c_idx in $(seq 0 $((CAND_COUNT - 1))); do
+            SOURCE_URL=$(python3 -c "import json, sys; print(json.loads(sys.argv[1])[int(sys.argv[2])]['url'])" "$CANDIDATES_LIST" "$c_idx")
+            CAND_ID=$(python3 -c "import json, sys; print(json.loads(sys.argv[1])[int(sys.argv[2])]['video_id'])" "$CANDIDATES_LIST" "$c_idx")
+            CAND_TITLE=$(python3 -c "import json, sys; print(json.loads(sys.argv[1])[int(sys.argv[2])]['title'])" "$CANDIDATES_LIST" "$c_idx")
+            CAND_FMT=$(python3 -c "import json, sys; print(json.loads(sys.argv[1])[int(sys.argv[2])]['formatted_title'])" "$CANDIDATES_LIST" "$c_idx")
+            CAND_OUT=$(python3 -c "import json, sys; print(json.loads(sys.argv[1])[int(sys.argv[2])]['output_filename'])" "$CANDIDATES_LIST" "$c_idx")
+            echo "📥 Trying candidate $((c_idx + 1))/$CAND_COUNT: $CAND_ID ($CAND_TITLE)"
+            rm -f "$RAW_FILE" "$RAW_FILE.webm" "$RAW_FILE.mkv"
 
           # -------------------------------------------------------------
           # Tier 1: Residential Proxy Routing (if YOUTUBE_PROXY configured)
@@ -609,8 +645,8 @@ jobs:
           # (Cookies cause yt-dlp to skip native Apple clients entirely)
           # -------------------------------------------------------------
           if [ "$DOWNLOAD_SUCCESS" != "true" ]; then
-            echo "🍎 [Tier 3] Attempting download via VisionOS / iOS HLS client (without cookies)..."
-            for client in "visionos" "ios" "android_vr"; do
+            echo "🍎 [Tier 3] Attempting download via VisionOS / iOS / cookieless web clients..."
+            for client in "visionos" "ios" "android_vr" "mweb" "web"; do
               echo "🔄 Trying yt-dlp download with client: $client..."
               yt-dlp -4 -v "$SOURCE_URL" \
                 --js-runtimes node \
@@ -707,12 +743,30 @@ jobs:
           fi
 
           # -------------------------------------------------------------
-          # Tier 4: Pipeline Gate
+          # Tier 4: Pipeline Gate (inside candidate loop)
           # -------------------------------------------------------------
+            if [ "$DOWNLOAD_SUCCESS" = "true" ]; then
+              echo "✅ Downloaded candidate $CAND_ID -> $DWN_FILE"
+              break
+            fi
+          done
+
           if [ "$DOWNLOAD_SUCCESS" = "true" ]; then
             echo "raw_video_flag=--raw-video $DWN_FILE" >> "$GITHUB_ENV"
+            if [ "$CAND_ID" != "${{ steps.resolve.outputs.source_video_id }}" ]; then
+              {
+                echo "ACTIVE_SOURCE_ID=$CAND_ID"
+                echo "ACTIVE_OUTPUT_NAME=$CAND_OUT"
+                echo "ACTIVE_SOURCE_TITLE<<EOF_ST"
+                echo "$CAND_TITLE"
+                echo "EOF_ST"
+                echo "ACTIVE_FORMATTED_TITLE<<EOF_FT"
+                echo "$CAND_FMT"
+                echo "EOF_FT"
+              } >> "$GITHUB_ENV"
+            fi
           else
-            echo "❌ Fatal: Could not download authentic source video for $CREATOR_ID across all tiers."
+            echo "❌ Fatal: Could not download authentic source video for $CREATOR_ID across all candidates and tiers."
             echo "Aborting render to prevent mismatched footage assembly."
             exit 1
           fi
@@ -722,10 +776,10 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          SOURCE_TITLE: ${{ steps.resolve.outputs.raw_source_title }}
-          FALLBACK_TITLE: ${{ env.validated_title || steps.resolve.outputs.formatted_title }}
+          SOURCE_TITLE: ${{ env.ACTIVE_SOURCE_TITLE || steps.resolve.outputs.raw_source_title }}
+          FALLBACK_TITLE: ${{ env.ACTIVE_FORMATTED_TITLE || env.validated_title || steps.resolve.outputs.formatted_title }}
           CREATOR_ID: ${{ steps.resolve.outputs.creator }}
-          OUTPUT_NAME: ${{ steps.resolve.outputs.output_filename }}
+          OUTPUT_NAME: ${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}
         run: |
           set -uo pipefail
           mkdir -p output
@@ -767,7 +821,7 @@ jobs:
           mkdir -p output
           MANIFEST="${{ steps.resolve.outputs.manifest }}"
           CREATOR_ID="${{ steps.resolve.outputs.creator }}"
-          OUTPUT_NAME="${{ steps.resolve.outputs.output_filename }}"
+          OUTPUT_NAME="${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}"
           SCRIPT_ARGS=()
           if [ -f .run_script.json ]; then
             SCRIPT_ARGS=(--script-json .run_script.json)
@@ -806,10 +860,10 @@ jobs:
           CLIENT_ID: ${{ secrets.CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
           REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
-          VIDEO_TITLE: ${{ env.recap_title || env.validated_title || steps.resolve.outputs.formatted_title }}
-          OUTPUT_NAME: ${{ steps.resolve.outputs.output_filename }}
+          VIDEO_TITLE: ${{ env.recap_title || env.ACTIVE_FORMATTED_TITLE || env.validated_title || steps.resolve.outputs.formatted_title }}
+          OUTPUT_NAME: ${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}
           CREATOR_ID: ${{ steps.resolve.outputs.creator }}
-          SOURCE_VIDEO_ID: ${{ steps.resolve.outputs.source_video_id }}
+          SOURCE_VIDEO_ID: ${{ env.ACTIVE_SOURCE_ID || steps.resolve.outputs.source_video_id }}
           PRIVACY: ${{ needs.preflight_gate.outputs.slot_mode != 'true' && inputs.privacy_status || 'public' }}
           FORCE_UPLOAD: ${{ needs.preflight_gate.outputs.slot_mode != 'true' && inputs.force_upload == true }}
         run: |

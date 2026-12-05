@@ -650,6 +650,11 @@ def select_target_upload(
     svml_source = creator_info.get("svml_source", "sources/mrbeast_challenge.svml")
     output_filename = f"hypit_{creator_id}_{selected_video['video_id'][:8]}.mp4"
 
+    candidates = [selected_video] + [
+        u for u in uploads
+        if u["video_id"] != selected_video["video_id"] and u["video_id"] not in clipped_ids
+    ][:4]
+
     result = {
         "creator_id": creator_id,
         "creator_name": creator_name,
@@ -660,6 +665,7 @@ def select_target_upload(
         "backlog_index": backlog_index,
         "total_uploads_scanned": len(uploads),
         "source_video": selected_video,
+        "candidate_videos": candidates,
         "formatted_title": packaged_title,
         "narration_text": narration_text,
         "svml_source": svml_source,
