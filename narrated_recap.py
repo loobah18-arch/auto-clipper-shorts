@@ -55,11 +55,11 @@ SUBCLIP_SECONDS = 2.6       # fast cutting: a new shot roughly every 2.6s
 GROQ_BASE = "https://api.groq.com/openai/v1"
 # Groq retires models often, so try a preference list (RECAP_GROQ_MODEL first when set)
 GROQ_CHAT_MODELS = [m for m in [os.environ.get("RECAP_GROQ_MODEL", "").strip(),
-                    "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile",
+                    "openai/gpt-oss-120b", "meta-llama/llama-4-scout-17b-16e-instruct",
                     "openai/gpt-oss-20b"] if m]
 GROQ_WHISPER_MODEL = os.environ.get("RECAP_WHISPER_MODEL", "whisper-large-v3-turbo")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_MODEL = os.environ.get("RECAP_OPENROUTER_MODEL", "deepseek/deepseek-chat-v3-0324:free")
+OPENROUTER_MODEL = os.environ.get("RECAP_OPENROUTER_MODEL", "openrouter/free")
 
 DEFAULT_BGM = os.environ.get("RECAP_BGM", "main_attraction_phonk.mp3")
 DEFAULT_VOICE = os.environ.get("RECAP_VOICE", "en-US-BrianMultilingualNeural")

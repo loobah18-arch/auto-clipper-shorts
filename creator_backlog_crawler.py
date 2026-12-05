@@ -61,40 +61,59 @@ def get_clipped_video_ids(history_file: Path = DEFAULT_HISTORY_FILE) -> Set[str]
     return clipped
 
 
-def fetch_creator_uploads_ytdlp(channel_handle: str, max_results: int = 10, timeout: int = 15) -> List[Dict[str, Any]]:
+def fetch_creator_uploads_ytdlp(
+    channel_handle: str,
+    max_results: int = 10,
+    timeout: int = 25,
+    channel_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     """
-    Fetches real uploads using yt-dlp flat-playlist extraction.
-    Fast, highly reliable, and returns genuine YouTube video IDs.
+    Fetches real long-form uploads using yt-dlp flat-playlist extraction.
+    Falls back to /channel/<id>/videos if the handle URL fails.
     """
     import subprocess
-    clean_handle = channel_handle.strip().lstrip("@")
-    url = f"https://www.youtube.com/@{clean_handle}/videos"
-    cmd = [
-        "yt-dlp", "--flat-playlist",
-        "--print", "%(id)s|%(title)s|%(upload_date)s",
-        url,
-        "-I", f":{max_results}"
-    ]
-    uploads = []
-    try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
-        if proc.returncode == 0 and proc.stdout:
-            for line in proc.stdout.strip().splitlines():
-                parts = line.split("|")
-                if len(parts) >= 2:
-                    vid_id = parts[0].strip()
-                    title = parts[1].strip()
-                    pub_str = parts[2].strip() if len(parts) > 2 else ""
-                    if vid_id and title:
-                        uploads.append({
-                            "video_id": vid_id,
-                            "title": title,
-                            "published_at": pub_str,
-                            "url": f"https://www.youtube.com/watch?v={vid_id}",
-                        })
-    except Exception as e:
-        log(f"Warning: yt-dlp flat playlist fetch failed for @{clean_handle}: {e}")
-    return uploads
+    clean_handle = (channel_handle or "").strip().lstrip("@")
+    urls = []
+    if clean_handle:
+        urls.append(f"https://www.youtube.com/@{clean_handle}/videos")
+    if channel_id:
+        urls.append(f"https://www.youtube.com/channel/{channel_id}/videos")
+
+    for url in urls:
+        cmd = [
+            "yt-dlp", "-4", "--flat-playlist", "--socket-timeout", "10",
+            "--print", "%(id)s\t%(upload_date)s\t%(duration)s\t%(title)s",
+            url,
+            "-I", f":{max_results}",
+        ]
+        uploads = []
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+            if proc.returncode == 0 and proc.stdout:
+                for line in proc.stdout.strip().splitlines():
+                    parts = line.split("\t", 3)
+                    if len(parts) >= 4:
+                        vid_id = parts[0].strip()
+                        pub_str = parts[1].strip()
+                        dur_raw = parts[2].strip()
+                        title = parts[3].strip()
+                        try:
+                            dur = float(dur_raw) if dur_raw and dur_raw != "NA" else None
+                        except ValueError:
+                            dur = None
+                        if vid_id and title:
+                            uploads.append({
+                                "video_id": vid_id,
+                                "title": title,
+                                "published_at": pub_str,
+                                "duration": dur,
+                                "url": f"https://www.youtube.com/watch?v={vid_id}",
+                            })
+                if uploads:
+                    return uploads
+        except Exception as e:
+            log(f"Warning: yt-dlp flat playlist fetch failed for {url}: {e}")
+    return []
 
 
 def fetch_creator_uploads_rss(channel_id: str, timeout: int = 8) -> List[Dict[str, Any]]:
@@ -144,17 +163,19 @@ def format_jack_craig_hook(raw_title: str, creator_info: Dict[str, Any]) -> str:
     # Formulate question hook if not already phrased as question
     creator_display_name = creator_info.get("name", "They").split("/")[0].strip()
     if not clean_title.endswith("?"):
+        clean_title = clean_title.rstrip("!")
         if any(clean_title.lower().startswith(q) for q in ["can ", "did ", "how ", "why ", "what ", "who ", "will ", "is "]):
             hook = f"{clean_title}?"
-        elif re.match(r"^[A-Z][a-z]+ing\b", clean_title):
-            # Gerund titles read badly as "Can {name} Making...?" — keep the
-            # gerund and make the creator the subject: "NileBlue Turning Milk Into Plastic?"
+        elif re.match(r"^(?:[A-Z][a-z]+ly\s+)?[A-Z][a-z]+ing\b", clean_title):
+            # Gerund (or adverb + gerund) titles read badly as "Can {name} Making/Secretly Working...?"
             hook = f"{creator_display_name} {clean_title}?"
         elif re.match(r"^I\s", clean_title):
             # First-person titles: "I Made a Working Lightsaber" -> "NileBlue Made a Working Lightsaber?"
             hook = f"{creator_display_name} {clean_title[1:].strip()}?"
-        elif re.match(r"^(Inside|Behind|Aboard|Across|Through|Into|Under|Over)\b", clean_title, re.IGNORECASE):
-            # Prepositional phrases read badly as "Can Drew Binsky Inside..."
+        elif re.match(r"^We\s", clean_title):
+            hook = f"{creator_display_name} Crew {clean_title[3:].strip()}?"
+        elif re.match(r"^(Inside|Behind|Aboard|Across|Through|Into|Under|Over|The|So)\b", clean_title, re.IGNORECASE):
+            # Prepositional / article / "So You..." phrases read badly as "Can {name} The..."
             hook = f"{creator_display_name}: {clean_title}?"
         else:
             hook = f"Can {creator_display_name} {clean_title}?"
@@ -551,22 +572,21 @@ def select_target_upload(
     if mock_uploads is not None:
         uploads = mock_uploads
     else:
-        uploads = fetch_creator_uploads_ytdlp(handle)
+        uploads = fetch_creator_uploads_ytdlp(handle, channel_id=channel_id)
         if not uploads and channel_id:
             uploads = fetch_creator_uploads_rss(channel_id)
 
-    # Fallback to sample topics from catalog if network fetch yields no results
+    # Never fall back to YouTube search queries (risks grabbing unrelated videos)
     if not uploads:
-        sample_topics = creator_info.get("sample_topics", ["Viral Challenge"])
-        uploads = [
-            {
-                "video_id": f"catalog_sample_{i}",
-                "title": topic,
-                "published_at": datetime.now().isoformat(),
-                "url": f"https://www.youtube.com/results?search_query={urllib.parse.quote(topic)}",
-            }
-            for i, topic in enumerate(sample_topics)
-        ]
+        raise RuntimeError(
+            f"No channel uploads found for {creator_id} ({handle} / {channel_id}); "
+            "refusing to fall back to YouTube search."
+        )
+
+    # Prefer full-length videos (>= 120s) so highlight_clip.py can narrate them
+    long_uploads = [u for u in uploads if u.get("duration") is None or float(u["duration"]) >= 120.0]
+    if long_uploads:
+        uploads = long_uploads
 
     clipped_ids = get_clipped_video_ids(history_file)
 

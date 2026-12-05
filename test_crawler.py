@@ -118,6 +118,18 @@ class TestCreatorBacklogCrawler(unittest.TestCase):
         stem = title.split("…")[0]
         self.assertTrue(stem.endswith(" ") or len(stem) <= 70)
 
+    def test_prefers_long_videos_over_short_trailers(self):
+        uploads = [
+            {"video_id": "short_59s", "title": "Official Trailer", "duration": 59.0, "published_at": "2026-12-01"},
+            {"video_id": "long_800s", "title": "Full Adventure", "duration": 800.0, "published_at": "2026-11-30"},
+        ]
+        res = select_target_upload("mrbeast", history_file=self.test_history, mock_uploads=uploads)
+        self.assertEqual(res["source_video"]["video_id"], "long_800s")
+
+    def test_empty_uploads_raises_instead_of_search_fallback(self):
+        with self.assertRaises(RuntimeError):
+            select_target_upload("mrbeast", history_file=self.test_history, mock_uploads=[])
+
 
 class TestTestedAndProvedPackaging(unittest.TestCase):
     """Packaging must match the @TestedNProved channel: declarative transformation hook."""

@@ -301,11 +301,23 @@ jobs:
 
           if manual_creator and manual_creator != 'auto':
               creator = manual_creator
+              selection = select_target_upload(creator)
           else:
               rot = resolve_next_creator_rotation()
+              all_creators = list(json.load(open('creator_catalog.json', encoding='utf-8'))['creators'].keys())
+              start_idx = all_creators.index(rot['creator_id']) if rot['creator_id'] in all_creators else 0
+              candidates = all_creators[start_idx:] + all_creators[:start_idx]
+              selection = None
               creator = rot['creator_id']
-
-          selection = select_target_upload(creator)
+              for cand in candidates:
+                  try:
+                      selection = select_target_upload(cand)
+                      creator = cand
+                      break
+                  except Exception as exc:
+                      print(f'::warning::Skipping {cand}: {exc}')
+              if selection is None:
+                  raise SystemExit('All creators failed to yield a source video')
 
           # Manual override: clip exactly the video the user pasted
           manual_url = os.environ.get('MANUAL_VIDEO_URL', '').strip()
@@ -802,6 +814,9 @@ jobs:
           FORCE_UPLOAD: ${{ needs.preflight_gate.outputs.slot_mode != 'true' && inputs.force_upload == true }}
         run: |
           set -euo pipefail
+          BRANCH="${GITHUB_REF_NAME:-main}"
+          git fetch -q origin "$BRANCH"
+          git show "origin/$BRANCH:upload_history.json" > upload_history.json 2>/dev/null || true
           EXTRA_ARGS=()
           # Never in slot mode: the spacing/candle gates always apply there.
           if [ "${FORCE_UPLOAD:-false}" = "true" ]; then
@@ -843,5 +858,26 @@ jobs:
           # artifacts like assets/intro_voice.wav from the TTS step) — they are
           # run-local and must not block the rebase below.
           git checkout -- . 2>/dev/null || true
-          git rebase "origin/$TARGET_BRANCH"
+          if ! git rebase "origin/$TARGET_BRANCH"; then
+            git rebase --abort 2>/dev/null || true
+            cp upload_history.json /tmp/local_history.json 2>/dev/null || echo "[]" > /tmp/local_history.json
+            cp candle_gate_state.json /tmp/local_candle.json 2>/dev/null || true
+            git reset --hard "origin/$TARGET_BRANCH"
+            python3 -c '
+          import json
+          from pathlib import Path
+          remote = json.loads(Path("upload_history.json").read_text(encoding="utf-8")) if Path("upload_history.json").exists() else []
+          local = json.loads(Path("/tmp/local_history.json").read_text(encoding="utf-8")) if Path("/tmp/local_history.json").exists() else []
+          seen = {r.get("video_id") for r in remote if isinstance(r, dict) and r.get("video_id")}
+          for r in local:
+              if isinstance(r, dict) and r.get("video_id") not in seen:
+                  remote.append(r)
+                  seen.add(r.get("video_id"))
+          Path("upload_history.json").write_text(json.dumps(remote, indent=2) + "\n", encoding="utf-8")
+          if Path("/tmp/local_candle.json").exists():
+              Path("candle_gate_state.json").write_text(Path("/tmp/local_candle.json").read_text(encoding="utf-8"), encoding="utf-8")
+          '
+            git add upload_history.json candle_gate_state.json 2>/dev/null || true
+            git diff --cached --quiet || git commit -m "🤖 Update upload history & candle gate state [skip ci]"
+          fi
           git push origin "HEAD:$TARGET_BRANCH"
