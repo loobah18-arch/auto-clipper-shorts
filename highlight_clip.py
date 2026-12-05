@@ -144,7 +144,7 @@ BEATS (5 to 7 beats in chronological order, total ~46-52s):
 - Never pick sponsor reads, intros, outros, or "subscribe" requests.
 - Only state what really happens in the transcript.
 - FINAL BEAT RULE: The last beat MUST come from the final 15% of the video so it shows the true ending/outcome.
-- SPEAKER & SUBJECT ACCURACY (CRITICAL): Whisper transcripts have NO speaker labels. Do NOT assume the channel creator (e.g. MrBeast) is doing the challenge, driving, winning, or getting hurt when the transcript says "I" or "we". Only name the creator for an action or injury if that exact transcript window literally names them; otherwise say "a contestant", "the driver", "one of the players", or "they".
+- SPEAKER & SUBJECT ACCURACY (CRITICAL): Whisper transcripts have NO speaker labels. Do NOT assume the channel creator is the one speaking every "I" or "we" or performing every action. Only name the creator if that exact transcript window clearly shows it's them; otherwise use the person's actual name from the transcript or a natural neutral fit for that video (e.g. "someone", "a team member", "a guest", "they").
 
 TEASER: the second of the most visually striking moment, shown under the opening hook.
 
