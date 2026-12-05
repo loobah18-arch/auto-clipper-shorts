@@ -129,6 +129,13 @@ class TestCaptions(unittest.TestCase):
         self.assertIn("Style: Hook,Montserrat,64,", ass)
         self.assertIn("Dialogue: 0,", ass)
 
+    def test_build_pick_prompt_includes_final_ending_context(self):
+        long_segs = [{"start": float(i * 10), "end": float(i * 10 + 9), "text": f"line {i} happened here."} for i in range(60)]
+        long_segs[-1]["text"] = "Years later everyone returned home safely."
+        prompt = hc.build_pick_prompt("Island", "Ruhi", long_segs, 600.0)
+        self.assertIn("FINAL 15% ENDING TRANSCRIPT", prompt)
+        self.assertIn("returned home safely", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

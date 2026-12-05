@@ -138,12 +138,13 @@ TITLE HOOK (upload title): true to how the video ends, starts with He, She, They
 BEATS (5 to 7 beats in chronological order, total ~46-52s):
 - Each beat has:
   - "start", "end": EXACT [start-end] timestamps from the transcript where the visual action you describe is actually happening on screen (never point to an earlier setup shot when describing the action).
-  - "mode": "narrate" (AI narrator tells this part over the footage; 4-5 beats) OR "reaction" (play the YouTuber's REAL voice/audio for 4-7s; pick ONLY 1 or 2 beats at the most exciting turning point or payoff!).
-  - "narration": for "narrate" beats, ONE clear, unhurried third-person sentence (12-18 words) describing ONLY what is visibly happening in [start, end]. Leave "" for "reaction" beats.
+  - "mode": "narrate" (AI narrator tells this part over the footage; 4-5 beats) OR "reaction" (play the YouTuber's/speaker's REAL voice/audio for 4-7s; pick ONLY 1 or 2 beats at the most exciting turning point or payoff!).
+  - "narration": for "narrate" beats, ONE crisp, natural third-person sentence (10-16 words, plain spoken English, zero tacked-on filler words or awkward adverbs) describing ONLY what is visibly happening in [start, end]. Leave "" for "reaction" beats.
   - "badge": 2-4 word HUD tag in CAPITALS (e.g. "THE CHALLENGE", "FAILED LAUNCH", "DIRECT HIT", "FINAL RESULT").
+- VISUAL MATCHING: For "narrate" beats (especially right after a "reaction" clip), prefer scenic, action, or establishing B-roll windows rather than a close-up talking head silently mouthing words; reserve close-up interviews for "reaction" beats.
 - Never pick sponsor reads, intros, outros, or "subscribe" requests.
 - Only state what really happens in the transcript.
-- FINAL BEAT RULE: The last beat MUST come from the final 15% of the video so it shows the true ending/outcome.
+- FINAL BEAT RULE: The last beat MUST come from the final closing chapter before outro/sponsors (in the final 15% of the video) and state the TRUE final outcome -- NEVER call a temporary setback "forever" or end on an earlier crisis if later timestamps show they return or recover.
 - SPEAKER & SUBJECT ACCURACY (CRITICAL): Whisper transcripts have NO speaker labels. Do NOT assume the channel creator is the one speaking every "I" or "we" or performing every action. Only name the creator if that exact transcript window clearly shows it's them; otherwise use the person's actual name from the transcript or a natural neutral fit for that video (e.g. "someone", "a team member", "a guest", "they").
 
 TEASER: the second of the most visually striking moment, shown under the opening hook.
@@ -156,10 +157,19 @@ OUTPUT strict JSON, no markdown:
 
 
 def build_pick_prompt(source_title: str, creator_name: str, segments: List[Dict[str, Any]],
-                      duration: float, max_words: int = 1800) -> str:
+                      duration: float, max_words: int = 2400) -> str:
     transcript = nr.condense_transcript(segments, block_seconds=5.0, max_words=max_words)
+    tail_cutoff = max(0.0, duration * 0.85)
+    tail_segs = [s for s in segments if float(s.get("start", 0.0)) >= tail_cutoff]
+    tail_section = ""
+    if tail_segs and duration >= 240.0:
+        tail_text = nr.condense_transcript(tail_segs, block_seconds=5.0, max_words=650)
+        tail_section = (
+            "\n\nFINAL 15% ENDING TRANSCRIPT (untruncated details -- verify the true outcome before writing the last beat):\n"
+            f"{tail_text}"
+        )
     return (f"SOURCE VIDEO: \"{source_title}\" by {creator_name} (length {int(duration)} seconds)\n\n"
-            f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}\n\n"
+            f"TRANSCRIPT (each line tagged [start-end] in seconds):\n{transcript}{tail_section}\n\n"
             "Return the JSON now.")
 
 
@@ -330,7 +340,7 @@ def trim_clips_to_words(clips: List[Dict[str, Any]], words: List[Dict[str, Any]]
 def pick_moments(segments: List[Dict[str, Any]], source_title: str, creator_name: str,
                  source_duration: float, budget: float) -> Dict[str, Any]:
     last_exc: Optional[Exception] = None
-    for max_words in (1800, 1100):
+    for max_words in (2400, 1400):
         prompt = build_pick_prompt(source_title, creator_name, segments, source_duration, max_words=max_words)
         try:
             raw = nr._extract_json(nr.chat_completion(PICK_SYSTEM, prompt))
