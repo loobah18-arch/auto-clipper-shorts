@@ -367,38 +367,6 @@
         "Airrack Takes On An Impossible Challenge"
       ]
     },
-    "cj_kirk": {
-      "id": "cj_kirk",
-      "name": "CJ Kirk",
-      "channel_id": "UCItjPjyP_G5J8h_PyUngZDw",
-      "channel_handle": "@CJKirk",
-      "channel_url": "https://www.youtube.com/@CJKirk",
-      "niche": "moto_vlog",
-      "description": "CJ Kirk rides and reviews motorcycles with honest takes",
-      "svml_source": "sources/moto_ride.svml",
-      "default_title": "CJ Kirk Rides A New Bike",
-      "default_description": "CJ Kirk rides and reviews motorcycles with honest takes",
-      "narrator_voice": "en-US-BrianMultilingualNeural",
-      "voice_style": "High-energy, curious question hook, then original audio",
-      "packaging": {
-        "shock_emojis": "🏍️",
-        "hashtags": [
-          "#shorts",
-          "#cjkirk",
-          "#motovlog",
-          "#motorcycle"
-        ],
-        "category_id": "2",
-        "madeForKids": false
-      },
-      "hud_theme": {
-        "style": "blueprint_tech",
-        "badge_prefix": "🏍️"
-      },
-      "sample_topics": [
-        "CJ Kirk Rides A New Bike"
-      ]
-    },
     "drew_binsky": {
       "id": "drew_binsky",
       "name": "Drew Binsky",
