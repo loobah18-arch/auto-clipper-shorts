@@ -14,6 +14,7 @@ from creator_backlog_crawler import (
     build_metadata,
     hook_text,
     get_clipped_video_ids,
+    parse_ytdlp_flat_line,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -129,6 +130,15 @@ class TestCreatorBacklogCrawler(unittest.TestCase):
     def test_empty_uploads_raises_instead_of_search_fallback(self):
         with self.assertRaises(RuntimeError):
             select_target_upload("mrbeast", history_file=self.test_history, mock_uploads=[])
+
+    def test_parse_ytdlp_flat_line_skips_members_only_and_upcoming(self):
+        self.assertIsNone(parse_ytdlp_flat_line("Yq888eyW3d4\t20261201\t503\tsubscriber_only\tNA\tMembers Video"))
+        self.assertIsNone(parse_ytdlp_flat_line("abc12345678\t20261201\t600\tNA\tis_upcoming\tPremiere"))
+        ok = parse_ytdlp_flat_line("mJYxSed0D_I\t20261027\t1194\tNA\tNA\tExploring | Remote Island")
+        self.assertIsNotNone(ok)
+        self.assertEqual(ok["video_id"], "mJYxSed0D_I")
+        self.assertEqual(ok["duration"], 1194.0)
+        self.assertEqual(ok["title"], "Exploring | Remote Island")
 
 
 class TestTestedAndProvedPackaging(unittest.TestCase):

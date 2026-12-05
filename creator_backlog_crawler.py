@@ -61,15 +61,46 @@ def get_clipped_video_ids(history_file: Path = DEFAULT_HISTORY_FILE) -> Set[str]
     return clipped
 
 
+_RESTRICTED_AVAILABILITY = {"subscriber_only", "needs_auth", "private", "premium_only"}
+
+
+def parse_ytdlp_flat_line(line: str) -> Optional[Dict[str, Any]]:
+    """Parses one tab-delimited yt-dlp flat-playlist line, skipping restricted/upcoming items."""
+    parts = line.split("\t", 5)
+    if len(parts) < 6:
+        return None
+    vid_id = parts[0].strip()
+    pub_str = parts[1].strip()
+    dur_raw = parts[2].strip()
+    avail = parts[3].strip().lower()
+    live_status = parts[4].strip().lower()
+    title = parts[5].strip()
+    if not vid_id or not title:
+        return None
+    if avail in _RESTRICTED_AVAILABILITY or live_status == "is_upcoming":
+        return None
+    try:
+        dur = float(dur_raw) if dur_raw and dur_raw != "NA" else None
+    except ValueError:
+        dur = None
+    return {
+        "video_id": vid_id,
+        "title": title,
+        "published_at": pub_str,
+        "duration": dur,
+        "url": f"https://www.youtube.com/watch?v={vid_id}",
+    }
+
+
 def fetch_creator_uploads_ytdlp(
     channel_handle: str,
-    max_results: int = 10,
+    max_results: int = 15,
     timeout: int = 25,
     channel_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Fetches real long-form uploads using yt-dlp flat-playlist extraction.
-    Falls back to /channel/<id>/videos if the handle URL fails.
+    Fetches public long-form uploads using yt-dlp flat-playlist extraction.
+    Skips members-only/upcoming videos and falls back to /channel/<id>/videos if needed.
     """
     import subprocess
     clean_handle = (channel_handle or "").strip().lstrip("@")
@@ -82,7 +113,7 @@ def fetch_creator_uploads_ytdlp(
     for url in urls:
         cmd = [
             "yt-dlp", "-4", "--flat-playlist", "--socket-timeout", "10",
-            "--print", "%(id)s\t%(upload_date)s\t%(duration)s\t%(title)s",
+            "--print", "%(id)s\t%(upload_date)s\t%(duration)s\t%(availability)s\t%(live_status)s\t%(title)s",
             url,
             "-I", f":{max_results}",
         ]
@@ -91,24 +122,9 @@ def fetch_creator_uploads_ytdlp(
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
             if proc.returncode == 0 and proc.stdout:
                 for line in proc.stdout.strip().splitlines():
-                    parts = line.split("\t", 3)
-                    if len(parts) >= 4:
-                        vid_id = parts[0].strip()
-                        pub_str = parts[1].strip()
-                        dur_raw = parts[2].strip()
-                        title = parts[3].strip()
-                        try:
-                            dur = float(dur_raw) if dur_raw and dur_raw != "NA" else None
-                        except ValueError:
-                            dur = None
-                        if vid_id and title:
-                            uploads.append({
-                                "video_id": vid_id,
-                                "title": title,
-                                "published_at": pub_str,
-                                "duration": dur,
-                                "url": f"https://www.youtube.com/watch?v={vid_id}",
-                            })
+                    parsed = parse_ytdlp_flat_line(line)
+                    if parsed:
+                        uploads.append(parsed)
                 if uploads:
                     return uploads
         except Exception as e:
@@ -219,6 +235,7 @@ _PAST_TENSE = {
     "burn": "Burned", "explode": "Exploded", "engineer": "Engineered",
     "invent": "Invented", "reverse": "Reversed", "transform": "Transformed",
     "recycle": "Recycled", "harvest": "Harvested", "synthesize": "Synthesized",
+    "explore": "Explored", "visit": "Visited",
 }
 _PAST_VERB_FORMS = {v.lower(): v for v in _PAST_TENSE.values()}
 _EMOJI_RE = re.compile("[\U00010000-\U0010ffff]")
