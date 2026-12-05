@@ -91,3 +91,12 @@ Scheduled uploads go public only in a US peak-hour slot, computed in `America/Ne
 - 11 odd-minute crons (13:37–19:27 UTC) fire before the slot in EST and EDT, because GitHub drops or delays scheduled runs. The pre-flight gate proceeds when the slot is ≤ 60 min away, otherwise it arms the exact-due timer (one at a time) for slot − 60 min. The render job renders, re-reads the fresh upload history, then waits for the slot (capped to its `timeout-minutes`) before publishing.
 - Manual dispatches publish right away, unless **`slot_run: true`**: then the run behaves exactly like a scheduled one (pre-check, timer, slot wait, every gate; other inputs are ignored, `force_upload` included). A dispatch made between about 08:25 and 14:45 ET (render ≈ 35 min) lands on that day's slot; earlier ones do nothing, later ones skip the day. A cron run and a slot_run dispatch on the same day never double-upload (render jobs are serialised, the second re-reads the fresh history, and the uploader re-checks the 23h20m floor) — see `test_slot_run.py`.
 - `python3 upload_slots.py plan` prints the next slot.
+
+## 🔗 YouTube Studio Connection
+
+This repo is connected to the **woo's clips** YouTube channel (YouTube Studio) through Google OAuth, and uploads there automatically (daily slot: 3 PM ET, at most one upload per ET day).
+
+- **Connected:** 2026-12-05. The channel's refresh token is stored encrypted in `analytics/token.enc`; the uploader uses it first and falls back to the `REFRESH_TOKEN` secret (set `IGNORE_STORED_TOKEN=1` to skip it).
+- **Reconnect:** run the `yt_auth.yml` workflow with `mode=link`, open the consent link from its artifact, pick the **woo's clips** channel, then run it again with `mode=exchange` and paste the full `http://localhost:8080/?code=...` address. Each code works once. Don't use the OAuth Playground.
+- **Google verification pages:** home `https://loobah18-arch.github.io/`, privacy `https://loobah18-arch.github.io/privacy.html` (authorized domain `loobah18-arch.github.io`). The OAuth app should be **Published** (In production) so tokens don't expire after 7 days.
+- Each repo posts to a different channel with its own Google Cloud project.
