@@ -14,10 +14,10 @@
       "can_upload": true,
       "requires_spacing_sleep": false,
       "spacing_sleep_seconds": 0,
-      "elapsed_hours": 23.61,
+      "elapsed_hours": 24.22,
       "min_spacing_hours": 23.333333333333332,
       "remaining_hours": 0.0,
-      "recommendation": "\u2705 23h20m Spacing Cleared: Active video has been up for 23.6h (>= 23h20m). Evaluating performance under Layer 1 & Layer 2."
+      "recommendation": "\u2705 23h20m Spacing Cleared: Active video has been up for 24.2h (>= 23h20m). Evaluating performance under Layer 1 & Layer 2."
     },
     "layer1": {
       "layer": 1,
@@ -25,36 +25,37 @@
       "can_upload": true,
       "requires_timer": false,
       "timer_seconds": 3600,
-      "total_views": 1,
-      "elapsed_hours": 23.61,
+      "total_views": 18,
+      "elapsed_hours": 24.22,
       "threshold_views": 2000,
       "window_hours": 24.0,
-      "is_early_window": true,
+      "is_early_window": false,
       "has_early_momentum": false,
       "is_near_threshold": false,
-      "recommendation": "Video has 1 views in 23.6h (< 2,000 threshold). Layer 1 cleared; evaluating under Layer 2."
+      "recommendation": "Video is past the initial 24h window (24.2h elapsed). Layer 1 passed; evaluating under Layer 2."
     },
     "layer2": {
       "decision": "UPLOAD_CLEARED",
       "can_upload": true,
-      "consecutive_hours_below": 1,
+      "consecutive_hours_below": 2,
       "required_hours": 24,
       "threshold": 2500,
       "current_hourly_rate": 0,
       "peak_hourly_rate": 0,
-      "total_candles": 1,
+      "total_candles": 2,
       "recommendation": "Active Short velocity (0 views/hr, peak: 0/hr) is below 2,500 views/hr threshold. Cleared to upload next video."
     }
   },
   "hourly_candles": [
+    0,
     0
   ],
   "last_snapshot": {
-    "video_id": "9V_oFj_sFXg",
-    "title": "Can CJ Kirk Star Trek - Kirk's Frictionless Bike? \ud83c\udfcd\ufe0f (@CJKirk/YT)",
-    "total_views": 1,
-    "timestamp": "2026-12-05T19:50:00.639245+00:00",
+    "video_id": "Wv_WQhyDRYw",
+    "title": "He Explores the World's Largest Family Home \ud83c\udf0d (@drewbinsky/YT)",
+    "total_views": 18,
+    "timestamp": "2026-12-06T20:04:00.785514+00:00",
     "hourly_velocity": 0,
-    "elapsed_hours": 23.61
+    "elapsed_hours": 24.22
   }
 }
