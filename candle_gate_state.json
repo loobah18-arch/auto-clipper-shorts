@@ -7,17 +7,17 @@
     "requires_spacing_sleep": false,
     "spacing_sleep_seconds": 0,
     "active_layer": "All Layers Cleared",
-    "recommendation": "Active Short velocity (0 views/hr, peak: 0/hr) is below 2,500 views/hr threshold. Cleared to upload next video.",
+    "recommendation": "Active Short velocity (5 views/hr, peak: 5/hr) is below 2,500 views/hr threshold. Cleared to upload next video.",
     "layer0": {
       "layer": 0,
       "decision": "SPACING_CLEARED",
       "can_upload": true,
       "requires_spacing_sleep": false,
       "spacing_sleep_seconds": 0,
-      "elapsed_hours": 24.22,
+      "elapsed_hours": 47.74,
       "min_spacing_hours": 23.333333333333332,
       "remaining_hours": 0.0,
-      "recommendation": "\u2705 23h20m Spacing Cleared: Active video has been up for 24.2h (>= 23h20m). Evaluating performance under Layer 1 & Layer 2."
+      "recommendation": "\u2705 23h20m Spacing Cleared: Active video has been up for 47.7h (>= 23h20m). Evaluating performance under Layer 1 & Layer 2."
     },
     "layer1": {
       "layer": 1,
@@ -25,37 +25,38 @@
       "can_upload": true,
       "requires_timer": false,
       "timer_seconds": 3600,
-      "total_views": 18,
-      "elapsed_hours": 24.22,
+      "total_views": 267,
+      "elapsed_hours": 47.74,
       "threshold_views": 2000,
       "window_hours": 24.0,
       "is_early_window": false,
       "has_early_momentum": false,
       "is_near_threshold": false,
-      "recommendation": "Video is past the initial 24h window (24.2h elapsed). Layer 1 passed; evaluating under Layer 2."
+      "recommendation": "Video is past the initial 24h window (47.7h elapsed). Layer 1 passed; evaluating under Layer 2."
     },
     "layer2": {
       "decision": "UPLOAD_CLEARED",
       "can_upload": true,
-      "consecutive_hours_below": 2,
+      "consecutive_hours_below": 3,
       "required_hours": 24,
       "threshold": 2500,
-      "current_hourly_rate": 0,
-      "peak_hourly_rate": 0,
-      "total_candles": 2,
-      "recommendation": "Active Short velocity (0 views/hr, peak: 0/hr) is below 2,500 views/hr threshold. Cleared to upload next video."
+      "current_hourly_rate": 5,
+      "peak_hourly_rate": 5,
+      "total_candles": 3,
+      "recommendation": "Active Short velocity (5 views/hr, peak: 5/hr) is below 2,500 views/hr threshold. Cleared to upload next video."
     }
   },
   "hourly_candles": [
     0,
-    0
+    0,
+    5
   ],
   "last_snapshot": {
-    "video_id": "Wv_WQhyDRYw",
-    "title": "He Explores the World's Largest Family Home \ud83c\udf0d (@drewbinsky/YT)",
-    "total_views": 18,
-    "timestamp": "2026-12-06T20:04:00.785514+00:00",
-    "hourly_velocity": 0,
-    "elapsed_hours": 24.22
+    "video_id": "sxIniI75Y24",
+    "title": "They Finally Found the Needle and Won a Lamborghini \ud83e\udd2f (@DudePerfect/YT)",
+    "total_views": 267,
+    "timestamp": "2026-12-08T19:49:00.871333+00:00",
+    "hourly_velocity": 5,
+    "elapsed_hours": 47.74
   }
 }
