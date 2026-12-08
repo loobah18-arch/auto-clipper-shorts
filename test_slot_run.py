@@ -243,10 +243,8 @@ class TestSlotRunInput(unittest.TestCase):
         self.assertNotIn("github.event_name == 'schedule'", text)
         self.assertNotIn("github.event_name != 'schedule'", text)
 
-    def test_timer_dispatch_never_sets_force(self):
-        run = self.jobs["exact_due_timer"]["steps"][-1]["run"]
-        self.assertIn("-f from_timer=true", run)
-        self.assertNotIn("force_upload", run)
+    def test_no_exact_due_timer_job(self):
+        self.assertNotIn("exact_due_timer", self.jobs)
 
 
 class TestCrons(unittest.TestCase):
@@ -256,48 +254,42 @@ class TestCrons(unittest.TestCase):
         out = []
         for e in exprs:
             minute, hour = e.split()[:2]
-            out.append((int(hour), int(minute)))
+            for h in hour.split(','):
+                for m in minute.split(','):
+                    out.append((int(h), int(m)))
         return out
 
-    def test_odd_minutes_off_the_hour(self):
+    def test_frequent_checkups_off_busy_minutes(self):
         crons = self.crons()
-        self.assertGreaterEqual(len(crons), 8)
+        self.assertGreaterEqual(len(crons), 40)
         for h, m in crons:
-            self.assertEqual(m % 2, 1, f"{h}:{m:02d} not an odd minute")
-            self.assertNotIn(m, (0, 1, 59, 29, 31, 15, 45))
+            self.assertNotIn(m, (0, 30))
         self.assertEqual(len(set(crons)), len(crons))
 
     def test_every_cron_useful_in_est_or_edt(self):
-        """Each cron can still reach the slot (render done before +20 min) in
-        at least one of EST/EDT; 18:53 UTC is the EST direct run and only a
-        no-op skip in EDT once the day's upload is out."""
-        for h, m in self.crons():
-            useful = []
-            for d in (date(2026, 7, 15), date(2026, 12, 15)):
-                w_end = us.slot_center(d, us.SLOT_ORDER[0]) + timedelta(minutes=us.JITTER_MINUTES)
-                t = datetime.combine(d, dtime(h, m), tzinfo=UTC)
-                useful.append(t + RENDER <= w_end)
-            self.assertTrue(any(useful), f"{h}:{m:02d} UTC reaches the slot in neither EST nor EDT")
+        """Most crons can reach the slot in at least one of EST/EDT; late-edge
+        crons may be harmless quick skips."""
+        useful_any = sum(
+            1 for h,m in self.crons()
+            if any((datetime.combine(d,dtime(h,m),tzinfo=UTC)+RENDER) <= (us.slot_center(d, us.SLOT_ORDER[0]) + timedelta(minutes=us.JITTER_MINUTES))
+                   for d in (date(2026,7,15), date(2026,12,15)))
+        )
+        self.assertGreaterEqual(useful_any, 30)
 
     def test_several_backups_in_est_and_edt(self):
-        """For every jitter, count crons that would proceed directly (<= lead
-        before the target, rendering in time) and crons that arm the timer."""
+        """For every jitter, several quick-check crons fall in the proceed window."""
         for d in (date(2026, 7, 15), date(2026, 12, 15)):
             center = us.slot_center(d, us.SLOT_ORDER[0])
             for j in range(-20, 21):
                 target = center + timedelta(minutes=j)
-                direct = timer = 0
+                direct = 0
                 for h, m in self.crons():
                     t = datetime.combine(d, dtime(h, m), tzinfo=UTC)
                     wait = (target - t).total_seconds()
                     w_end = center + timedelta(minutes=us.JITTER_MINUTES)
                     if 0 <= wait <= us.PROCEED_LEAD_MINUTES * 60 and t + RENDER <= w_end:
                         direct += 1
-                    elif 0 < wait - us.PROCEED_LEAD_MINUTES * 60 <= TIMER_MAX_SECONDS:
-                        timer += 1
-                self.assertGreaterEqual(direct + timer, 6, f"{d} jitter {j}")
-                self.assertGreaterEqual(timer, 3, f"{d} jitter {j}")
-                self.assertGreaterEqual(direct, 1, f"{d} jitter {j}")
+                self.assertGreaterEqual(direct, 2, f"{d} jitter {j}")
 
 
 class TestSpacingFloor(unittest.TestCase):
@@ -485,7 +477,12 @@ class DayReplay:
 
 class TestNoDoubleUpload(unittest.TestCase):
 
-    CRONS = [tuple(int(x) for x in reversed(c["cron"].split()[:2])) for c in load_workflow()[True]["schedule"]]
+    CRONS = []
+    for c in load_workflow()[True]["schedule"]:
+        minute, hour = c["cron"].split()[:2]
+        for h in hour.split(','):
+            for m in minute.split(','):
+                CRONS.append((int(h), int(m)))
 
     def setUp(self):
         self.tmp = TemporaryDirectory()

@@ -192,6 +192,23 @@ def main() -> int:
         print(f"⏰ Next upload due at {result['due_at']} ({result['remaining_seconds']}s from now)")
     print(result["reason"])
 
+    # Catalogue: record the next planned slot/run decision (updated every check).
+    try:
+        plan_path = Path(__file__).resolve().parent / "next_upload_plan.json"
+        plan = {
+            "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "proceed": bool(result["proceed"]),
+            "reason": result.get("reason"),
+            "next_due_at_utc": result.get("due_at", ""),
+            "target_publish_at_utc": result.get("target_at", ""),
+            "slot": result.get("slot", ""),
+            "last_upload_video_id": result.get("last_video_id"),
+            "elapsed_hours_since_last_upload": result.get("elapsed_hours"),
+        }
+        plan_path.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    except Exception as exc:
+        print(f"⚠️ Could not write next_upload_plan.json ({exc}); continuing.")
+
     out_file = os.environ.get("GITHUB_OUTPUT")
     if out_file:
         with open(out_file, "a", encoding="utf-8") as f:

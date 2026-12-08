@@ -3,41 +3,28 @@ name: 🎬 Hypit Cloud Render & YouTube Upload Pipeline
 on:
   schedule:
     # US peak-hour publishing (upload_slots.py, America/New_York via zoneinfo).
-    # The 23h20m spacing floor allows 1 upload/day, so only the first slot in
-    # the order 15:00, 21:00, 12:00, 18:00 ET is active: 15:00 ET +/-20 min
-    # = 19:00 UTC in EDT, 20:00 UTC in EST. GitHub drops or delays scheduled
-    # runs (worst at the top of the hour), so there are several odd-minute
-    # crons, all before the slot in both EST and EDT. Each one is cheap: the
-    # pre-flight gate proceeds when the slot is <= 60 min away; otherwise it
-    # arms the exact-due timer (one at a time) to dispatch the pipeline 60 min
-    # before the slot. A run that finds today's upload done just skips.
-    #   13:37 UTC =  9:37 EDT /  8:37 EST  (arms the timer)
-    #   14:23 UTC = 10:23 EDT /  9:23 EST  (arms the timer)
-    #   15:41 UTC = 11:41 EDT / 10:41 EST  (arms the timer)
-    #   16:19 UTC = 12:19 EDT / 11:19 EST  (arms the timer)
-    #   17:23 UTC = 13:23 EDT / 12:23 EST  (arms the timer)
-    #   17:47 UTC = 13:47 EDT / 12:47 EST  (EDT: direct or timer / EST: timer)
-    #   18:17 UTC = 14:17 EDT / 13:17 EST  (EDT: direct / EST: timer)
-    #   18:37 UTC = 14:37 EDT / 13:37 EST  (EDT: direct / EST: timer)
-    #   18:53 UTC = 14:53 EDT / 13:53 EST  (EDT: too late, skips / EST: direct)
-    #   19:11 UTC = 15:11 EDT / 14:11 EST  (EDT: skips / EST: direct)
-    #   19:27 UTC = 15:27 EDT / 14:27 EST  (EDT: skips / EST: direct, last chance)
-    # A run that cannot reach the slot before +20 min never publishes late
-    # (upload_slots.py gives the slot up); it only costs a short skip.
-    # A manual dispatch with slot_run=true behaves exactly like these runs.
-    # If the spacing gate ever allows more uploads/day, add crons before the
-    # next slots (test_upload_slots.py checks every active slot is covered).
-    - cron: '37 13 * * *'
-    - cron: '23 14 * * *'
-    - cron: '41 15 * * *'
-    - cron: '19 16 * * *'
-    - cron: '23 17 * * *'
-    - cron: '47 17 * * *'
-    - cron: '17 18 * * *'
-    - cron: '37 18 * * *'
-    - cron: '53 18 * * *'
-    - cron: '11 19 * * *'
-    - cron: '27 19 * * *'
+    # Active slot (1/day, 23h20m spacing floor): 15:00 ET +/-20 min
+    # = 19:00-20:20 UTC in EDT, 20:00-21:20 UTC in EST. The pipeline starts
+    # ~60 min before the slot, renders, then waits for the slot to publish.
+    #
+    # NO long-waiting jobs (GitHub kills jobs at 6h). Each run is a quick
+    # catalogue check: read upload_history.json + slot plan, exit immediately
+    # if it's not time yet, and only start the pipeline when the slot is close.
+    # Frequent crons mean a late/dropped GitHub delivery is recovered by the
+    # next check instead of being missed.
+    #
+    # Every-10-min checks cover 13:07-20:57 UTC, which spans the full 60-min
+    # "start the pipeline" window for the 15:00 ET slot in BOTH EDT (starts
+    # ~18:00 UTC) and EST (starts ~19:00 UTC), with cushion on both sides.
+    # A run that lands outside the window just skips in seconds.
+    - cron: '7,17,27,37,47,57 13 * * *'
+    - cron: '7,17,27,37,47,57 14 * * *'
+    - cron: '7,17,27,37,47,57 15 * * *'
+    - cron: '7,17,27,37,47,57 16 * * *'
+    - cron: '7,17,27,37,47,57 17 * * *'
+    - cron: '7,17,27,37,47,57 18 * * *'
+    - cron: '7,17,27,37,47,57 19 * * *'
+    - cron: '7,17,27,37,47,57 20 * * *'
 
   workflow_dispatch:
     inputs:
@@ -98,12 +85,12 @@ on:
         default: false
         type: boolean
       from_timer:
-        description: 'Internal: dispatched by the exact-due timer (keeps the spacing gate on)'
+        description: 'Deprecated no-op (kept so in-flight old timer dispatches are accepted)'
         required: false
         default: false
         type: boolean
       slot_run:
-        description: 'Run exactly like a scheduled run: pre-check, timer, wait for the 15:00 ET slot, every gate (other inputs are ignored)'
+        description: 'Run exactly like a scheduled run: pre-check, wait for the 15:00 ET slot, every gate (other inputs are ignored)'
         required: false
         default: false
         type: boolean
@@ -123,41 +110,38 @@ jobs:
     timeout-minutes: 45
 
     outputs:
-      slot_mode: ${{ steps.mode.outputs.slot_mode }}
       proceed: ${{ steps.gate.outputs.proceed }}
-      remaining_seconds: ${{ steps.gate.outputs.remaining_seconds }}
       due_at: ${{ steps.gate.outputs.due_at }}
+      slot_mode: ${{ steps.mode.outputs.slot_mode }}
 
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
 
-      # Slot mode = a scheduled run, a timer dispatch, or a manual dispatch with
-      # slot_run=true. All three take the same path through every gate.
+      # Slot mode = a scheduled run, a manual slot_run, or a legacy from_timer dispatch.
+      # All take the same gated path. No long-waiting timer job: frequent cron check-ups
+      # re-run this gate and proceed when it's time.
       - name: 🧭 Resolve run mode (schedule / timer / slot_run = slot mode)
         id: mode
         env:
           EVENT_NAME: ${{ github.event_name }}
-          FROM_TIMER: ${{ inputs.from_timer }}
           SLOT_RUN: ${{ inputs.slot_run }}
+          FROM_TIMER: ${{ inputs.from_timer }}
         run: |
-          set -euo pipefail
           mode=false
-          if [ "$EVENT_NAME" = "schedule" ] || [ "${FROM_TIMER:-}" = "true" ] || [ "${SLOT_RUN:-}" = "true" ]; then
-            mode=true
-          fi
-          echo "event=$EVENT_NAME from_timer=${FROM_TIMER:-} slot_run=${SLOT_RUN:-} -> slot_mode=$mode"
+          [ "$EVENT_NAME" = "schedule" ] && mode=true
+          [ "$SLOT_RUN" = "true" ] && mode=true
+          [ "$FROM_TIMER" = "true" ] && mode=true
+          echo "event=$EVENT_NAME slot_run=${SLOT_RUN:-} from_timer=${FROM_TIMER:-} -> slot_mode=$mode"
           echo "slot_mode=$mode" >> "$GITHUB_OUTPUT"
 
-      - name: 🔒 Detect a pipeline already rendering or a timer already armed
+      - name: 🔒 Detect a pipeline already rendering
         id: busy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          busy=false; timer=false
+          busy=false
           for st in in_progress queued; do
             ids=$(gh api "repos/${{ github.repository }}/actions/workflows/hypit_render.yml/runs?status=$st&per_page=20" \
                     --jq ".workflow_runs[] | select(.id != ${{ github.run_id }}) | .id" 2>/dev/null || true)
@@ -165,14 +149,12 @@ jobs:
               jobs=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" \
                        --jq '.jobs[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting" or .status=="pending") | .name' 2>/dev/null || true)
               echo "$jobs" | grep -q '^hypit_build_render_and_publish$' && busy=true
-              echo "$jobs" | grep -q 'Trigger Pipeline' && timer=true
             done
           done
-          echo "pipeline busy=$busy, timer armed=$timer"
+          echo "pipeline busy=$busy"
           echo "busy=$busy" >> "$GITHUB_OUTPUT"
-          echo "timer=$timer" >> "$GITHUB_OUTPUT"
 
-      - name: 🕯️ Evaluate US Slot + 23h20m Spacing (skip pipeline unless due)
+      - name: 🕯️ Evaluate 24-Hour Spacing & US Peak Slot Gate (Zero-Sleep)
         id: gate
         env:
           PREFLIGHT_BYPASS: ${{ steps.mode.outputs.slot_mode != 'true' }}
@@ -180,45 +162,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 preflight_gate.py
-          # Do not arm a second timer when one is already sleeping in another run.
-          if [ "${{ steps.busy.outputs.timer }}" = "true" ]; then
-            echo "remaining_seconds=0" >> "$GITHUB_OUTPUT"
-          fi
-
-  # When the gate skips because the US slot is still far off, wait until 60 min
-  # before the slot (due_at) and dispatch the pipeline then.
-  # Only arms when due_at is within the 6h job limit.
-  exact_due_timer:
-    name: ⏰ Trigger Pipeline 60 Min Before The US Slot
-    needs: preflight_gate
-    if: needs.preflight_gate.outputs.proceed == 'false' && needs.preflight_gate.outputs.remaining_seconds != '' && fromJSON(needs.preflight_gate.outputs.remaining_seconds) > 0 && fromJSON(needs.preflight_gate.outputs.remaining_seconds) <= 21300
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    steps:
-      - name: ⏳ Sleep until due (${{ needs.preflight_gate.outputs.due_at }})
-        run: |
-          DUE=$(date -u -d "${{ needs.preflight_gate.outputs.due_at }}" +%s)
-          WAIT=$(( DUE - $(date -u +%s) + 60 ))
-          echo "Sleeping ${WAIT}s until ${{ needs.preflight_gate.outputs.due_at }} (+60s margin)"
-          [ "$WAIT" -gt 0 ] && sleep "$WAIT" || true
-      - name: 🚀 Dispatch the pipeline now
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Skip if another run is already rendering/publishing this slot.
-          for st in in_progress queued; do
-            for id in $(gh api "repos/${{ github.repository }}/actions/workflows/hypit_render.yml/runs?status=$st&per_page=20" \
-                          --jq ".workflow_runs[] | select(.id != ${{ github.run_id }}) | .id" 2>/dev/null || true); do
-              if gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" \
-                   --jq '.jobs[] | select(.status!="completed") | .name' 2>/dev/null | grep -q '^hypit_build_render_and_publish$'; then
-                echo "Run $id is already rendering this slot; not dispatching another."
-                exit 0
-              fi
-            done
-          done
-          gh workflow run hypit_render.yml \
-            --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
-            -f creator=auto -f upload_to_youtube=true -f privacy_status=public -f from_timer=true
 
   hypit_build_render_and_publish:
     needs: preflight_gate
@@ -994,7 +937,7 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           TARGET_BRANCH="${GITHUB_REF_NAME:-main}"
-          git add upload_history.json candle_gate_state.json 2>/dev/null || true
+          git add upload_history.json candle_gate_state.json next_upload_plan.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No state changes to commit"
             exit 0
@@ -1024,7 +967,7 @@ jobs:
           if Path("/tmp/local_candle.json").exists():
               Path("candle_gate_state.json").write_text(Path("/tmp/local_candle.json").read_text(encoding="utf-8"), encoding="utf-8")
           '
-            git add upload_history.json candle_gate_state.json 2>/dev/null || true
+            git add upload_history.json candle_gate_state.json next_upload_plan.json 2>/dev/null || true
             git diff --cached --quiet || git commit -m "🤖 Update upload history & candle gate state [skip ci]"
           fi
           git push origin "HEAD:$TARGET_BRANCH"

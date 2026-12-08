@@ -216,11 +216,11 @@ class TestWorkflowCron(unittest.TestCase):
                 c = center.hour * 60 + center.minute
                 w_start = c - us.JITTER_MINUTES
                 # a cron that can proceed directly (<= lead before the window)
-                # and an earlier one that arms the timer (<= 6h before)
                 direct = [x for x in crons if w_start - lead <= x < c]
-                early = [x for x in crons if c - 355 <= x < w_start - lead]
                 self.assertTrue(direct, f"no direct cron before {s} on {d}")
-                self.assertTrue(early, f"no early cron before {s} on {d}")
+                # frequent check-ups cover the whole proceed window (no long-wait timer)
+                window = [x for x in crons if w_start - lead - 15 <= x <= c]
+                self.assertGreaterEqual(len(window), 5, f"too few check crons covering {s} on {d}")
 
     def test_timeout_matches_wait_cap(self):
         m = re.search(r"hypit_build_render_and_publish:.*?timeout-minutes:\s*(\d+).*?JOB_TIMEOUT_MINUTES:\s*(\d+)",
