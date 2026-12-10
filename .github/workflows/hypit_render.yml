@@ -969,7 +969,9 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           TARGET_BRANCH="${GITHUB_REF_NAME:-main}"
-          git add upload_history.json candle_gate_state.json next_upload_plan.json 2>/dev/null || true
+          git add upload_history.json
+          if [ -f candle_gate_state.json ]; then git add candle_gate_state.json; fi
+          if [ -f next_upload_plan.json ]; then git add next_upload_plan.json; fi
           if git diff --cached --quiet; then
             echo "No state changes to commit"
             exit 0
@@ -982,7 +984,11 @@ jobs:
           git checkout -- . 2>/dev/null || true
           if ! git rebase "origin/$TARGET_BRANCH"; then
             git rebase --abort 2>/dev/null || true
-            cp upload_history.json /tmp/local_history.json 2>/dev/null || echo "[]" > /tmp/local_history.json
+            # Never turn a failed backup into an empty history list.
+            if ! cp upload_history.json /tmp/local_history.json 2>/dev/null; then
+              echo "Could not preserve local upload history before rebase recovery; refusing to reset." >&2
+              exit 1
+            fi
             cp candle_gate_state.json /tmp/local_candle.json 2>/dev/null || true
             git reset --hard "origin/$TARGET_BRANCH"
             python3 -c '
@@ -999,7 +1005,9 @@ jobs:
           if Path("/tmp/local_candle.json").exists():
               Path("candle_gate_state.json").write_text(Path("/tmp/local_candle.json").read_text(encoding="utf-8"), encoding="utf-8")
           '
-            git add upload_history.json candle_gate_state.json next_upload_plan.json 2>/dev/null || true
+            git add upload_history.json
+            if [ -f candle_gate_state.json ]; then git add candle_gate_state.json; fi
+            if [ -f next_upload_plan.json ]; then git add next_upload_plan.json; fi
             git diff --cached --quiet || git commit -m "🤖 Update upload history & candle gate state [skip ci]"
           fi
           git push origin "HEAD:$TARGET_BRANCH"
