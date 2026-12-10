@@ -73,6 +73,34 @@
         "Survive 100 Days In Circle"
       ]
     },
+    "water": {
+      "id": "water",
+      "name": "Matt Damon, Water.org",
+      "channel_handle": "@water",
+      "channel_url": "https://www.youtube.com/@water",
+      "niche": "challenges",
+      "description": "Water.org source; Matt Damon took the ALSA Ice Bucket Challenge",
+      "svml_source": "sources/generic_challenge.svml",
+      "default_title": "Matt Damon Takes the ALSA Ice Bucket Challenge!",
+      "default_description": "Matt Damon took the ALSA Ice Bucket Challenge for Water.org.",
+      "narrator_voice": "en-US-BrianMultilingualNeural",
+      "voice_style": "Energetic clipped recap with accurate attribution",
+      "attribution_notice": "Source video: Matt Damon, Water.org, via Wikimedia Commons. License: CC BY 3.0. Source: https://commons.wikimedia.org/wiki/File:Matt_Damon_Takes_the_ALSA_Ice_Bucket_Challenge!.webm",
+      "packaging": {
+        "shock_emojis": "😳",
+        "hashtags": [
+          "#shorts",
+          "#challenge",
+          "#waterorg"
+        ],
+        "category_id": "24",
+        "madeForKids": false
+      },
+      "hud_theme": {
+        "style": "water",
+        "badge_prefix": "💧"
+      }
+    },
     "itchy_boots": {
       "id": "itchy_boots",
       "name": "Itchy Boots",

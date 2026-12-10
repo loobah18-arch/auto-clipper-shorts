@@ -495,15 +495,13 @@ jobs:
                   continue
               ok, tokens, expired = validate(text)
               print(f"🍪 {name} cookies: valid={ok}, tokens={tokens}, expired={expired}")
-              # Prefer a fully clean login; otherwise prefer the healthiest set:
-              # working login first, fewest expired cookies, then most live tokens.
               score = (0 if ok and expired == 0 else 1 if ok else 2, expired, -tokens, 0 if name == "primary" else 1)
               candidates.append((score, name, text))
 
           chosen = None
           if candidates:
               _score, name, text = min(candidates, key=lambda item: item[0])
-              chosen = (name, text)  # best effort if nothing is clean
+              chosen = (name, text)
           if chosen:
               open("youtube_cookies.txt", "w", encoding="utf-8").write(chosen[1])
               print(f"🍪 Exported youtube_cookies.txt from {chosen[0]} cookies")
@@ -792,34 +790,31 @@ jobs:
           done
 
           if [ "$DOWNLOAD_SUCCESS" != "true" ]; then
-            BUNDLED_SOURCE="assets/videos/mrbeast_100_cops_raw.mp4"
-            if [ -s "$BUNDLED_SOURCE" ]; then
-              echo "📦 All online sources failed; using bundled matching MrBeast source video."
-              cp "$BUNDLED_SOURCE" "$RAW_FILE"
+            COMMONS_SOURCE="assets/videos/matt_damon_ice_bucket_challenge.webm"
+            if [ -s "$COMMONS_SOURCE" ]; then
+              echo "📦 All online sources failed; using licensed unused Commons source video."
+              cp "$COMMONS_SOURCE" "$RAW_FILE"
               DWN_FILE="$RAW_FILE"
               DOWNLOAD_SUCCESS=true
-              BUNDLED_FALLBACK=true
-              BUNDLED_TITLE="Can He Escape 100 Real Cops For \$500,000?"
-              BUNDLED_FORMATTED="Can He Escape 100 Real Cops For \$500,000? 😳😳 (@MrBeast/YT)"
+              COMMONS_FALLBACK=true
               {
-                echo "ACTIVE_CREATOR_ID=mrbeast"
-                echo "ACTIVE_SOURCE_ID=GKz-NtMJFg8"
-                echo "ACTIVE_OUTPUT_NAME=hypit_mrbeast_bundled.mp4"
+                echo "ACTIVE_CREATOR_ID=water"
+                echo "ACTIVE_SOURCE_ID=commons_34962288"
+                echo "ACTIVE_OUTPUT_NAME=hypit_water_matt_damon_ice_bucket.mp4"
                 echo "ACTIVE_SOURCE_TITLE<<EOF_ST"
-                echo "$BUNDLED_TITLE"
+                echo "Matt Damon Takes the ALSA Ice Bucket Challenge!"
                 echo "EOF_ST"
                 echo "ACTIVE_FORMATTED_TITLE<<EOF_FT"
-                echo "$BUNDLED_FORMATTED"
+                echo "Matt Damon Takes the ALSA Ice Bucket Challenge! 😳 (@water/YT)"
                 echo "EOF_FT"
               } >> "$GITHUB_ENV"
-              BUNDLED_TITLE="$BUNDLED_TITLE" BUNDLED_FORMATTED="$BUNDLED_FORMATTED" \
-                python3 prepare_bundled_fallback.py
+              python3 prepare_commons_fallback.py
             fi
           fi
 
           if [ "$DOWNLOAD_SUCCESS" = "true" ]; then
             echo "raw_video_flag=--raw-video $DWN_FILE" >> "$GITHUB_ENV"
-            if [ "$CAND_ID" != "${{ steps.resolve.outputs.source_video_id }}" ] && [ "${BUNDLED_FALLBACK:-false}" != "true" ]; then
+            if [ "$CAND_ID" != "${{ steps.resolve.outputs.source_video_id }}" ] && [ "${COMMONS_FALLBACK:-false}" != "true" ]; then
               {
                 echo "ACTIVE_SOURCE_ID=$CAND_ID"
                 echo "ACTIVE_OUTPUT_NAME=$CAND_OUT"

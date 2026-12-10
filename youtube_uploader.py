@@ -188,11 +188,13 @@ class YouTubeUploader:
         creator_url = creator_info.get("channel_url", "https://youtube.com")
         hashtags = creator_info.get("packaging", {}).get("hashtags", ["#shorts", "#viral"])
         tag_line = " ".join(hashtags)
+        attribution_notice = creator_info.get("attribution_notice", "")
+        attribution_block = f"\n\n{attribution_notice}" if attribution_notice else ""
 
         if metadata and metadata.get("highlight_clip"):
             # woo's clips highlight format: story description + credit + tags
             return (
-                f"{raw_description}\n\n"
+                f"{raw_description}{attribution_block}\n\n"
                 f"🎥 Original video by {creator_name}: {creator_url}\n"
                 f"All footage and audio belong to {creator_name}. Hook, cut and captions are ours.\n\n"
                 f"{tag_line}"
