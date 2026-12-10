@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -470,15 +471,40 @@ class YouTubeUploader:
         }
 
     def _record_history(self, entry: Dict[str, Any]) -> None:
-        history = []
-        if self.history_file.exists():
+        history_file = self.history_file
+        if history_file.exists():
             try:
-                history = json.loads(self.history_file.read_text(encoding="utf-8"))
-            except Exception:
-                history = []
+                history = json.loads(history_file.read_text(encoding="utf-8"))
+            except Exception as exc:
+                raise RuntimeError(
+                    f"refusing to overwrite unreadable upload history: {history_file}: {exc}"
+                ) from exc
+        else:
+            history = []
+
+        if not isinstance(history, list):
+            raise RuntimeError(
+                f"refusing to overwrite invalid upload history (expected a JSON list): {history_file}"
+            )
+
         history.append(entry)
-        self.history_file.parent.mkdir(parents=True, exist_ok=True)
-        self.history_file.write_text(json.dumps(history, indent=2), encoding="utf-8")
+        history_file.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=history_file.parent,
+            prefix=f".{history_file.name}.",
+            suffix=".tmp",
+        )
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+                tmp.write(json.dumps(history, indent=2))
+                tmp.write("\n")
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, history_file)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
 
 
 def main():

@@ -488,18 +488,22 @@ jobs:
                       critical.add(name)
               return has_youtube and bool(critical), len(critical), expired
 
-          chosen = None
+          candidates = []
           for name, env in (("primary", "YOUTUBE_COOKIES"), ("backup", "YOUTUBE_COOKIES_2")):
               text = decode(os.environ.get(env, ""))
               if not text.strip():
                   continue
               ok, tokens, expired = validate(text)
               print(f"🍪 {name} cookies: valid={ok}, tokens={tokens}, expired={expired}")
-              if ok and expired == 0:
-                  chosen = (name, text)
-                  break
-              if chosen is None:
-                  chosen = (name, text)  # best effort if nothing is clean
+              # Prefer a fully clean login; otherwise prefer the healthiest set:
+              # working login first, fewest expired cookies, then most live tokens.
+              score = (0 if ok and expired == 0 else 1 if ok else 2, expired, -tokens, 0 if name == "primary" else 1)
+              candidates.append((score, name, text))
+
+          chosen = None
+          if candidates:
+              _score, name, text = min(candidates, key=lambda item: item[0])
+              chosen = (name, text)  # best effort if nothing is clean
           if chosen:
               open("youtube_cookies.txt", "w", encoding="utf-8").write(chosen[1])
               print(f"🍪 Exported youtube_cookies.txt from {chosen[0]} cookies")
@@ -906,7 +910,14 @@ jobs:
           set -euo pipefail
           BRANCH="${GITHUB_REF_NAME:-main}"
           git fetch -q origin "$BRANCH"
-          git show "origin/$BRANCH:upload_history.json" > upload_history.json 2>/dev/null || true
+          FRESH_HISTORY="$(mktemp)"
+          if git show "origin/$BRANCH:upload_history.json" > "$FRESH_HISTORY"; then
+            mv -f "$FRESH_HISTORY" upload_history.json
+          else
+            rm -f "$FRESH_HISTORY"
+            echo "Could not read upload_history.json from origin/$BRANCH; refusing to publish with unverified history" >&2
+            exit 1
+          fi
           EXTRA_ARGS=()
           # Never in slot mode: the spacing/candle gates always apply there.
           if [ "${FORCE_UPLOAD:-false}" = "true" ]; then

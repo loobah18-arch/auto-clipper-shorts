@@ -1,0 +1,30 @@
+name: Daily Upload Catch-up
+
+# Best-effort hourly checks after the normal slot. If GitHub missed the normal
+# schedule, rendered work failed, or no upload happened yet, start one fallback.
+# The render job itself serializes publishing and re-checks per-day/spacing.
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether today still needs one video
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: python3 daily_catchup.py
