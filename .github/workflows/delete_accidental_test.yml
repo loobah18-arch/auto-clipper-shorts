@@ -1,0 +1,25 @@
+name: Delete accidental test upload
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -r requirements.txt
+      - name: Delete accidental test video
+        env:
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from youtube_uploader import build_youtube_client
+          video_id = "qU6vrnX3ok0"
+          youtube = build_youtube_client()
+          youtube.videos().delete(id=video_id).execute()
+          print("Deleted accidental test video", video_id)
+          PY
