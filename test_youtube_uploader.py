@@ -5,8 +5,11 @@ Validates formatting, Candle Gate enforcement, and dry-run flows.
 """
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
 from youtube_uploader import YouTubeUploader, resolve_next_creator_rotation
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -87,6 +90,51 @@ class TestYouTubeUploader(unittest.TestCase):
         finally:
             if video_sample.exists():
                 video_sample.unlink()
+
+
+class TestUploadHistorySafety(unittest.TestCase):
+
+    def test_append_preserves_existing_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "upload_history.json"
+            history.write_text(json.dumps([{"video_id": "old"}]), encoding="utf-8")
+            uploader = YouTubeUploader(history_file=history)
+            uploader._record_history({"video_id": "new"})
+            records = json.loads(history.read_text(encoding="utf-8"))
+            self.assertEqual([r["video_id"] for r in records], ["old", "new"])
+
+    def test_unreadable_or_invalid_history_is_never_reset(self):
+        for content in ("", "{broken", '{"old": true}', "[]]"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                history = Path(tmp) / "upload_history.json"
+                history.write_text(content, encoding="utf-8")
+                before = history.read_bytes()
+                uploader = YouTubeUploader(history_file=history)
+                with self.assertRaises(RuntimeError):
+                    uploader._record_history({"video_id": "new"})
+                self.assertEqual(history.read_bytes(), before)
+
+    def test_valid_json_but_wrong_type_is_never_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "upload_history.json"
+            history.write_text('{"old": true}', encoding="utf-8")
+            before = history.read_bytes()
+            uploader = YouTubeUploader(history_file=history)
+            with self.assertRaises(RuntimeError):
+                uploader._record_history({"video_id": "new"})
+            self.assertEqual(history.read_bytes(), before)
+
+    def test_failed_replace_leaves_original_and_no_temp_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "upload_history.json"
+            history.write_text(json.dumps([{"video_id": "old"}]), encoding="utf-8")
+            before = history.read_bytes()
+            uploader = YouTubeUploader(history_file=history)
+            with patch("youtube_uploader.os.replace", side_effect=OSError("simulated failure")):
+                with self.assertRaises(OSError):
+                    uploader._record_history({"video_id": "new"})
+            self.assertEqual(history.read_bytes(), before)
+            self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
 
 if __name__ == "__main__":

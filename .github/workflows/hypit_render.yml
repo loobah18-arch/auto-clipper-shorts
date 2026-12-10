@@ -791,9 +791,35 @@ jobs:
             fi
           done
 
+          if [ "$DOWNLOAD_SUCCESS" != "true" ]; then
+            BUNDLED_SOURCE="assets/videos/mrbeast_100_cops_raw.mp4"
+            if [ -s "$BUNDLED_SOURCE" ]; then
+              echo "📦 All online sources failed; using bundled matching MrBeast source video."
+              cp "$BUNDLED_SOURCE" "$RAW_FILE"
+              DWN_FILE="$RAW_FILE"
+              DOWNLOAD_SUCCESS=true
+              BUNDLED_FALLBACK=true
+              BUNDLED_TITLE="Can He Escape 100 Real Cops For \$500,000?"
+              BUNDLED_FORMATTED="Can He Escape 100 Real Cops For \$500,000? 😳😳 (@MrBeast/YT)"
+              {
+                echo "ACTIVE_CREATOR_ID=mrbeast"
+                echo "ACTIVE_SOURCE_ID=GKz-NtMJFg8"
+                echo "ACTIVE_OUTPUT_NAME=hypit_mrbeast_bundled.mp4"
+                echo "ACTIVE_SOURCE_TITLE<<EOF_ST"
+                echo "$BUNDLED_TITLE"
+                echo "EOF_ST"
+                echo "ACTIVE_FORMATTED_TITLE<<EOF_FT"
+                echo "$BUNDLED_FORMATTED"
+                echo "EOF_FT"
+              } >> "$GITHUB_ENV"
+              BUNDLED_TITLE="$BUNDLED_TITLE" BUNDLED_FORMATTED="$BUNDLED_FORMATTED" \
+                python3 prepare_bundled_fallback.py
+            fi
+          fi
+
           if [ "$DOWNLOAD_SUCCESS" = "true" ]; then
             echo "raw_video_flag=--raw-video $DWN_FILE" >> "$GITHUB_ENV"
-            if [ "$CAND_ID" != "${{ steps.resolve.outputs.source_video_id }}" ]; then
+            if [ "$CAND_ID" != "${{ steps.resolve.outputs.source_video_id }}" ] && [ "${BUNDLED_FALLBACK:-false}" != "true" ]; then
               {
                 echo "ACTIVE_SOURCE_ID=$CAND_ID"
                 echo "ACTIVE_OUTPUT_NAME=$CAND_OUT"
@@ -818,7 +844,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           SOURCE_TITLE: ${{ env.ACTIVE_SOURCE_TITLE || steps.resolve.outputs.raw_source_title }}
           FALLBACK_TITLE: ${{ env.ACTIVE_FORMATTED_TITLE || env.validated_title || steps.resolve.outputs.formatted_title }}
-          CREATOR_ID: ${{ steps.resolve.outputs.creator }}
+          CREATOR_ID: ${{ env.ACTIVE_CREATOR_ID || steps.resolve.outputs.creator }}
           OUTPUT_NAME: ${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}
         run: |
           set -uo pipefail
@@ -860,7 +886,7 @@ jobs:
           set -euo pipefail
           mkdir -p output
           MANIFEST="${{ steps.resolve.outputs.manifest }}"
-          CREATOR_ID="${{ steps.resolve.outputs.creator }}"
+          CREATOR_ID="${{ env.ACTIVE_CREATOR_ID || steps.resolve.outputs.creator }}"
           OUTPUT_NAME="${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}"
           SCRIPT_ARGS=()
           if [ -f .run_script.json ]; then
@@ -902,7 +928,7 @@ jobs:
           REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
           VIDEO_TITLE: ${{ env.recap_title || env.ACTIVE_FORMATTED_TITLE || env.validated_title || steps.resolve.outputs.formatted_title }}
           OUTPUT_NAME: ${{ env.ACTIVE_OUTPUT_NAME || steps.resolve.outputs.output_filename }}
-          CREATOR_ID: ${{ steps.resolve.outputs.creator }}
+          CREATOR_ID: ${{ env.ACTIVE_CREATOR_ID || steps.resolve.outputs.creator }}
           SOURCE_VIDEO_ID: ${{ env.ACTIVE_SOURCE_ID || steps.resolve.outputs.source_video_id }}
           PRIVACY: ${{ needs.preflight_gate.outputs.slot_mode != 'true' && inputs.privacy_status || 'public' }}
           FORCE_UPLOAD: ${{ needs.preflight_gate.outputs.slot_mode != 'true' && inputs.force_upload == true }}
