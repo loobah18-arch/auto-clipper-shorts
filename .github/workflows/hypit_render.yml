@@ -790,7 +790,7 @@ jobs:
           done
 
           if [ "$DOWNLOAD_SUCCESS" != "true" ]; then
-            COMMONS_SOURCE="assets/videos/matt_damon_ice_bucket_challenge.webm"
+            COMMONS_SOURCE="assets/videos/adaptive_sports_life_changing_and_lifesaving.webm"
             if [ -s "$COMMONS_SOURCE" ]; then
               echo "📦 All online sources failed; using licensed unused Commons source video."
               cp "$COMMONS_SOURCE" "$RAW_FILE"
@@ -798,14 +798,14 @@ jobs:
               DOWNLOAD_SUCCESS=true
               COMMONS_FALLBACK=true
               {
-                echo "ACTIVE_CREATOR_ID=water"
-                echo "ACTIVE_SOURCE_ID=commons_34962288"
-                echo "ACTIVE_OUTPUT_NAME=hypit_water_matt_damon_ice_bucket.mp4"
+                echo "ACTIVE_CREATOR_ID=adaptive_sports"
+                echo "ACTIVE_SOURCE_ID=commons_70466203"
+                echo "ACTIVE_OUTPUT_NAME=hypit_adaptive_sports_life_changing.mp4"
                 echo "ACTIVE_SOURCE_TITLE<<EOF_ST"
-                echo "Matt Damon Takes the ALSA Ice Bucket Challenge!"
+                echo "Adaptive Sports- Life Changing and Lifesaving for Athletes"
                 echo "EOF_ST"
                 echo "ACTIVE_FORMATTED_TITLE<<EOF_FT"
-                echo "Matt Damon Takes the ALSA Ice Bucket Challenge! 😳 (@water/YT)"
+                echo "Adaptive Sports: Life Changing and Lifesaving for Athletes 😳 (@usnavy/YT)"
                 echo "EOF_FT"
               } >> "$GITHUB_ENV"
               python3 prepare_commons_fallback.py

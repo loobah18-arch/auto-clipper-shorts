@@ -22,8 +22,9 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from candle_gate import CandleGate, MIN_UPLOAD_SPACING_HOURS, format_spacing_hours
 
@@ -36,6 +37,105 @@ SCOPES = [
 DEFAULT_HISTORY_FILE = Path(__file__).resolve().parent / "upload_history.json"
 DEFAULT_CATALOG_FILE = Path(__file__).resolve().parent / "creator_catalog.json"
 
+ET = ZoneInfo("America/New_York")
+
+_RETRYABLE_HTTP_STATUSES = {408, 429, 500, 502, 503, 504}
+
+
+def _is_retryable_upload_error(exc: BaseException) -> bool:
+    """True only for temporary failures where resuming the same upload is safe."""
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    if status is None:
+        status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    try:
+        if status is not None and int(status) in _RETRYABLE_HTTP_STATUSES:
+            return True
+    except (TypeError, ValueError):
+        pass
+    name = exc.__class__.__name__.lower()
+    return any(word in name for word in ("timeout", "connection", "temporar", "ratelimit", "rate_limit"))
+
+
+def _upload_resumable(request, sleep_fn=time.sleep, max_retries: int = 5, log_fn=None) -> Dict[str, Any]:
+    """Drive a resumable upload, retrying the SAME request on temporary errors.
+
+    Retrying next_chunk() resumes the existing upload session; it never calls
+    videos().insert again, so a network hiccup cannot create a second video.
+    """
+    emit = log_fn or (lambda _msg: None)
+    response = None
+    failures = 0
+    while response is None:
+        try:
+            status, response = request.next_chunk()
+            if status:
+                emit(f"   Uploaded {int(status.progress() * 100)}%...")
+        except Exception as exc:
+            failures += 1
+            if failures > max_retries or not _is_retryable_upload_error(exc):
+                raise
+            delay = min(60, 5 * (2 ** (failures - 1)))
+            emit(f"Temporary upload error ({exc}); resuming same upload in {delay}s (attempt {failures}/{max_retries})")
+            sleep_fn(delay)
+    return response
+
+
+def find_youtube_uploads_today(
+    youtube_client,
+    now: Optional[datetime] = None,
+    max_results: int = 50,
+) -> List[Dict[str, Any]]:
+    """Return recently uploaded videos on the channel published on today's ET date."""
+    from preflight_gate import _parse_timestamp  # lazy: keep imports simple
+
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    today = now.astimezone(ET).date()
+
+    channels_response = youtube_client.channels().list(
+        part="contentDetails",
+        mine=True,
+        maxResults=1,
+    ).execute()
+    channels = channels_response.get("items", [])
+    if not channels:
+        return []
+    related = (channels[0].get("contentDetails") or {}).get("relatedPlaylists") or {}
+    uploads_playlist = related.get("uploads")
+    if not uploads_playlist:
+        return []
+
+    playlist_response = youtube_client.playlistItems().list(
+        part="snippet",
+        playlistId=uploads_playlist,
+        maxResults=max_results,
+    ).execute()
+    results: List[Dict[str, Any]] = []
+    for item in playlist_response.get("items", []):
+        snippet = item.get("snippet") or {}
+        raw_published = snippet.get("videoPublishedAt") or snippet.get("publishedAt")
+        if not raw_published:
+            continue
+        try:
+            published_at = _parse_timestamp(str(raw_published))
+            if published_at.tzinfo is None:
+                published_at = published_at.replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        if published_at.astimezone(ET).date() != today:
+            continue
+        resource = snippet.get("resourceId") or {}
+        video_id = resource.get("videoId") or item.get("id")
+        if not video_id:
+            continue
+        results.append({
+            "video_id": str(video_id),
+            "title": snippet.get("title", ""),
+            "url": f"https://youtube.com/shorts/{video_id}",
+            "timestamp": published_at.astimezone(timezone.utc).isoformat(),
+        })
+    return results
 
 
 def _stored_refresh_token(client_secret):
@@ -274,6 +374,18 @@ class YouTubeUploader:
             return True, "Upload forced by user override (--force)."
 
         if youtube_client is not None:
+            # Check what YouTube actually received, not only what Git recorded.
+            try:
+                uploads_today = find_youtube_uploads_today(youtube_client)
+            except Exception as exc:
+                return False, f"Could not verify today's YouTube uploads; not uploading. ({exc})"
+            if uploads_today:
+                first = uploads_today[0]
+                return False, (
+                    f"A video was already uploaded today: {first.get('video_id')} "
+                    f"{first.get('title', '')}; not uploading a second Short."
+                )
+
             live_result = self.candle_gate.evaluate_live_channel(youtube_client)
             candle_eval = live_result.get("candle_evaluation", {})
 
@@ -440,11 +552,7 @@ class YouTubeUploader:
         log("📤 Uploading video stream to YouTube...")
         request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
 
-        response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status:
-                log(f"   Uploaded {int(status.progress() * 100)}%...")
+        response = _upload_resumable(request, sleep_fn=sleep_fn, log_fn=log)
 
         video_id = response.get("id")
         video_url = f"https://youtube.com/shorts/{video_id}"

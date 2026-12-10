@@ -14,13 +14,13 @@
   <import as="look" source="./look.svs"/>
 
   <script id="story">
-    <intro><NARRATOR>MATT DAMON TAKES THE ALSA ICE BUCKET CHALLENGE!</NARRATOR></intro>
-    <opening><HOST>Matt Damon, co-founder of Water.org, was challenged to take the ALSA Ice Bucket Challenge.</HOST></opening>
-    <setup><HOST>Jimmy Kimmel and Ben Affleck challenged him.</HOST></setup>
-    <conflict><HOST>Watch his response to the challenge.</HOST></conflict>
-    <comeback><HOST>Matt Damon's Water.org works to change the way people get access to safe water.</HOST></comeback>
-    <climax><HOST>The source video is shared by Matt Damon and Water.org.</HOST></climax>
-    <payoff><HOST>Matt Damon takes the ALSA Ice Bucket Challenge.</HOST></payoff>
+    <intro><NARRATOR>ADAPTIVE SPORTS ARE LIFE CHANGING AND LIFESAVING FOR ATHLETES.</NARRATOR></intro>
+    <opening><HOST>Team Navy wounded warrior athletes say adaptive sports are about more than just winning medals.</HOST></opening>
+    <setup><HOST>The 2017 Department of Defense Warrior Games introduces wounded, ill, and injured service members and veterans to Paralympic-style sports.</HOST></setup>
+    <conflict><HOST>These athletes test their limits and honor those who have fallen.</HOST></conflict>
+    <comeback><HOST>They say adaptive sports are life changing.</HOST></comeback>
+    <climax><HOST>They say adaptive sports are lifesaving.</HOST></climax>
+    <payoff><HOST>Life changing and lifesaving for athletes.</HOST></payoff>
   </script>
 
   <space:Canvas id="canvas" width="1080" height="1440"/>
@@ -46,7 +46,7 @@
   <visual:Track id="main-video" timeline="{timeline.timeline}">
     <visual:Clip id="intro-teaser" source="commons_raw" during="{timeline.title-hook}"
       frame="{viewport}" fit="cover" z="10"/>
-    <visual:Clip id="mrbeast-challenge" source="commons_raw" during="{timeline.window}"
+    <visual:Clip id="adaptive-sports-challenge" source="commons_raw" during="{timeline.window}"
       frame="{viewport}" fit="cover" z="10"/>
   </visual:Track>
 

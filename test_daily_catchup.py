@@ -40,6 +40,12 @@ class DailyCatchupTests(unittest.TestCase):
         now = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
         self.assertFalse(catchup.should_dispatch(now, [], active_pipeline=True))
 
+    def test_does_not_dispatch_when_youtube_already_has_video_today(self):
+        now = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
+        self.assertFalse(catchup.should_dispatch(
+            now, [], active_pipeline=False, already_uploaded_on_youtube=True
+        ))
+
     def test_ignores_dry_run_failed_and_invalid_records(self):
         now = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
         records = [

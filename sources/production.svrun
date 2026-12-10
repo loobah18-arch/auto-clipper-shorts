@@ -1,18 +1,18 @@
 <?svml using="@hypit/markup/run@1"?>
 <svrun version="1">
-  <author source="./matt_damon_ice_bucket_challenge.svml"/>
+  <author source="./mrbeast_challenge.svml"/>
   <look source="./look.svs"/>
   <inputs>
-    <file id="commons_raw" path="assets/videos/matt_damon_ice_bucket_challenge.webm"/>
+    <file id="mrbeast_raw" path="assets/videos/mrbeast_100_cops_raw.mp4"/>
     <file id="narrator_intro" path="assets/intro_voice.wav"/>
   </inputs>
   <metadata>
-    <title>Matt Damon Takes the ALSA Ice Bucket Challenge! 😳 (@water/YT)</title>
-    <description>Matt Damon, co-founder of Water.org, was challenged by Jimmy Kimmel and Ben Affleck to take the ALSA Ice Bucket Challenge. Source video by Matt Damon, Water.org via Wikimedia Commons, CC BY 3.0. #shorts #challenge</description>
-    <creator>@water</creator>
+    <title>Can He Escape 100 Real Cops For $500,000? 😳😳 (@MrBeast/YT)</title>
+    <description>Can Nolan outrun and outsmart 100 real cops to take home $500,000 cash? Watch the full looped chase! #shorts #challenge #mrbeast #viral</description>
+    <creator>@MrBeast</creator>
     <narrator_voice>en-US-BrianMultilingualNeural (Deep Human Baritone, pitch=-2Hz, rate=+14%, 110Hz warm chest resonance)</narrator_voice>
     <aspect-ratio>3:4</aspect-ratio>
     <duration>60.0s</duration>
   </metadata>
-  <target output="final.video" destination="/storage/emulated/0/Download/hypit_matt_damon_ice_bucket.mp4"/>
+  <target output="final.video" destination="/storage/emulated/0/Download/hypit_mrbeast_escape_100_cops.mp4"/>
 </svrun>

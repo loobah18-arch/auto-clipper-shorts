@@ -73,32 +73,33 @@
         "Survive 100 Days In Circle"
       ]
     },
-    "water": {
-      "id": "water",
-      "name": "Matt Damon, Water.org",
-      "channel_handle": "@water",
-      "channel_url": "https://www.youtube.com/@water",
+    "adaptive_sports": {
+      "id": "adaptive_sports",
+      "name": "U.S. Navy",
+      "channel_handle": "@usnavy",
+      "channel_url": "https://www.youtube.com/user/usnavy",
       "niche": "challenges",
-      "description": "Water.org source; Matt Damon took the ALSA Ice Bucket Challenge",
-      "svml_source": "sources/generic_challenge.svml",
-      "default_title": "Matt Damon Takes the ALSA Ice Bucket Challenge!",
-      "default_description": "Matt Damon took the ALSA Ice Bucket Challenge for Water.org.",
+      "description": "U.S. Navy source; adaptive sports are life changing and lifesaving",
+      "svml_source": "sources/adaptive_sports_life_changing_and_lifesaving.svml",
+      "default_title": "Adaptive Sports- Life Changing and Lifesaving for Athletes",
+      "default_description": "Team Navy wounded warrior athletes say adaptive sports are life changing and lifesaving.",
       "narrator_voice": "en-US-BrianMultilingualNeural",
       "voice_style": "Energetic clipped recap with accurate attribution",
-      "attribution_notice": "Source video: Matt Damon, Water.org, via Wikimedia Commons. License: CC BY 3.0. Source: https://commons.wikimedia.org/wiki/File:Matt_Damon_Takes_the_ALSA_Ice_Bucket_Challenge!.webm",
+      "attribution_notice": "Source video: U.S. Navy. Released by the United States Navy. Via Wikimedia Commons. License: CC BY 3.0. Source: https://commons.wikimedia.org/wiki/File:Adaptive_Sports-_Life_Changing_and_Lifesaving_for_Athletes.webm Original: https://www.youtube.com/watch?v=2WroC1vEU8I",
       "packaging": {
         "shock_emojis": "😳",
         "hashtags": [
           "#shorts",
           "#challenge",
-          "#waterorg"
+          "#adaptivesports",
+          "#usnavy"
         ],
         "category_id": "24",
         "madeForKids": false
       },
       "hud_theme": {
-        "style": "water",
-        "badge_prefix": "💧"
+        "style": "adaptive_sports",
+        "badge_prefix": "🏅"
       }
     },
     "itchy_boots": {

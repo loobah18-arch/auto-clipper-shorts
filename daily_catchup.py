@@ -53,12 +53,14 @@ def should_dispatch(
     records: Iterable[Any],
     active_pipeline: bool,
     fallback_hour_et: int = FALLBACK_HOUR_ET,
+    already_uploaded_on_youtube: bool = False,
 ) -> bool:
     """Pure decision: catch up only late in an otherwise upload-free day."""
     local_now = _aware(now).astimezone(ET)
     return (
         local_now.hour >= fallback_hour_et
         and not uploaded_today(records, now)
+        and not already_uploaded_on_youtube
         and not active_pipeline
     )
 
@@ -102,6 +104,14 @@ def remote_records(branch: str) -> List[Any]:
     return records
 
 
+def query_youtube_uploaded_today(now: datetime) -> bool:
+    """Fail-closed check of actual channel uploads, not only repo bookkeeping."""
+    from youtube_uploader import build_youtube_client, find_youtube_uploads_today
+
+    youtube = build_youtube_client()
+    return bool(find_youtube_uploads_today(youtube, now))
+
+
 def dispatch(repo: str, branch: str) -> None:
     # The end-of-day safety net uses a creator with a broad, reliable backlog
     # instead of retrying the same creator/source that already failed today.
@@ -130,19 +140,29 @@ def main() -> int:
         return 1
 
     now = datetime.now(timezone.utc)
+    local_now = now.astimezone(ET)
+    time_due = local_now.hour >= FALLBACK_HOUR_ET
     try:
         records = remote_records(branch)
         busy = active_pipeline(repo, branch)
+        recorded_upload = uploaded_today(records, now)
+        youtube_upload = False
+        if time_due and not recorded_upload and not busy:
+            # If render+upload succeeded but Git saving failed, don't start again.
+            youtube_upload = query_youtube_uploaded_today(now)
     except Exception as exc:
         print(f"Catch-up check stopped; could not verify state: {exc}", file=sys.stderr)
         return 1
 
-    if not should_dispatch(now, records, busy):
-        local_now = now.astimezone(ET)
-        already = uploaded_today(records, now)
+    if not should_dispatch(
+        now,
+        records,
+        busy,
+        already_uploaded_on_youtube=youtube_upload,
+    ):
         print(
             "No catch-up needed: "
-            + ("video already uploaded today" if already else
+            + ("video already uploaded today" if recorded_upload or youtube_upload else
                "another pipeline is active" if busy else
                "not yet end-of-day")
             + f"; local time {local_now.isoformat()}"

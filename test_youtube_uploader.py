@@ -137,5 +137,129 @@ class TestUploadHistorySafety(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
 
+class _FakeRequest:
+    def __init__(self, response):
+        self.response = response
+
+    def execute(self):
+        return self.response
+
+
+class _FakeChannels:
+    def list(self, **_kwargs):
+        return _FakeRequest({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "uploads"}}}]})
+
+
+class _FakePlaylistItems:
+    def __init__(self, items):
+        self.items = items
+
+    def list(self, **_kwargs):
+        return _FakeRequest({"items": self.items})
+
+
+class _FakeYouTube:
+    def __init__(self, items):
+        self.playlist = _FakePlaylistItems(items)
+
+    def channels(self):
+        return _FakeChannels()
+
+    def playlistItems(self):
+        return self.playlist
+
+
+class TestYoutubeUploadsToday(unittest.TestCase):
+
+    def test_finds_only_video_published_on_current_et_day(self):
+        from youtube_uploader import find_youtube_uploads_today
+
+        items = [
+            {
+                "id": "today-playlist-item",
+                "snippet": {
+                    "title": "Today",
+                    "publishedAt": "2026-12-09T00:00:00Z",
+                    "videoPublishedAt": "2026-12-10T19:00:00Z",
+                    "resourceId": {"videoId": "today_video"},
+                },
+            },
+            {
+                "id": "yesterday-playlist-item",
+                "snippet": {
+                    "title": "Yesterday",
+                    "publishedAt": "2026-12-10T19:00:00Z",
+                    "videoPublishedAt": "2026-12-09T19:00:00Z",
+                    "resourceId": {"videoId": "yesterday_video"},
+                },
+            },
+        ]
+        now = __import__("datetime").datetime(
+            2026, 12, 10, 23, 30, tzinfo=__import__("datetime").timezone.utc
+        )
+        results = find_youtube_uploads_today(_FakeYouTube(items), now)
+        self.assertEqual([r["video_id"] for r in results], ["today_video"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+from youtube_uploader import _is_retryable_upload_error, _upload_resumable
+
+
+class _FakeStatus:
+    def progress(self):
+        return 0.5
+
+
+class _FakeUploadRequest:
+    def __init__(self, failures, error_factory=None):
+        self.failures = list(failures)
+        self.error_factory = error_factory or (lambda: ConnectionError("temporary network drop"))
+        self.calls = 0
+
+    def next_chunk(self):
+        self.calls += 1
+        if self.failures:
+            self.failures.pop(0)
+            raise self.error_factory()
+        return _FakeStatus(), {"id": "abc123"}
+
+
+class TestResumableUploadRetry(unittest.TestCase):
+
+    def test_retries_same_request_on_temporary_error(self):
+        req = _FakeUploadRequest([1, 1])
+        sleeps = []
+        resp = _upload_resumable(req, sleep_fn=sleeps.append, max_retries=5)
+        self.assertEqual(resp["id"], "abc123")
+        self.assertEqual(req.calls, 3)
+        self.assertEqual(sleeps, [5, 10])
+
+    def test_permanent_error_is_not_retried(self):
+        class PermissionTimeoutError(Exception):
+            pass
+
+        # A generic non-retryable error type must surface immediately.
+        req = _FakeUploadRequest([1, 1], error_factory=lambda: ValueError("bad request"))
+        with self.assertRaises(ValueError):
+            _upload_resumable(req, sleep_fn=lambda _s: None, max_retries=5)
+        self.assertEqual(req.calls, 1)
+
+    def test_gives_up_after_bounded_retries(self):
+        req = _FakeUploadRequest([1] * 10)
+        with self.assertRaises(ConnectionError):
+            _upload_resumable(req, sleep_fn=lambda _s: None, max_retries=3)
+        self.assertEqual(req.calls, 4)
+
+    def test_retryable_http_status_detection(self):
+        class FakeResp:
+            status = 503
+
+        class FakeHttpError(Exception):
+            resp = FakeResp()
+
+        self.assertTrue(_is_retryable_upload_error(FakeHttpError("x")))
+        self.assertFalse(_is_retryable_upload_error(ValueError("x")))
+        self.assertTrue(_is_retryable_upload_error(TimeoutError("x")))
