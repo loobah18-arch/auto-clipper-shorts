@@ -103,11 +103,15 @@ def remote_records(branch: str) -> List[Any]:
 
 
 def dispatch(repo: str, branch: str) -> None:
+    # The end-of-day safety net uses a creator with a broad, reliable backlog
+    # instead of retrying the same creator/source that already failed today.
+    catchup_creator = os.environ.get("CATCHUP_CREATOR", "mrbeast").strip() or "mrbeast"
     subprocess.run(
         [
             "gh", "workflow", "run", "hypit_render.yml",
             "--repo", repo,
             "--ref", branch,
+            "-f", "creator=" + catchup_creator,
             "-f", "upload_to_youtube=true",
             "-f", "privacy_status=public",
             "-f", "slot_run=false",

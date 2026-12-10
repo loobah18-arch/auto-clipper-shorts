@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import daily_catchup as catchup
 
@@ -56,6 +57,17 @@ class DailyCatchupTests(unittest.TestCase):
         record = upload_at(now - timedelta(minutes=30))
         record["timestamp"] = record["timestamp"].replace("+00:00", "Z")
         self.assertTrue(catchup.uploaded_today([record], now))
+
+    def test_catchup_dispatches_different_creator(self):
+        with patch.dict(catchup.os.environ, {"CATCHUP_CREATOR": "mrbeast"}):
+            with patch.object(catchup.subprocess, "run") as run:
+                catchup.dispatch("owner/repo", "main")
+        args = run.call_args.args[0]
+        self.assertIn("creator=mrbeast", args)
+        self.assertNotIn("creator=auto", args)
+        self.assertIn("upload_to_youtube=true", args)
+        self.assertIn("force_upload=false", args)
+        run.assert_called_once()
 
 
 if __name__ == "__main__":
