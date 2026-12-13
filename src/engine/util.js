@@ -35,7 +35,92 @@ export function rbox(w, h, d, color, x = 0, y = 0, z = 0, opts = {}) {
   m.position.set(x, y, z);
   m.castShadow = opts.cast !== false;
   m.receiveShadow = opts.receive !== false;
+  m.userData.dims = [w, h, d];
   return m;
+}
+
+const OUTLINE_MATS = new Map();
+function outlineMaterial(color = '#120f18') {
+  if (!OUTLINE_MATS.has(color)) {
+    OUTLINE_MATS.set(color, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
+  }
+  return OUTLINE_MATS.get(color);
+}
+
+// Adds a uniform cartoon ink outline shell around a mesh using inverted back-faces.
+export function addOutline(mesh, border = 0.042, color = '#120f18') {
+  if (!mesh || !mesh.geometry) return mesh;
+  const out = new THREE.Mesh(mesh.geometry, outlineMaterial(color));
+  const dims = mesh.userData?.dims;
+  if (dims && dims.length === 3) {
+    out.scale.set((dims[0] + border) / dims[0], (dims[1] + border) / dims[1], (dims[2] + border) / dims[2]);
+  } else {
+    out.scale.setScalar(1 + border * 1.4);
+  }
+  out.castShadow = false;
+  out.receiveShadow = false;
+  mesh.add(out);
+  return mesh;
+}
+
+const FABRIC_CACHE = new Map();
+export function fabricTexture(hex = '#3a6ea5', kind = 'shirt') {
+  const key = `${hex}:${kind}`;
+  if (FABRIC_CACHE.has(key)) return FABRIC_CACHE.get(key);
+  const tex = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = hex;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 0; y < h; y += 6) ctx.fillRect(0, y, w, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    for (let x = 0; x < w; x += 8) ctx.fillRect(x, 0, 2, h);
+    if (kind === 'shirt' || kind === 'jacket') {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(255,255,255,0.09)');
+      grad.addColorStop(0.65, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.16)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (kind === 'pants') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  FABRIC_CACHE.set(key, tex);
+  return tex;
+}
+
+const WALL_CACHE = new Map();
+export function masonryTexture(hex = '#ffe0a8') {
+  if (WALL_CACHE.has(hex)) return WALL_CACHE.get(hex);
+  const tex = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = hex;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(20, 18, 28, 0.10)';
+    ctx.lineWidth = 2;
+    for (let row = 0; row < 4; row++) {
+      const y = row * 32;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const off = (row % 2) * 32;
+      for (let x = off; x < w; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
+      }
+    }
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(255,255,255,0.08)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  WALL_CACHE.set(hex, tex);
+  return tex;
 }
 
 // Triangular prism used for pitched roofs. Width on x, height on y, depth on z.

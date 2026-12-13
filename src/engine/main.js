@@ -3,6 +3,7 @@ import { buildTown } from './town.js';
 import { makeAvatar } from './avatar.js';
 import { computeCamera } from './camera.js';
 import { Captions } from './captions.js';
+import { DocHud } from './doc_hud.js';
 import { clamp, lerp, smooth, discTexture } from './util.js';
 
 const S = {};
@@ -141,6 +142,7 @@ window.studio = {
     });
 
     S.captions = new Captions(W, H);
+    S.hud = new DocHud(W, H, story);
 
     if (q.dof !== false) S.post = makePost(W, H);
 
@@ -206,7 +208,9 @@ window.studio = {
     }
 
     captions.draw(words, pop);
+    S.hud?.draw(t, shot, activeEnv);
     renderer.autoClear = false;
+    if (S.hud) renderer.render(S.hud.scene, S.hud.camera);
     renderer.render(captions.scene, captions.camera);
     renderer.autoClear = true;
 
@@ -464,22 +468,25 @@ function makePost(W, H) {
       }
       // everything below happens in display space, where these numbers look right
       vec3 grade(vec3 col, vec2 uv){
+        float blur = coc(uv);
         vec3 c = toSRGB(col);
-        // Fast 4-tap highlight halo so streetlamps, screens, lava, and magic beams glow
-        vec2 o = texel * 5.0;
+        // Combine lightweight optical depth-of-field bokeh with highlight bloom
+        vec2 o = texel * mix(2.2, blurMax * 1.4, blur);
         vec3 s1 = toSRGB(texture2D(tDiffuse, uv + vec2(o.x, o.y)).rgb);
         vec3 s2 = toSRGB(texture2D(tDiffuse, uv + vec2(-o.x, o.y)).rgb);
         vec3 s3 = toSRGB(texture2D(tDiffuse, uv + vec2(o.x, -o.y)).rgb);
         vec3 s4 = toSRGB(texture2D(tDiffuse, uv + vec2(-o.x, -o.y)).rgb);
-        vec3 bloom = max(vec3(0.0), (s1 + s2 + s3 + s4) * 0.25 - vec3(0.72));
-        c += bloom * 0.35;
-        c = (c - 0.5) * 1.07 + 0.5;
+        vec3 avg = (s1 + s2 + s3 + s4) * 0.25;
+        c = mix(c, avg, blur * 0.45);
+        vec3 bloom = max(vec3(0.0), avg - vec3(0.72));
+        c += bloom * 0.38;
+        c = (c - 0.5) * 1.09 + 0.5;
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(luma), c, 1.09);
-        float vig = 1.0 - smoothstep(0.32, 0.96, length(uv - 0.5));
-        c *= mix(0.84, 1.0, vig);
+        c = mix(vec3(luma), c, 1.06);
+        float vig = 1.0 - smoothstep(0.30, 0.94, length(uv - 0.5));
+        c *= mix(0.80, 1.0, vig);
         float grain = fract(sin(dot(uv * vec2(1024.0, 768.0) + time, vec2(12.9898, 78.233))) * 43758.5453);
-        c += (grain - 0.5) * 0.012;
+        c += (grain - 0.5) * 0.015;
         return clamp(c, 0.0, 1.0);
       }
       void main(){

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, rbox, prism, signTexture, canvasTexture } from './util.js';
+import { box, rbox, prism, signTexture, canvasTexture, masonryTexture } from './util.js';
 
 const PALETTES = {
   sunny:  { wall: ['#ffe0a8', '#bfe4bb', '#ffccb3', '#d6c9f0', '#b9e0f0'], roof: ['#b9503a', '#3a6280', '#7f4530', '#6d5280'] },
@@ -12,7 +12,8 @@ const PALETTES = {
 
 function houseMesh(w, h, d, bodyCol, roofCol, detail = true) {
   const g = new THREE.Group();
-  g.add(box(w, h, d, bodyCol, 0, h / 2, 0));
+  const wallMat = new THREE.MeshLambertMaterial({ map: masonryTexture(bodyCol) });
+  g.add(box(w, h, d, bodyCol, 0, h / 2, 0, { material: wallMat }));
   const rf = prism(w * 1.14, h * 0.48, d * 1.14, roofCol);
   rf.position.y = h;
   rf.castShadow = true;

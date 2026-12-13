@@ -1,7 +1,12 @@
 import * as THREE from 'three';
-import { canvasTexture, box, rbox, lerp, clamp } from './util.js';
+import { canvasTexture, fabricTexture, addOutline, box, rbox, lerp, clamp } from './util.js';
 
-const std = (c) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: 0.85, metalness: 0 });
+const std = (c, opts = {}) => new THREE.MeshStandardMaterial({
+  color: opts.map ? 0xffffff : new THREE.Color(c),
+  map: opts.map || null,
+  roughness: opts.roughness ?? 0.82,
+  metalness: opts.metalness ?? 0,
+});
 
 const SKIN_DEFAULT = '#f3c9a4';
 
@@ -29,18 +34,24 @@ function drawFace(expr, blink = false, talk = 0) {
       ctx.beginPath(); ctx.moveTo(66, 120); ctx.quadraticCurveTo(84, 130, 102, 120); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(154, 120); ctx.quadraticCurveTo(172, 130, 190, 120); ctx.stroke();
     } else {
-      // Soft cheek warmth so faces feel stylized instead of flat boxes
-      ctx.fillStyle = 'rgba(244, 114, 114, 0.28)';
-      ctx.beginPath(); ctx.ellipse(54, 154, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(202, 154, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#241a12';
-      eye(84, 120, 18, 24);
-      eye(172, 120, 18, 24);
+      // Soft cheek warmth + subtle iris ring & nose shadow so faces read richly in close-ups
+      ctx.fillStyle = 'rgba(244, 114, 114, 0.30)';
+      ctx.beginPath(); ctx.ellipse(54, 154, 19, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(202, 154, 19, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(130, 74, 48, 0.22)';
+      ctx.beginPath(); ctx.ellipse(128, 152, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1d1612';
+      eye(84, 120, 19, 25);
+      eye(172, 120, 19, 25);
+      ctx.strokeStyle = 'rgba(120, 175, 255, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(84, 122, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(172, 122, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(77, 109, 6.5, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(165, 109, 6.5, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(90, 129, 2.8, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(178, 129, 2.8, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(77, 109, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(165, 109, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(90, 129, 3.0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(178, 129, 3.0, 0, 7); ctx.fill();
       ctx.fillStyle = '#241a12';
     }
 
@@ -273,9 +284,9 @@ export function makeAvatar(def = {}) {
   const skin = def.skin || SKIN_DEFAULT;
   const group = new THREE.Group();
 
-  const limbMat = std(skin);
-  const shirtMat = std(shirt);
-  const pantsMat = std(pants);
+  const limbMat = std(skin, { roughness: 0.72 });
+  const shirtMat = std(shirt, { map: fabricTexture(shirt, 'shirt'), roughness: 0.86 });
+  const pantsMat = std(pants, { map: fabricTexture(pants, 'pants'), roughness: 0.9 });
 
   const body = new THREE.Group();
   group.add(body);
@@ -285,9 +296,9 @@ export function makeAvatar(def = {}) {
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.19, 0.8, 0);
-    const l = rbox(0.32, 0.72, 0.34, pants, 0, -0.36, 0, { material: pantsMat });
+    const l = addOutline(rbox(0.32, 0.72, 0.34, pants, 0, -0.36, 0, { material: pantsMat }), 0.036);
     pivot.add(l);
-    const shoeUpper = rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.71, 0.03);
+    const shoeUpper = addOutline(rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.71, 0.03, { material: std(shoeColor, { roughness: 0.55 }) }), 0.032);
     const shoeSole = rbox(0.36, 0.06, 0.45, '#f8fafc', 0, -0.78, 0.03);
     const shoeToe = rbox(0.31, 0.07, 0.1, '#f8fafc', 0, -0.74, 0.22);
     pivot.add(shoeUpper, shoeSole, shoeToe);
@@ -295,8 +306,10 @@ export function makeAvatar(def = {}) {
     legs.push(pivot);
   }
 
-  const torso = rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat });
+  const torso = addOutline(rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat }), 0.044);
   body.add(torso);
+  const neck = rbox(0.26, 0.16, 0.26, skin, 0, 1.73, 0, { material: limbMat });
+  body.add(neck);
 
   const topKind = def.topKind || (def.jacket ? 'suit' : (def.hairStyle === 'cap' || def.hairStyle === 'hood' ? 'hoodie' : 'tee'));
   if (def.jacket) {
@@ -344,9 +357,9 @@ export function makeAvatar(def = {}) {
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.58, 1.66, 0);
-    const upper = rbox(0.27, 0.5, 0.31, shirt, 0, -0.25, 0, { material: shirtMat });
+    const upper = addOutline(rbox(0.27, 0.5, 0.31, shirt, 0, -0.25, 0, { material: shirtMat }), 0.034);
     const cuff = rbox(0.29, 0.07, 0.33, '#f3f4f6', 0, -0.48, 0);
-    const lower = rbox(0.24, 0.42, 0.28, skin, 0, -0.7, 0, { material: limbMat });
+    const lower = addOutline(rbox(0.24, 0.42, 0.28, skin, 0, -0.7, 0, { material: limbMat }), 0.03);
     pivot.add(upper, cuff, lower);
     if (side === 1) {
       handMount = new THREE.Group();
@@ -359,8 +372,11 @@ export function makeAvatar(def = {}) {
 
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 1.72, 0);
-  const head = rbox(0.66, 0.66, 0.66, skin, 0, 0.33, 0, { material: limbMat });
+  const head = addOutline(rbox(0.66, 0.66, 0.66, skin, 0, 0.33, 0, { material: limbMat }), 0.04);
   headPivot.add(head);
+  for (const sx of [-1, 1]) {
+    headPivot.add(rbox(0.08, 0.18, 0.14, skin, sx * 0.34, 0.31, 0, { material: limbMat }));
+  }
   const faces = {};
   const blinks = {};
   const talks = {};
