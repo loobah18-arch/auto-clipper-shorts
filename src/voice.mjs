@@ -34,6 +34,7 @@ export async function synthesize(story, dir) {
     return { i, text, key, mp3, json, cached };
   });
 
+  const failed = new Set();
   const todo = items.filter((it) => !it.cached && it.text.trim());
   if (todo.length) {
     try {
@@ -49,15 +50,17 @@ export async function synthesize(story, dir) {
       results.forEach((res, n) => {
         const it = todo[n];
         if (!res.ok) {
-          console.warn(`  ! voice failed for line ${it.i}: ${res.error} (using silence)`);
+          failed.add(it.i);
+          console.warn(`  ! voice failed for line ${it.i}: ${res.error}`);
           return;
         }
         fs.writeFileSync(it.json, JSON.stringify(res.words));
-        manifest[it.i] = { key: it.key, words: res.words.length };
+        manifest[it.i] = { key: it.key, words: res.words.length, voice: res.voice };
       });
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
     } catch (err) {
-      console.warn(`  ! voice step failed (${err.message.split('\n')[0]}), using silence`);
+      todo.forEach((it) => failed.add(it.i));
+      console.warn(`  ! voice step failed (${err.message.split('\n')[0]})`);
     }
   }
 
@@ -72,12 +75,20 @@ export async function synthesize(story, dir) {
         words = [];
       }
     }
+    let isSilent = false;
     if (!fs.existsSync(it.mp3) || !duration) {
+      isSilent = true;
       const estimate = 0.4 + it.text.split(/\s+/).filter(Boolean).length * 0.34;
       await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(estimate), it.mp3]).catch(() => {});
       duration = estimate;
     }
-    voices.push({ mp3: fs.existsSync(it.mp3) ? it.mp3 : null, duration, words, text: it.text });
+    voices.push({
+      mp3: fs.existsSync(it.mp3) ? it.mp3 : null,
+      duration,
+      words,
+      text: it.text,
+      failed: isSilent || failed.has(it.i),
+    });
   }
   return voices;
 }

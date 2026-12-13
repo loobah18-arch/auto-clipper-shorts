@@ -654,9 +654,9 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     for (const [name, z] of Object.entries(zones)) {
       z.visible = name === curPlace;
     }
-    const isIndoor = curPlace === 'room' || curPlace === 'school' || curPlace === 'diner' || curPlace === 'alley';
+    const isIndoor = ['room', 'school', 'diner', 'alley', 'vault', 'precinct', 'prison', 'museum', 'courtroom'].includes(curPlace);
     const hasCars = curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb';
-    grass.visible = !isIndoor && curPlace !== 'floating';
+    grass.visible = !isIndoor && curPlace !== 'floating' && curPlace !== 'cabin';
     outdoorDecor.visible = !isIndoor;
     carsGroup.visible = hasCars && curLighting !== 'space';
     carsGroup.position.z = curPlace === 'suburb' ? 4.5 : (curPlace === 'city' ? 2.5 : 0);

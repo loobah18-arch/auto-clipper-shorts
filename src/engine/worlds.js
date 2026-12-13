@@ -317,6 +317,110 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   const neonMat = new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.4 });
   alley.add(box(2.6, 0.75, 0.16, '#ec4899', 0, 4.2, -9.7, { material: neonMat }));
 
+  // Shared helper for closed indoor mystery/crime sets (ceiling hides outdoor stars)
+  const addRoomShell = (zone, floorCol, wallCol, ceilCol, w = 14, h = 7.0, d = 14, zc = -1.5) => {
+    zone.add(box(w, 0.1, d, floorCol, 0, 0.05, zc));
+    zone.add(box(w, h, 0.35, wallCol, 0, h / 2, zc - d / 2));
+    zone.add(box(0.35, h, d, wallCol, -w / 2, h / 2, zc));
+    zone.add(box(0.35, h, d, wallCol, w / 2, h / 2, zc));
+    zone.add(box(w, 0.35, d, ceilCol, 0, h, zc));
+  };
+
+  // --- 9. BANK VAULT (steel walls, giant round safe door, gold bars, security lasers) ---
+  const vault = makeZone('vault');
+  addRoomShell(vault, '#1e293b', '#334155', '#0f172a', 14, 7.2, 14, -1.5);
+  const vDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.55, 24), new THREE.MeshLambertMaterial({ color: '#94a3b8' }));
+  vDisc.rotation.x = Math.PI / 2;
+  vDisc.position.set(0, 2.5, -8.1);
+  vault.add(vDisc);
+  const vWheel = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.09, 8, 22), new THREE.MeshLambertMaterial({ color: '#fbbf24' }));
+  vWheel.position.set(0, 2.5, -7.75);
+  vault.add(vWheel);
+  const laserMat = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 1.8 });
+  for (const lx of [-3.5, 3.5]) {
+    vault.add(box(1.1, 1.0, 1.1, '#475569', lx, 0.5, -5.2));
+    vault.add(box(0.8, 0.35, 0.45, '#facc15', lx, 1.18, -5.2));
+  }
+  vault.add(box(12, 0.06, 0.06, '#ef4444', 0, 1.1, -6.2, { material: laserMat }));
+  vault.add(box(12, 0.06, 0.06, '#ef4444', 0, 2.3, -6.2, { material: laserMat }));
+
+  // --- 10. POLICE PRECINCT (desks, computers, case corkboard with evidence pins, cell bars) ---
+  const precinct = makeZone('precinct');
+  addRoomShell(precinct, '#cbd5e1', '#e2e8f0', '#94a3b8', 15, 7.2, 16, -2);
+  for (const cz of [-7, -2]) precinct.add(box(2.6, 0.14, 1.0, '#ffffff', 0, 6.82, cz, { material: lampGlowMat }));
+  const boardSign = signTexture(['CASE BOARD'], { width: 512, height: 180, font: '68px Anton', bg: '#b45309', fg: '#ffffff' });
+  precinct.add(new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.8, 0.12), new THREE.MeshLambertMaterial({ map: boardSign })));
+  precinct.children[precinct.children.length - 1].position.set(-1.5, 3.2, -9.7);
+  for (const bx of [-4.2, 4.2]) {
+    precinct.add(box(2.4, 0.14, 1.3, '#8b5e3c', bx, 1.0, -5.5));
+    precinct.add(rbox(1.2, 0.75, 0.1, '#1e293b', bx, 1.5, -5.8));
+    precinct.add(box(1.05, 0.62, 0.04, '#38bdf8', bx, 1.5, -5.73, { material: winBlue }));
+  }
+
+  // --- 11. PRISON CELL (concrete walls, heavy steel bars, bunk bed, spotlight) ---
+  const prison = makeZone('prison');
+  addRoomShell(prison, '#475569', '#64748b', '#334155', 13, 7.0, 13, -1.5);
+  for (let bx = -5.4; bx <= 5.4; bx += 0.9) {
+    prison.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.8, 8), new THREE.MeshLambertMaterial({ color: '#1e293b' })));
+    prison.children[prison.children.length - 1].position.set(bx, 3.4, -7.2);
+  }
+  prison.add(box(12, 0.25, 0.25, '#1e293b', 0, 4.2, -7.2));
+  prison.add(box(2.0, 0.4, 3.2, '#334155', -4.8, 0.45, -4.0));
+  prison.add(box(1.9, 0.25, 3.0, '#cbd5e1', -4.8, 0.78, -4.0));
+  prison.add(box(2.2, 1.4, 0.14, '#7dd3fc', 2.8, 4.5, -7.75, { material: winBlue }));
+
+  // --- 12. MUSEUM GALLERY (marble floor, framed paintings, velvet stanchions, display pedestal) ---
+  const museum = makeZone('museum');
+  addRoomShell(museum, '#e2e8f0', '#334155', '#1e293b', 15, 7.6, 15, -1.5);
+  for (const [fx, col] of [[-4.2, '#f59e0b'], [0, '#38bdf8'], [4.2, '#ec4899']]) {
+    museum.add(box(2.2, 2.6, 0.14, '#ca8a04', fx, 3.3, -8.75));
+    museum.add(box(1.8, 2.2, 0.16, col, fx, 3.3, -8.7));
+  }
+  museum.add(rbox(1.4, 1.4, 1.4, '#cbd5e1', -4.5, 0.7, -4.5));
+  for (const rx of [-3.0, 3.0]) {
+    museum.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.16, 1.1, 10), new THREE.MeshLambertMaterial({ color: '#fbbf24' })));
+    museum.children[museum.children.length - 1].position.set(rx, 0.55, -6.2);
+  }
+  museum.add(box(6.0, 0.08, 0.08, '#dc2626', 0, 1.0, -6.2));
+
+  // --- 13. WOODS / CABIN (pine clearing at night, log cabin with warm window light) ---
+  const cabin = makeZone('cabin');
+  cabin.add(box(140, 0.06, 140, '#2d4a2b', 0, 0.03, 0));
+  const logH = new THREE.Group();
+  logH.position.set(0, 0, -10.5);
+  logH.add(box(8.5, 4.5, 6.2, '#78350f', 0, 2.25, 0));
+  const cRoof = prism(9.6, 2.4, 7.0, '#451a03');
+  cRoof.position.y = 4.5;
+  logH.add(cRoof);
+  logH.add(box(1.6, 2.4, 0.14, '#451a03', 0, 1.2, 3.15));
+  logH.add(box(1.6, 1.4, 0.14, '#fef08a', -2.4, 2.5, 3.15, { material: lampGlowMat }));
+  logH.add(box(1.6, 1.4, 0.14, '#fef08a', 2.4, 2.5, 3.15, { material: lampGlowMat }));
+  cabin.add(logH);
+  scalableBuildings.push(logH);
+  for (const [px, pz, ps] of [[-9, -6, 1.3], [-7.5, -1, 1.1], [8.5, -5.5, 1.25], [9, 1, 1.0], [-11, -13, 1.4], [11, -12, 1.35]]) {
+    const pine = new THREE.Group();
+    pine.position.set(px, 0, pz);
+    pine.add(box(0.45, 2.4, 0.45, '#5c3d2e', 0, 1.2, 0));
+    for (let k = 0; k < 3; k++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.7 - k * 0.35, 2.3, 8), new THREE.MeshLambertMaterial({ color: '#14532d' }));
+      cone.position.y = 2.6 + k * 1.2;
+      pine.add(cone);
+    }
+    pine.scale.setScalar(ps);
+    cabin.add(pine);
+  }
+
+  // --- 14. COURTROOM (polished wood judge bench, witness stand, prosecutor tables) ---
+  const courtroom = makeZone('courtroom');
+  addRoomShell(courtroom, '#92400e', '#f5ebd6', '#cbd5e1', 15, 7.4, 15, -1.5);
+  courtroom.add(box(5.6, 2.0, 2.2, '#78350f', 0, 1.0, -7.2));
+  courtroom.add(box(6.0, 0.18, 2.4, '#451a03', 0, 2.05, -7.2));
+  courtroom.add(box(1.8, 1.5, 1.5, '#92400e', -4.0, 0.75, -6.5));
+  for (const tx of [-3.2, 3.2]) courtroom.add(box(2.6, 1.05, 1.4, '#78350f', tx, 0.52, -3.5));
+  const jSign = signTexture(['ORDER'], { width: 512, height: 180, font: '82px Anton', bg: '#78350f', fg: '#fde68a' });
+  courtroom.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 0.12), new THREE.MeshLambertMaterial({ map: jSign })));
+  courtroom.children[courtroom.children.length - 1].position.set(0, 4.4, -8.8);
+
   return {
     zones,
     scalableBuildings,

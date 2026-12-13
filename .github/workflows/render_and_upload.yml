@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       topic:
-        description: Optional 1-line story idea (blank = AI invents a fresh rule automatically)
+        description: Optional real crime/mystery case name (e.g. Escape from Alcatraz, or blank for daily case)
         default: ''
         type: string
       upload_to_youtube:

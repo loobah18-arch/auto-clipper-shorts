@@ -51,6 +51,10 @@ const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}
 
 log(`voice: ${story.shots.length} lines`);
 const voices = await synthesize(story, path.join(work, 'voice'));
+const silentLines = voices.map((v, i) => (v.failed ? i + 1 : null)).filter(Boolean);
+if (silentLines.length && !flag('allow-silent-voice')) {
+  throw new Error(`Voice synthesis failed on line(s) ${silentLines.join(', ')}; aborting before rendering a silent video`);
+}
 
 const timeline = buildTimeline(story, voices, { preview });
 log(`timeline: ${timeline.duration.toFixed(2)}s, ${timeline.frames} frames @ ${timeline.fps}fps, ${timeline.width}x${timeline.height}`);
@@ -107,7 +111,7 @@ const music = story.music ? path.resolve(ROOT, story.music) : path.join(work, 'm
 if (withMusic && story.music && !fs.existsSync(music)) {
   throw new Error(`music not found: ${story.music}`);
 }
-if (withMusic && !story.music) makeMusic(music, timeline.duration + 0.5, { seed: story.seed });
+if (withMusic && !story.music) makeMusic(music, timeline.duration + 0.5, { seed: story.seed, mood: story.mood || 'sneaky' });
 const sfxFiles = makeSfx(path.join(work, 'sfx'));
 const sfx = timeline.sfx.map((e) => ({ ...e, file: sfxFiles[e.name] }));
 log('mixing audio');

@@ -334,7 +334,159 @@ export function createBuiltinProps(RH, customModels = []) {
   arcade.visible = false;
   props.arcade = arcade;
 
-  // 24. Custom episode models defined in story.models
+  // 24. Police Cruiser
+  const policeCar = new THREE.Group();
+  policeCar.add(rbox(2.1, 0.78, 4.0, '#111827', 0, 0.58, 0));
+  policeCar.add(rbox(2.14, 0.72, 1.4, '#f8fafc', 0, 0.59, 0));
+  policeCar.add(rbox(1.8, 0.65, 2.0, '#f8fafc', 0, 1.25, -0.15));
+  policeCar.add(box(1.6, 0.42, 2.04, '#7dd3fc', 0, 1.25, -0.15, { material: mat('#7dd3fc', true) }));
+  policeCar.add(box(0.55, 0.16, 0.25, '#ef4444', -0.35, 1.66, -0.15, { material: mat('#ef4444', true) }));
+  policeCar.add(box(0.55, 0.16, 0.25, '#3b82f6', 0.35, 1.66, -0.15, { material: mat('#3b82f6', true) }));
+  for (const wx of [-0.98, 0.98]) {
+    for (const wz of [-1.25, 1.25]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 14), mat('#1f2937'));
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, 0.38, wz);
+      policeCar.add(w);
+    }
+  }
+  policeCar.visible = false;
+  props.police_car = policeCar;
+
+  // 25. Bank Vault Door
+  const vaultDoor = new THREE.Group();
+  vaultDoor.add(box(3.4, 3.2, 0.5, '#334155', 0, 1.6, 0));
+  const vDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.62, 24), mat('#94a3b8'));
+  vDisc.rotation.x = Math.PI / 2;
+  vDisc.position.set(0, 1.6, 0.15);
+  vaultDoor.add(vDisc);
+  const vWheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 20), mat('#fbbf24'));
+  vWheel.position.set(0, 1.6, 0.52);
+  vaultDoor.add(vWheel);
+  vaultDoor.add(box(0.85, 0.08, 0.08, '#fbbf24', 0, 1.6, 0.52), box(0.08, 0.85, 0.08, '#fbbf24', 0, 1.6, 0.52));
+  vaultDoor.visible = false;
+  props.vault_door = vaultDoor;
+
+  // 26. Evidence File Folder
+  const evidenceFile = new THREE.Group();
+  evidenceFile.add(rbox(0.65, 0.08, 0.82, '#e5b869', 0, 0.05, 0));
+  evidenceFile.add(box(0.54, 0.02, 0.68, '#f8fafc', 0, 0.1, 0));
+  evidenceFile.add(box(0.28, 0.03, 0.12, '#dc2626', 0, 0.12, 0.15));
+  evidenceFile.visible = false;
+  props.evidence_file = evidenceFile;
+
+  // 27. Flashlight + Light Beam
+  const flashlight = new THREE.Group();
+  const flBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.55, 12), mat('#1f2937'));
+  flBody.rotation.x = Math.PI / 2;
+  flBody.position.set(0, 0.14, 0);
+  flashlight.add(flBody);
+  const flHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 0.16, 12), mat('#f59e0b'));
+  flHead.rotation.x = Math.PI / 2;
+  flHead.position.set(0, 0.14, 0.34);
+  flashlight.add(flHead);
+  const beamMat = new THREE.MeshBasicMaterial({ color: '#fef08a', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+  const flBeam = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 16, 1, true), beamMat);
+  flBeam.rotation.x = -Math.PI / 2;
+  flBeam.position.set(0, 0.14, 1.25);
+  flashlight.add(flBeam);
+  flashlight.visible = false;
+  props.flashlight = flashlight;
+
+  // 28. Skeleton Key
+  const key = new THREE.Group();
+  const kMat = mat('#fbbf24', true);
+  const kBow = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 8, 18), kMat);
+  kBow.position.set(0, 0.22, 0);
+  key.add(kBow);
+  key.add(box(0.08, 0.08, 0.55, '#fbbf24', 0, 0.22, 0.42, { material: kMat }));
+  key.add(box(0.08, 0.14, 0.09, '#fbbf24', 0, 0.13, 0.58, { material: kMat }));
+  key.add(box(0.08, 0.14, 0.08, '#fbbf24', 0, 0.13, 0.42, { material: kMat }));
+  key.visible = false;
+  props.key = key;
+
+  // 29. Detective / Heist Briefcase
+  const briefcase = new THREE.Group();
+  briefcase.add(rbox(0.85, 0.62, 0.24, '#3b2314', 0, 0.34, 0));
+  briefcase.add(box(0.28, 0.12, 0.08, '#94a3b8', 0, 0.68, 0));
+  briefcase.add(box(0.1, 0.08, 0.26, '#fbbf24', -0.22, 0.48, 0));
+  briefcase.add(box(0.1, 0.08, 0.26, '#fbbf24', 0.22, 0.48, 0));
+  briefcase.visible = false;
+  props.briefcase = briefcase;
+
+  // 30. Glowing Stolen Diamond
+  const diamond = new THREE.Group();
+  const dGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), mat('#38bdf8', true));
+  dGem.position.y = 0.42;
+  diamond.add(dGem);
+  diamond.visible = false;
+  props.diamond = diamond;
+
+  // 31. Steel Handcuffs
+  const handcuffs = new THREE.Group();
+  const hcMat = mat('#cbd5e1');
+  for (const sx of [-0.22, 0.22]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 18), hcMat);
+    r.position.set(sx, 0.22, 0);
+    handcuffs.add(r);
+  }
+  handcuffs.add(box(0.16, 0.05, 0.05, '#94a3b8', 0, 0.22, 0));
+  handcuffs.visible = false;
+  props.handcuffs = handcuffs;
+
+  // 32. CCTV Security Camera
+  const cctv = new THREE.Group();
+  cctv.add(rbox(0.32, 0.28, 0.65, '#f8fafc', 0, 2.2, 0));
+  cctv.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.15, 12), mat('#111827')));
+  cctv.children[cctv.children.length - 1].rotation.x = Math.PI / 2;
+  cctv.children[cctv.children.length - 1].position.set(0, 2.2, 0.36);
+  cctv.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mat('#ef4444', true)));
+  cctv.children[cctv.children.length - 1].position.set(0.1, 2.3, 0.34);
+  cctv.visible = false;
+  props.cctv = cctv;
+
+  // 33. Scene Spotlight
+  const spotlight = new THREE.Group();
+  spotlight.add(rbox(0.55, 0.45, 0.55, '#1f2937', 0, 3.6, 0));
+  const spCone = new THREE.Mesh(
+    new THREE.ConeGeometry(1.75, 3.6, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#fef9c3', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })
+  );
+  spCone.position.y = 1.8;
+  spotlight.add(spCone);
+  spotlight.visible = false;
+  props.spotlight = spotlight;
+
+  // 34. Police Caution Tape Barrier
+  const cautionTape = new THREE.Group();
+  for (const sx of [-1.4, 1.4]) cautionTape.add(box(0.1, 1.25, 0.1, '#fbbf24', sx, 0.625, 0));
+  cautionTape.add(box(2.9, 0.16, 0.04, '#facc15', 0, 1.05, 0));
+  for (const bx of [-0.9, -0.3, 0.3, 0.9]) cautionTape.add(box(0.16, 0.17, 0.05, '#111827', bx, 1.05, 0));
+  cautionTape.visible = false;
+  props.caution_tape = cautionTape;
+
+  // 35. Detective Magnifying Glass
+  const mag = new THREE.Group();
+  const mgRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 20), mat('#fbbf24'));
+  mgRim.position.y = 0.52;
+  mag.add(mgRim);
+  const mgLens = new THREE.Mesh(new THREE.CircleGeometry(0.22, 18), new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+  mgLens.position.y = 0.52;
+  mag.add(mgLens);
+  mag.add(box(0.08, 0.36, 0.08, '#5c3d2e', 0, 0.18, 0));
+  mag.visible = false;
+  props.magnifying_glass = mag;
+
+  // 36. Walkie-Talkie Radio
+  const radio = new THREE.Group();
+  radio.add(rbox(0.24, 0.5, 0.14, '#1e293b', 0, 0.25, 0));
+  radio.add(box(0.04, 0.32, 0.04, '#475569', 0.07, 0.62, 0));
+  radio.add(box(0.16, 0.18, 0.03, '#334155', 0, 0.32, 0.07));
+  radio.add(box(0.06, 0.06, 0.04, '#22c55e', -0.05, 0.44, 0.07, { material: mat('#22c55e', true) }));
+  radio.visible = false;
+  props.walkie_talkie = radio;
+
+  // 37. Custom episode models defined in story.models
   for (const spec of customModels || []) {
     if (!spec || !spec.name) continue;
     const key = String(spec.name).trim();

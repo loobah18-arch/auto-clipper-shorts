@@ -9,12 +9,14 @@ import {
   VALID_LIGHTING,
   VALID_GROUND,
   VALID_PLACES,
+  VALID_MOODS,
   VALID_PALETTES,
   VALID_TOP_KINDS,
   BUILTIN_PROPS,
   generateStory,
 } from './storygen.mjs';
-import { pickDailyTrend, saveStoryHistory, loadRecentHistory } from './trends.mjs';
+import { saveStoryHistory, loadRecentHistory } from './trends.mjs';
+import { pickRealCase } from './cases.mjs';
 
 const VOICES = [
   'en-US-AndrewNeural',
@@ -252,7 +254,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget');
     const words = line.split(/\s+/);
     if (words.length > 16) line = words.slice(0, 16).join(' ');
-    if (i === 0 && !/^in this town,/i.test(line)) {
+    if (i === 0 && !/^(in|on|at)\s+/i.test(line)) {
       line = `In this town, ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     } else if (i > 0 && /^in this town,?\s+/i.test(line)) {
       line = line.replace(/^in this town,?\s+/i, '');
@@ -396,10 +398,12 @@ export function validateAndRepairStory(raw, seed = 7) {
 
   if (shots.length < 8) throw new Error('Too few valid shots after repair');
 
-  const title = String(raw.title || `In This Town Episode ${seed}`).trim().slice(0, 60);
+  const title = String(raw.title || `Real Case File ${seed}`).trim().slice(0, 60);
+  const mood = VALID_MOODS.includes(raw.mood) ? raw.mood : (VALID_MOODS.includes(raw.env?.mood) ? raw.env.mood : 'suspense');
   return {
     title,
     family: 'ai',
+    mood,
     env,
     models,
     ...(structures.length ? { structures } : {}),
@@ -420,73 +424,74 @@ export function validateAndRepairStory(raw, seed = 7) {
   };
 }
 
-function buildDirectorPrompt(seed, { topic, trend, avoidTitles = [] }) {
-  const useTrend = topic || (seed % 3 !== 0 && trend);
-  const premise = topic
-    ? `User topic: "${topic}".`
-    : useTrend
-      ? `Today's trending inspiration: "${trend.topic}"${trend.angle ? ` (angle idea: ${trend.angle})` : ''}. Turn this into a funny/dramatic "In this town..." rule!`
-      : `Invent a totally original, surprising "In this town..." rule (not about gravity, loud voices, or giant babies).`;
-
+function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [] }) {
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
+  const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
 
-  return `Direct a PROPER 60-85 second 3D blocky YouTube Short ("In This Town..." style).
-${premise}
+  return `Direct a PROPER 60-80 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
+
+VERIFIED REAL CASE BRIEF:
+- Case: ${caseInfo?.title || 'Unsolved Mystery Case'} (${caseInfo?.year || 'Real Case'})
+- Recommended Narrator POV ("hero"): ${caseInfo?.pov || 'firsthand witness or detective'}
+- Primary World Setting: "${worldPlace}" | Music Mood: "${caseInfo?.mood || 'suspense'}"
+- Verified Facts: ${caseInfo?.facts || ''}
 ${avoid}
+
+YOUTUBE SAFETY (STRICT): No graphic gore, blood, or gloating as a killer. Tell it strictly from a gripping survivor, witness, security guard, or detective investigation POV!
 
 Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this structure:
 {
-  "title": "3-5 word catchy title",
-  "env": { "place": "city|suburb|park|school|diner|floating|plaza|room|alley", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon|dusk|night|space|redalert", "groundMode": "paving|lava|water|gold|void", "signText": "2-3 WORD SIGN" },
+  "title": "3-6 word catchy real-case title",
+  "mood": "suspense|sneaky",
+  "env": { "place": "${VALID_PLACES.join('|')}", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "night|dusk|redalert|morning|noon|afternoon|space", "groundMode": "paving|water|void|gold|lava", "signText": "2-3 WORD SIGN" },
   "cast": {
-    "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|crown|beanie|headphones|spiky|bob|bun|curly|mohawk|hood|baby_curl|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.1, "accessory": "monocle|glasses|cape|backpack" },
+    "hero": { "face": "shock|grin|smirk" },
+    "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|cap|beanie|headphones|spiky|bob|bun|curly|mohawk|hood|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.05, "accessory": "monocle|glasses|backpack" },
     "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|beanie|headphones|bun|curly", "face": "shock|smile", "height": 1.0 },
-    "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob|beanie", "face": "smile", "height": 0.9 }
+    "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob|beanie", "face": "smile", "height": 0.95 }
   },
   "models": [
     {
-      "name": "custom_gadget",
+      "name": "custom_clue",
       "parts": [
-        { "type": "box", "size": [0.9, 0.5, 0.7], "at": [0, 0.25, 0], "color": "#2563eb" },
-        { "type": "cylinder", "size": [0.22, 0.5, 0.22], "at": [0, 0.65, 0], "color": "#f59e0b" },
-        { "type": "sphere", "size": [0.28, 0.28, 0.28], "at": [0, 0.98, 0], "color": "#38bdf8", "glow": true }
+        { "type": "box", "size": [0.7, 0.4, 0.5], "at": [0, 0.2, 0], "color": "#2563eb" },
+        { "type": "cylinder", "size": [0.18, 0.4, 0.18], "at": [0, 0.55, 0], "color": "#f59e0b" },
+        { "type": "sphere", "size": [0.22, 0.22, 0.22], "at": [0, 0.82, 0], "color": "#38bdf8", "glow": true }
       ]
     }
   ],
   "shots": [
     {
-      "line": "Shot 1 MUST begin with 'In this town, ...'. Shots 2-19 MUST NOT begin with 'In this town'!",
-      "place": "city|suburb|park|school|diner|floating|room|alley|plaza",
+      "line": "Spoken line (7-13 words) in natural 1st-person POV.",
+      "place": "${VALID_PLACES.join('|')}",
       "buildingScale": 1.0,
       "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "optional second char", "side": -30, "roll": 0 },
-      "env": { "groundMode": "optional mid-story change", "lighting": "optional change" },
+      "env": { "lighting": "optional change" },
       "cast": {
-        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" },
+        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|walk|sneak|point|shrug|cheer|cower|wave|laugh|cry|climb|sit|collapse|clap", "face": "shock" },
         "crowd1": { "at": [-2.0, 0.5], "anim": "cower", "face": "shock" }
       },
       "props": {
-        "custom_prop_or_builtin": { "at": [x,y,z], "from": [x,y,z], "fall": true }
+        "evidence_file": { "at": [x,y,z], "hold": true }
       }
     }
   ]
 }
 
-Story, Voice & Cinematography Rules (STRICT):
-1. VOICE STYLE — CURIOUS TEENAGER SHARING A SECRET:
-   - Write every line in 1st-person ("I", "my", "me") like a curious teenager telling a spooky/weird true secret aloud (naturally, with complete sentences and contractions like "didn't", "couldn't", "wasn't").
-   - NEVER write choppy 3-word newspaper headlines like "Crowd screams backs" or technical IDs like "Crowd1", "Crowd2", or "custom_gadget" in spoken lines! Call extra characters "Maya", "Leo", "everyone", or "my friend".
-2. 4-BEAT AUDIO HOOK + 6-BEAT STORY ARC (18-20 shots, ~60-80s total, 7-13 words per line):
-   - Shot 1 (The Weird Rule): ONLY Shot 1 begins with "In this town, ...". Show action IMMEDIATELY (never idle).
-   - Shot 2 (Mystery Blindspot): Reveal everybody saw/did something first except you (e.g., "Everybody saw it happening except me at first.").
-   - Shot 3 (Something Wrong): Show your version looked wrong or crept out the street (e.g., "Mine looked wrong from the very first second.").
-   - Shot 4 (The Pick / Stakes): Pull the viewer in to know why (e.g., "And somehow I was the only person it picked.").
-   - Shots 5-8 (World & Habit): Show a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT use plaza!) + secondary places (room, alley).
-   - Shots 9-12 (Villain Conflict): The keeper/villain abuses the rule while 2-4 characters react actively (>=1.8m apart).
-   - Shots 13-15 (Failed Try): I try a clever plan to outsmart him, and it backfires!
-   - Shots 16-20 (Twist & Payoff + Ending): An early detail/custom prop flips the rule on the keeper, ending on a crisp secret/ironic punchline. Only set "buildingScale": 0.25 if buildings actually shrink.
-3. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two consecutive shots match. Use roll (-7 or 7) on shock beats.
-4. Builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b) for townsfolk.
-5. Zero double-quotes inside dialogue lines. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
+Story, Audio Hook & Cinematography Rules (STRICT):
+1. REAL-CASE 1ST-PERSON POV + CATCHY MYSTERY HOOK (18-20 shots, ~62-80s, natural spoken English):
+   - Always sound like a real witness, guard, or investigator telling what actually happened to them ("I", "my", "me") with natural contractions ("didn't", "wasn't", "couldn't").
+   - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud; call them "Maya", "Leo", "the suspect", or "the witness".
+   - Shots 1-4 MUST nail the catchy Whisper-Rule Suspense Hook:
+     * Shot 1: Start directly with the real year/place + shocking crime hook (e.g. "In 1990, fake cops walked straight into our locked Boston museum." — begin with "In ..." or "On ..."!) and show immediate action (run/sneak/point, never idle).
+     * Shot 2: "Everybody missed the warning signs except me at first..." (curiosity blindspot!).
+     * Shot 3: The eerie real clue or anomaly (e.g. "The alarm tapes didn't match the guard log at all.").
+     * Shot 4: Personal stakes pulling viewers to the end (e.g. "And before I could unlock the door, I was the only witness left.").
+   - Shots 5-9 (Crime Scene Setup): Travel cleanly across 2-4 fitting worlds (vault, precinct, museum, prison, cabin, courtroom, diner, alley, city, suburb, school, room) using crime props!
+   - Shots 10-14 (Investigation / False Lead / Escalation): Suspect ("keeper") pulls off the real scheme while witnesses/detectives search with flashlights, evidence files, CCTV, police cars, or magnifying glasses.
+   - Shots 15-20 (Real Clue, Twist & Aftermath): Show the real historical clue or outcome accurately (solved catch or chilling unsolved ending!).
+2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
+3. Builtin 36 props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }
 
 export function extractJson(text) {
@@ -619,13 +624,39 @@ async function callGemini(key, prompt) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
+function buildOfflineCrimeStory(caseInfo, seed) {
+  const world = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
+  const raw = {
+    title: caseInfo?.title || '1971 Baker Street Radio Heist',
+    mood: caseInfo?.mood || 'suspense',
+    env: { theme: 'dusk', lighting: 'night', groundMode: 'paving', place: world, palette: 'neon', signText: 'CASE FILE' },
+    cast: {
+      keeper: { skin: '#e0a97c', shirt: '#1e293b', topKind: 'suit', pants: '#0f172a', hair: '#1f1a17', hairStyle: 'beanie', face: 'smug', height: 1.08, accessory: 'glasses' },
+      crowd1: { skin: '#b98159', shirt: '#2563eb', topKind: 'vest', pants: '#1e293b', hair: '#2a1d17', hairStyle: 'cap', face: 'shock', height: 1.0 },
+    },
+    shots: [
+      { line: `In ${caseInfo?.year || 1971}, a real crime broke every rule in town.`, place: world, cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0.8, 1.5], anim: 'run', face: 'shock' }, keeper: { at: [-1.4, -0.8], anim: 'sneak', face: 'smug' } }, props: { flashlight: { at: [0, 0, 0] } } },
+      { line: 'Everybody thought nothing happened until the lights flickered.', place: world, cam: { type: 'close', a: 'hero', side: -22 }, cast: { hero: { at: [0.8, 1.5], anim: 'point', face: 'shock' } } },
+      { line: 'The clue I spotted didn’t match the logbook at all.', place: 'precinct', cam: { type: 'medium', a: 'hero', side: 24 }, cast: { hero: { at: [0, 1], anim: 'point', face: 'sweat' } }, props: { evidence_file: { at: [0, 0, 0] } } },
+      { line: 'And somehow I became the only witness left inside.', place: world, cam: { type: 'low', a: 'hero', roll: 6 }, cast: { hero: { at: [0, 1], anim: 'cower', face: 'scared' } }, props: { cctv: { at: [-2.2, 0.5, -2.5] } } },
+      { line: 'Through the dark hallway, a masked suspect tested the lock.', place: world, cam: { type: 'two', a: 'hero', b: 'keeper' }, cast: { keeper: { at: [-1.5, 0], anim: 'sneak', face: 'smug' }, hero: { at: [1.5, 0.5], anim: 'cower', face: 'shock' } }, props: { key: { at: [0, 0, 0] } } },
+      { line: 'He grabbed the loot while the security tape stopped.', place: 'vault', cam: { type: 'orbit', a: 'keeper' }, cast: { keeper: { at: [-1, 0], anim: 'run', face: 'grin' }, crowd1: { at: [1.6, 1], anim: 'cower', face: 'shock' } }, props: { vault_door: { at: [0, 0, -3.2] }, briefcase: { at: [0, 0, 0] } } },
+      { line: 'When police arrived with sirens flashing, the room looked empty.', place: 'city', cam: { type: 'pan', a: 'crowd1' }, cast: { crowd1: { at: [-1.4, 1], anim: 'point', face: 'shock' }, hero: { at: [1.4, 1.2], anim: 'shrug', face: 'sweat' } }, props: { police_car: { at: [0, 0, -2.5] }, caution_tape: { at: [0, 0, 0.6] } } },
+      { line: 'Only one clue remained, and the case file is still open.', place: 'precinct', cam: { type: 'pullback', a: 'hero' }, cast: { hero: { at: [0, 1], anim: 'point', face: 'flat' } }, props: { magnifying_glass: { at: [0, 0, 0] } } },
+    ],
+  };
+  const built = validateAndRepairStory(raw, seed);
+  built.trend = caseInfo?.title || built.title;
+  return built;
+}
+
 export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', stateFile } = {}) {
   if (mode === 'builtin') return generateStory(seed);
 
   const recent = loadRecentHistory(stateFile);
   const avoidTitles = recent.map((r) => r.title).filter(Boolean);
-  const trend = topic ? { topic, source: 'user' } : await pickDailyTrend(seed, { stateFile, allowNetwork: true });
-  const prompt = buildDirectorPrompt(seed, { topic, trend, avoidTitles });
+  const caseInfo = await pickRealCase(seed, { topic, stateFile, allowNetwork: true });
+  const prompt = buildDirectorPrompt(seed, { caseInfo, avoidTitles });
 
   const attempts = [];
   if (process.env.GEMINI_API_KEY) {
@@ -645,8 +676,10 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
       const text = await run();
       const parsed = extractJson(text);
       const story = validateAndRepairStory(parsed, seed);
+      if (!VALID_MOODS.includes(parsed.mood)) story.mood = caseInfo.mood || 'suspense';
       story.aiProvider = provider;
-      story.trend = trend?.topic || null;
+      story.trend = caseInfo.title;
+      story.caseInfo = { title: caseInfo.title, year: caseInfo.year, pov: caseInfo.pov };
       saveStoryHistory(stateFile, { title: story.title, trend: story.trend, via: provider, seed });
       return story;
     } catch (err) {
@@ -654,7 +687,7 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
     }
   }
 
-  const fallback = generateStory(seed);
-  saveStoryHistory(stateFile, { title: fallback.title, trend: null, via: fallback.family, seed });
+  const fallback = buildOfflineCrimeStory(caseInfo, seed);
+  saveStoryHistory(stateFile, { title: fallback.title, trend: fallback.trend, via: 'real-case-fallback', seed });
   return fallback;
 }

@@ -80,9 +80,17 @@ function shaker(buf, at, amp) {
   });
 }
 
-export function makeMusic(file, duration, { bpm, level = 0.28, seed = 7 } = {}) {
+const SUSPENSE_CHORDS = [
+  { bass: 146.83, pad: [293.66, 349.23, 440.0], ping: [587.33, 698.46, 523.25, 440.0] }, // Dm
+  { bass: 116.54, pad: [233.08, 293.66, 349.23], ping: [466.16, 587.33, 523.25, 349.23] }, // Bb
+  { bass: 98.00,  pad: [196.00, 233.08, 293.66], ping: [392.00, 466.16, 587.33, 466.16] }, // Gm
+  { bass: 110.00, pad: [220.00, 277.18, 329.63], ping: [440.00, 554.37, 659.25, 554.37] }, // A
+];
+
+export function makeMusic(file, duration, { bpm, level = 0.28, seed = 7, mood = 'sneaky' } = {}) {
   const s = Math.abs(Number(seed) || 7);
-  const tempo = bpm || (116 + (s % 3) * 4);
+  const isSuspense = mood === 'suspense';
+  const tempo = bpm || (isSuspense ? 96 + (s % 2) * 4 : 116 + (s % 3) * 4);
   const pitchShift = [1.0, 1.059, 0.944, 1.122][s % 4];
   const out = new Float32Array(Math.ceil(duration * SR) * 2);
   const beat = 60 / tempo;
@@ -90,8 +98,26 @@ export function makeMusic(file, duration, { bpm, level = 0.28, seed = 7 } = {}) 
   const L = level;
 
   for (let b = 0; b * bar < duration; b++) {
-    const chord = CHORDS[(b + s) % CHORDS.length];
     const t0 = b * bar;
+    if (isSuspense) {
+      const chord = SUSPENSE_CHORDS[(b + s) % SUSPENSE_CHORDS.length];
+      // Heartbeat thump + crisp ticking detective shaker
+      softKick(out, t0, L * 0.45);
+      softKick(out, t0 + beat * 0.45, L * 0.28);
+      softKick(out, t0 + beat * 2, L * 0.4);
+      rimTick(out, t0 + beat * 2.5, L * 0.14);
+      for (let h = 0; h < 8; h++) shaker(out, t0 + h * beat * 0.5, L * (h % 2 ? 0.04 : 0.075));
+      for (let i = 0; i < 4; i++) {
+        const note = chord.ping[(i + (b % 2)) % chord.ping.length] * pitchShift;
+        marimba(out, t0 + i * beat, note, L * 0.13, 0.38);
+      }
+      for (const f of chord.pad) pizzicato(out, t0, f * pitchShift, L * 0.08, 0.45);
+      softBass(out, t0, chord.bass * pitchShift, L * 0.34, 0.5);
+      softBass(out, t0 + beat * 2.5, chord.bass * pitchShift * 1.5, L * 0.24, 0.32);
+      continue;
+    }
+
+    const chord = CHORDS[(b + s) % CHORDS.length];
 
     // Steady sneaky kick on 1 & 3 + crisp wood rim-tick on 2 & 4
     softKick(out, t0, L * 0.42);

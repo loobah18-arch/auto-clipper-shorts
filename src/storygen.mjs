@@ -20,10 +20,19 @@ export const VALID_ACCESSORIES = ['glasses', 'monocle', 'cape', 'backpack'];
 export const VALID_THEMES = ['plaza', 'market', 'festival', 'dusk', 'tower', 'shacks'];
 export const VALID_LIGHTING = ['morning', 'noon', 'afternoon', 'dusk', 'night', 'space', 'redalert'];
 export const VALID_GROUND = ['paving', 'lava', 'water', 'gold', 'void'];
-export const VALID_PLACES = ['plaza', 'suburb', 'city', 'park', 'school', 'diner', 'floating', 'room', 'alley'];
+export const VALID_PLACES = [
+  'plaza', 'suburb', 'city', 'park', 'school', 'diner', 'floating', 'room', 'alley',
+  'vault', 'precinct', 'prison', 'museum', 'cabin', 'courtroom',
+];
+export const VALID_MOODS = ['sneaky', 'suspense'];
 export const VALID_PALETTES = ['sunny', 'pastel', 'neon', 'autumn', 'arctic', 'retro'];
 export const VALID_TOP_KINDS = ['hoodie', 'suit', 'stripes', 'vest', 'tee'];
-export const BUILTIN_PROPS = ['tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage', 'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal', 'stopwatch', 'robot', 'rocket', 'arcade'];
+export const BUILTIN_PROPS = [
+  'tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage',
+  'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal', 'stopwatch',
+  'robot', 'rocket', 'arcade', 'police_car', 'vault_door', 'evidence_file', 'flashlight', 'key',
+  'briefcase', 'diamond', 'handcuffs', 'cctv', 'spotlight', 'caution_tape', 'magnifying_glass', 'walkie_talkie',
+];
 const KEEPER_NAMES = ['Gold', 'Voss', 'Pike', 'Hale', 'Flint', 'Grubb', 'Sable', 'Quill', 'Buck', 'Moss', 'Dunn'];
 
 // Shared staging. Coordinates are [x, z] on the plaza; the roof is y 3.83.

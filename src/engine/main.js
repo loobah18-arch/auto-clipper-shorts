@@ -359,7 +359,7 @@ function applyShot(shot, t, actors) {
   }
 
   S.town.resetProps();
-  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade']);
+  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade']);
   const spk = actors[speaker];
   if (spk) spk.holder.updateMatrixWorld(true);
   for (const [name, p] of Object.entries(shot.props || {})) {

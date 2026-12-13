@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { validateAndRepairStory, generateStoryAsync, extractJson } from '../src/ai_story.mjs';
 import { pickDailyTrend } from '../src/trends.mjs';
-import { HERO_LOOK } from '../src/storygen.mjs';
+import { pickRealCase } from '../src/cases.mjs';
+import { makeMusic } from '../src/music.mjs';
+import { HERO_LOOK, VALID_PLACES, BUILTIN_PROPS } from '../src/storygen.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
 
 test('pickDailyTrend picks evergreen fallback and avoids repeats offline', async () => {
@@ -124,4 +129,39 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
   const voices = story.shots.map(() => ({ mp3: 'v.mp3', duration: 1.4, words: [] }));
   const tl = buildTimeline(story, voices);
   assert.equal(tl.shots[1].buildingScale.to, 0.28);
+});
+
+test('pickRealCase, 15 worlds, 36 assets, and suspense BGM work offline cleanly', async () => {
+  assert.equal(VALID_PLACES.length, 15);
+  assert.equal(BUILTIN_PROPS.length, 36);
+  const c1 = await pickRealCase(3, { allowNetwork: false });
+  assert.ok(c1.title && c1.facts && c1.world);
+  assert.equal(c1.mode, 'real-case-bank');
+
+  const rawCrime = {
+    title: '1990 Museum Mystery',
+    mood: 'suspense',
+    env: { place: 'museum', lighting: 'night' },
+    cast: { keeper: { shirt: '#1e293b', topKind: 'suit', hairStyle: 'cap' } },
+    shots: [
+      { line: 'In 1990, fake cops buzzed the locked museum.', place: 'museum', cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'run' } }, props: { flashlight: { at: [0, 0, 0] } } },
+      { line: 'Everybody missed it except me.', place: 'vault', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'point' } }, props: { vault_door: { at: [0, 0, -3] } } },
+      { line: 'The log didn’t match.', place: 'precinct', cam: { type: 'medium', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'cower' } }, props: { evidence_file: { at: [0, 0, 0] } } },
+      { line: 'I ran inside.', place: 'prison', cam: { type: 'orbit', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'run' } } },
+      { line: 'He grabbed the diamond.', place: 'cabin', cam: { type: 'low', a: 'keeper' }, cast: { keeper: { at: [0, 0], anim: 'sneak' } }, props: { diamond: { at: [0, 0, 0] } } },
+      { line: 'Police arrived outside.', place: 'courtroom', cam: { type: 'pan', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'point' } }, props: { police_car: { at: [0, 0, -2] } } },
+      { line: 'Only clues remained.', cam: { type: 'dolly', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'shrug' } } },
+      { line: 'Case stays open.', cam: { type: 'pullback', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'flat' } } },
+    ],
+  };
+  const checked = validateAndRepairStory(rawCrime, 9);
+  assert.equal(checked.mood, 'suspense');
+  assert.equal(checked.env.place, 'museum');
+  assert.match(checked.shots[0].line, /^In 1990,/);
+
+  const tmpRoot = process.env.TMPDIR || os.tmpdir();
+  const wav = path.join(tmpRoot, 'test_suspense_bgm.wav');
+  makeMusic(wav, 3, { mood: 'suspense', seed: 5 });
+  assert.ok(fs.statSync(wav).size > 10000);
+  fs.rmSync(wav, { force: true });
 });
