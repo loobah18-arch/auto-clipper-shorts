@@ -1,0 +1,227 @@
+import * as THREE from 'three';
+import { box, rbox, prism, signTexture } from './util.js';
+
+function mat(color, glow = false) {
+  const c = new THREE.Color(color || '#ffffff');
+  if (glow) {
+    return new THREE.MeshStandardMaterial({
+      color: c,
+      emissive: c,
+      emissiveIntensity: 0.75,
+      roughness: 0.45,
+      metalness: 0.1,
+    });
+  }
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.05 });
+}
+
+export function buildCustomModel(spec = {}) {
+  const g = new THREE.Group();
+  const parts = Array.isArray(spec.parts) ? spec.parts : [];
+  for (const p of parts.slice(0, 24)) {
+    const [sx, sy, sz] = Array.isArray(p.size) ? p.size : [0.8, 0.8, 0.8];
+    const [ax, ay, az] = Array.isArray(p.at) ? p.at : [0, sy / 2, 0];
+    const material = mat(p.color || '#f2b632', !!p.glow);
+    let mesh;
+    if (p.type === 'cylinder') {
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(sx * 0.5, sx * 0.5, sy, 16), material);
+    } else if (p.type === 'sphere') {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(sx * 0.5, 14, 12), material);
+      mesh.scale.set(1, sy / Math.max(0.01, sx), sz / Math.max(0.01, sx));
+    } else if (p.type === 'cone') {
+      mesh = new THREE.Mesh(new THREE.ConeGeometry(sx * 0.5, sy, 14), material);
+    } else if (p.type === 'sign') {
+      const tex = signTexture([String(p.label || '!')], {
+        width: 512,
+        height: 256,
+        font: '76px Anton',
+        bg: p.color || '#f7efdc',
+        fg: p.textColor || '#221810',
+      });
+      mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, sy, Math.max(0.06, sz)),
+        new THREE.MeshLambertMaterial({ map: tex })
+      );
+    } else {
+      mesh = rbox(sx, sy, sz, p.color || '#f2b632', 0, 0, 0, { material });
+    }
+    mesh.position.set(ax, ay, az);
+    if (Array.isArray(p.rot)) {
+      mesh.rotation.set(p.rot[0] || 0, p.rot[1] || 0, p.rot[2] || 0);
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  return g;
+}
+
+export function createBuiltinProps(RH, customModels = []) {
+  const props = {};
+
+  // 1. Roof tile
+  const tile = box(0.75, 0.16, 0.6, '#b5563f', RH.x - 0.6, RH.h + 0.4, RH.z + 2.4);
+  props.tile = tile;
+
+  // 2. Golden chest
+  const chest = new THREE.Group();
+  const goldMat = mat('#f2b632', false);
+  goldMat.emissive = new THREE.Color('#7a5200');
+  goldMat.emissiveIntensity = 0.25;
+  chest.add(box(1.2, 0.75, 0.9, '#f2b632', 0, 0.38, 0, { material: goldMat }));
+  chest.add(box(1.26, 0.18, 0.96, '#ffd25e', 0, 0.81, 0));
+  chest.add(box(0.15, 0.9, 0.94, '#c98f1a', 0, 0.46, 0, { cast: false }));
+  chest.scale.setScalar(0.78);
+  chest.position.set(1.5, 0, 4.2);
+  chest.visible = false;
+  props.chest = chest;
+
+  // 3. Ball
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), mat('#e8474b'));
+  ball.position.set(-1.5, 1.1, 3.2);
+  ball.castShadow = true;
+  ball.visible = false;
+  props.ball = ball;
+
+  // 4. Tiny wooden shack
+  const shack = new THREE.Group();
+  shack.add(rbox(1.9, 1.45, 1.7, '#9c6e46', 0, 0.725, 0));
+  const shackRoof = prism(2.1, 0.7, 1.9, '#6e492e');
+  shackRoof.position.y = 1.45;
+  shackRoof.castShadow = true;
+  shack.add(shackRoof);
+  shack.add(box(0.45, 0.9, 0.08, '#4a311e', 0, 0.45, 0.86));
+  shack.visible = false;
+  props.shack = shack;
+
+  // 5. Golden mansion
+  const mansion = new THREE.Group();
+  mansion.add(rbox(4.2, 2.8, 3.6, '#fff3cf', 0, 1.4, 0));
+  mansion.add(rbox(4.45, 0.28, 3.85, '#f2b632', 0, 2.88, 0));
+  const mRoof = prism(4.7, 1.5, 4.1, '#d4941c');
+  mRoof.position.y = 3.0;
+  mRoof.castShadow = true;
+  mansion.add(mRoof);
+  for (const px of [-1.4, -0.5, 0.5, 1.4]) {
+    mansion.add(box(0.24, 2.6, 0.24, '#f2b632', px, 1.3, 1.9));
+  }
+  const winGlow = mat('#8ae3ff', true);
+  for (const wx of [-1.1, 1.1]) {
+    mansion.add(box(0.75, 0.75, 0.08, '#8ae3ff', wx, 2.0, 1.82, { material: winGlow }));
+  }
+  mansion.add(box(0.9, 1.4, 0.1, '#8c5327', 0, 0.7, 1.82));
+  mansion.visible = false;
+  props.mansion = mansion;
+
+  // 6. Stackable tower house floor
+  const towerBlock = new THREE.Group();
+  towerBlock.add(rbox(3.2, 1.6, 3.0, '#eaf4ff', 0, 0.8, 0));
+  towerBlock.add(box(3.35, 0.18, 3.15, '#3b82f6', 0, 1.62, 0));
+  for (const wx of [-0.9, 0, 0.9]) {
+    towerBlock.add(box(0.55, 0.65, 0.08, '#7dd3fc', wx, 0.9, 1.51, { material: winGlow }));
+  }
+  towerBlock.visible = false;
+  props.tower_block = towerBlock;
+
+  // 7. Sandwich
+  const sandwich = new THREE.Group();
+  sandwich.add(rbox(0.55, 0.1, 0.45, '#e0a96d', 0, 0.05, 0));
+  sandwich.add(rbox(0.56, 0.06, 0.46, '#59b347', 0, 0.12, 0));
+  sandwich.add(rbox(0.52, 0.05, 0.42, '#e8474b', 0, 0.17, 0));
+  sandwich.add(rbox(0.54, 0.05, 0.44, '#ffd23f', 0, 0.21, 0));
+  sandwich.add(rbox(0.55, 0.1, 0.45, '#e0a96d', 0, 0.28, 0));
+  sandwich.visible = false;
+  props.sandwich = sandwich;
+
+  // 8. Money stack
+  const money = new THREE.Group();
+  money.add(rbox(0.95, 0.45, 0.55, '#46a758', 0, 0.225, 0));
+  money.add(box(0.24, 0.47, 0.57, '#f2b632', 0, 0.225, 0));
+  money.visible = false;
+  props.money_stack = money;
+
+  // 9. Clock
+  const clock = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.16, 20), mat('#fffaf0'));
+  face.rotation.x = Math.PI / 2;
+  face.position.y = 0.7;
+  clock.add(face);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.07, 8, 24), mat('#2b2f3a'));
+  rim.position.y = 0.7;
+  clock.add(rim);
+  clock.add(box(0.06, 0.36, 0.06, '#2b2f3a', 0, 0.84, 0.1));
+  clock.add(box(0.28, 0.06, 0.06, '#e8474b', 0.12, 0.7, 0.1));
+  clock.visible = false;
+  props.clock = clock;
+
+  // 10. Prison cage
+  const cage = new THREE.Group();
+  const barMat = mat('#343a46');
+  cage.add(box(2.2, 0.1, 2.2, '#343a46', 0, 0.05, 0, { material: barMat }));
+  cage.add(box(2.2, 0.1, 2.2, '#343a46', 0, 2.8, 0, { material: barMat }));
+  for (const x of [-0.95, -0.32, 0.32, 0.95]) {
+    for (const z of [-0.95, 0.95]) {
+      cage.add(box(0.08, 2.75, 0.08, '#343a46', x, 1.42, z, { material: barMat }));
+    }
+  }
+  for (const z of [-0.32, 0.32]) {
+    for (const x of [-0.95, 0.95]) {
+      cage.add(box(0.08, 2.75, 0.08, '#343a46', x, 1.42, z, { material: barMat }));
+    }
+  }
+  cage.visible = false;
+  props.cage = cage;
+
+  // 11. Crown prop
+  const crown = new THREE.Group();
+  const cMat = mat('#ffd23f', true);
+  crown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 0.25, 16), cMat));
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.28, 4), cMat);
+    tip.position.set(Math.sin(a) * 0.32, 0.24, Math.cos(a) * 0.32);
+    crown.add(tip);
+  }
+  crown.position.y = 0.2;
+  crown.visible = false;
+  props.crown = crown;
+
+  // 12. Giant baby bottle
+  const bottle = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.1, 16), mat('#f4f9ff'));
+  glass.position.y = 0.55;
+  bottle.add(glass);
+  const milk = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.72, 16), mat('#fff8e6'));
+  milk.position.y = 0.42;
+  bottle.add(milk);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.16, 16), mat('#60a5fa'));
+  collar.position.y = 1.15;
+  bottle.add(collar);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 14), mat('#fbbf24'));
+  tip.position.y = 1.38;
+  bottle.add(tip);
+  bottle.visible = false;
+  props.bottle = bottle;
+
+  // 13. Megaphone
+  const mega = new THREE.Group();
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.75, 16), mat('#ef4444'));
+  cone.rotation.z = Math.PI / 2;
+  cone.position.y = 0.4;
+  mega.add(cone);
+  mega.add(box(0.12, 0.38, 0.12, '#2b2f3a', -0.1, 0.18, 0));
+  mega.visible = false;
+  props.megaphone = mega;
+
+  // 14. Custom episode models defined in story.models
+  for (const spec of customModels || []) {
+    if (!spec || !spec.name) continue;
+    const key = String(spec.name).trim();
+    if (!key) continue;
+    const built = buildCustomModel(spec);
+    built.visible = false;
+    props[key] = built;
+  }
+
+  return props;
+}

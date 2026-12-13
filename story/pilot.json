@@ -1,0 +1,116 @@
+{
+  "title": "The Golden Box",
+  "seed": 7,
+  "fps": 30,
+  "voice": {
+    "name": "en-US-BrianMultilingualNeural",
+    "rate": "+10%",
+    "lead": 0.25,
+    "tail": 0.3
+  },
+  "size": { "final": [1080, 1920], "preview": [540, 960] },
+  "quality": { "dof": true, "shadows": true, "msaa": true },
+  "cast": {
+    "neo": {
+      "skin": "#f6c9a0",
+      "shirt": "#2f4a6b",
+      "pants": "#1e2533",
+      "hair": "#e8b53a",
+      "hairStyle": "spiky",
+      "face": "grin",
+      "height": 1.0
+    },
+    "gold": {
+      "skin": "#f3d5b5",
+      "shirt": "#f2b632",
+      "pants": "#2a2a33",
+      "hair": "#1f1a17",
+      "hairStyle": "tophat",
+      "face": "smug",
+      "height": 1.1,
+      "jacket": "#ffcf3f",
+      "undershirt": "#f7f3e8"
+    },
+    "crowd1": { "skin": "#e0a97c", "shirt": "#c0392b", "pants": "#2b2f3a", "hair": "#3b2a1e", "hairStyle": "bob", "face": "shock" },
+    "crowd2": { "skin": "#b98159", "shirt": "#2e8b57", "pants": "#232733", "hair": "#1f1a17", "hairStyle": "cap", "face": "shock" },
+    "crowd3": { "skin": "#8d5a3b", "shirt": "#6b5bd2", "pants": "#2b2f3a", "hair": "#5a3b28", "hairStyle": "bun", "face": "angry" }
+  },
+  "start": {
+    "neo": [10, 10],
+    "gold": [-1.6, -2.4],
+    "crowd1": [-2, 1],
+    "crowd2": [0.4, 1.5],
+    "crowd3": [2.4, 0.6]
+  },
+  "shots": [
+    {
+      "line": "In this town, nothing is allowed to fall.",
+      "cam": { "type": "close", "a": "gold", "fov": 36 },
+      "cast": {
+        "gold": { "at": [-1.6, -2.4], "yaw": 0, "face": "smug" }
+      }
+    },
+    {
+      "line": "Everything that touches the ground is mine.",
+      "cam": { "type": "wide", "at": [0.8, 4.2, 9.2], "target": [0, 2.1, -7.5], "fov": 54 },
+      "cast": {
+        "gold": { "at": [-1.6, -2.4], "yaw": 0, "face": "smug", "anim": "point" }
+      }
+    },
+    {
+      "line": "Every coin. Every ball. Every shoe.",
+      "cam": { "type": "medium", "a": "gold", "fov": 40 },
+      "cast": {
+        "gold": { "at": [-1.6, -2.4], "yaw": 0, "face": "smug", "anim": "point" }
+      }
+    },
+    {
+      "line": "So when Neo's roof tile slipped...",
+      "cam": { "type": "wide", "at": [7.9, 2.2, 10.1], "target": [7.0, 3.5, 2.2], "fov": 50 },
+      "cast": {
+        "neo": { "at": [7.8, 1.3], "y0": 3.83, "yaw": 0, "face": "shock", "anim": "cower" }
+      },
+      "props": {
+        "tile": { "from": [7.0, 3.95, 1.9], "at": [6.5, 1.0, 2.7], "fall": true, "spin": 1 }
+      }
+    },
+    {
+      "line": "Down it came.",
+      "cam": { "type": "wide", "at": [9.6, 1.0, 8.0], "target": [6.5, 1.9, 2.4], "fov": 46, "shake": true },
+      "props": {
+        "tile": { "from": [7.2, 4.0, 2.1], "at": [6.5, 0.35, 2.9], "fall": true, "spin": 2 }
+      }
+    },
+    {
+      "line": "The whole town ran.",
+      "cam": { "type": "wide", "at": [0, 5.2, 9.5], "target": [0, 2.4, -8], "fov": 56 },
+      "cast": {
+        "crowd1": { "from": [-2.0, 1], "at": [-3.6, -9], "yaw": 180, "anim": "run" },
+        "crowd2": { "from": [0.4, 1.5], "at": [0, -10], "yaw": 180, "anim": "run" },
+        "crowd3": { "from": [2.4, 0.6], "at": [4.0, -9], "yaw": 180, "anim": "run" }
+      }
+    },
+    {
+      "line": "But Neo didn't run.",
+      "cam": { "type": "close", "a": "neo", "fov": 36 },
+      "cast": {
+        "neo": { "at": [0.4, 3.4], "yaw": 0, "face": "smug" }
+      }
+    },
+    {
+      "line": "He had a plan... in a golden box.",
+      "cam": { "type": "wide", "at": [0.4, 1.6, 11.0], "target": [0.8, 1.3, 3.8], "fov": 44 },
+      "cast": {
+        "neo": { "at": [0.4, 3.4], "yaw": 0, "face": "grin" }
+      },
+      "props": { "chest": { "at": [0.85, 0, 4.0], "show": true } }
+    },
+    {
+      "line": "Mister Gold never saw the box.",
+      "cam": { "type": "orbit", "a": "gold", "dist": 3.4, "from": -20, "to": 14, "fov": 40 },
+      "cast": {
+        "gold": { "at": [-1.6, -2.4], "yaw": 0, "face": "smug" }
+      }
+    }
+  ]
+}

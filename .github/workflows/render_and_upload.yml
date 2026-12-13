@@ -1,0 +1,170 @@
+name: Daily Blocktown Render & YouTube Upload
+
+on:
+  schedule:
+    # Daily automatic Short at 19:00 UTC (2 PM EST / 3 PM EDT), plus a 20:00 UTC backup
+    # in case GitHub delays/drops the first cron. The 20h / 1-per-ET-day spacing check
+    # ensures the backup run exits in seconds if the first run already uploaded.
+    - cron: '0 19 * * *'
+    - cron: '0 20 * * *'
+
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: Optional 1-line story idea (blank = AI invents a fresh rule automatically)
+        default: ''
+        type: string
+      upload_to_youtube:
+        description: Upload finished Short automatically to YouTube (@woosclips)
+        default: true
+        type: boolean
+      privacy_status:
+        description: YouTube privacy status
+        default: public
+        type: choice
+        options:
+          - public
+          - unlisted
+          - private
+      force_upload:
+        description: Bypass 20h / 1-per-day spacing check (manual runs only)
+        default: false
+        type: boolean
+      preview:
+        description: Fast half-size render (for quick tests)
+        default: false
+        type: boolean
+      dry_run:
+        description: Simulate YouTube upload without publishing
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blocktown-daily-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  spacing_check:
+    name: Daily spacing check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      proceed: ${{ steps.chk.outputs.proceed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: chk
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_upload == true }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set +e
+          python3 youtube_upload.py --check-only
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  render_and_upload:
+    name: Render & Publish Short
+    needs: spacing_check
+    if: needs.spacing_check.outputs.proceed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache chrome
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install headless chrome
+        run: npx puppeteer browsers install chrome
+
+      - name: Install Python dependencies
+        run: pip install -q -r requirements.txt
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Run tests
+        run: |
+          node --test test/*.test.mjs
+          python3 -m unittest test_youtube_upload.py
+
+      - name: Invent & Render Blocktown Short
+        env:
+          TOPIC: ${{ inputs.topic }}
+          PREVIEW: ${{ inputs.preview }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -e
+          ARGS=""
+          if [ "$PREVIEW" = "true" ]; then ARGS="$ARGS --preview"; fi
+          node src/build.mjs auto $ARGS
+
+      - name: Upload Short to YouTube (@woosclips)
+        if: github.event_name == 'schedule' || inputs.upload_to_youtube == true
+        env:
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+          PRIVACY: ${{ inputs.privacy_status || 'public' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_upload == true }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
+        run: |
+          set -e
+          git fetch origin "${{ github.ref_name }}"
+          git checkout "origin/${{ github.ref_name }}" -- upload_history.json || true
+          FLAGS="--privacy $PRIVACY"
+          if [ "$FORCE" = "true" ]; then FLAGS="$FLAGS --force"; fi
+          if [ "$DRY_RUN" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
+          python3 youtube_upload.py $FLAGS
+
+      - name: Save updated upload history
+        if: (github.event_name == 'schedule' || inputs.upload_to_youtube == true) && inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add upload_history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: record daily blocktown YouTube upload [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase -X theirs origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
+              sleep 5
+            done
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blocktown-short
+          path: |
+            out/*.mp4
+            work/*/story.json
+          if-no-files-found: error
+          retention-days: 30

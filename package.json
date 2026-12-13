@@ -1,17 +1,17 @@
 {
-  "name": "auto-clipper-shorts",
+  "name": "blocktown",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Auto Clipper Shorts with Hypit video authoring and DSL workflow engine",
-  "hypit": {
-    "project": true
-  },
+  "description": "Blocky story shorts, rendered on a free cloud runner.",
   "scripts": {
-    "hypit": "hypit",
-    "test": "python3 -m unittest discover -s . -p 'test_*.py'"
+    "render": "node src/build.mjs auto",
+    "preview": "node src/build.mjs auto --preview",
+    "still": "node src/build.mjs auto --still",
+    "test": "node --test test/*.test.mjs"
   },
-  "devDependencies": {
-    "@hypit/hypit": "^0.3.1"
+  "dependencies": {
+    "puppeteer": "^26.1.0",
+    "three": "^0.187.0"
   }
 }

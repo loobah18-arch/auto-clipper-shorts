@@ -1,0 +1,31 @@
+{
+  "title": "Debug Views",
+  "seed": 7,
+  "fps": 30,
+  "voice": { "name": "en-US-BrianMultilingualNeural", "rate": "+0%", "lead": 0.2, "tail": 0.2 },
+  "size": { "final": [1080, 1920], "preview": [540, 960] },
+  "quality": { "dof": false, "shadows": true, "msaa": true },
+  "cast": {
+    "neo": { "skin": "#f6c9a0", "shirt": "#2f4a6b", "pants": "#1e2533", "hair": "#e8b53a", "hairStyle": "spiky", "face": "grin" },
+    "gold": { "skin": "#f3d5b5", "shirt": "#f2b632", "pants": "#2a2a33", "hair": "#1f1a17", "hairStyle": "tophat", "face": "smug", "height": 1.1, "jacket": "#ffcf3f" }
+  },
+  "start": { "neo": [10, -1], "gold": [-1.6, -2.4] },
+  "shots": [
+    {
+      "line": "",
+      "cam": { "type": "wide", "at": [0.5, 26, 30], "target": [0, 0, -8], "fov": 55 },
+      "cast": { "neo": { "at": [10, -1], "y0": 3.83 }, "gold": { "at": [-1.6, -2.4] } }
+    },
+    {
+      "line": "",
+      "cam": { "type": "wide", "at": [10, 2.2, 10], "target": [10, 2.4, -1.5], "fov": 50 },
+      "cast": { "neo": { "at": [10, -1], "y0": 3.83 }, "gold": { "at": [-1.6, -2.4] } }
+    },
+    {
+      "line": "",
+      "cam": { "type": "wide", "at": [0.4, 1.6, 8.4], "target": [1.2, 2.6, 3.4], "fov": 55 },
+      "cast": { "neo": { "at": [0.4, 3.4] }, "gold": { "at": [-1.6, -2.4] } },
+      "props": { "chest": { "at": [1.5, 0, 4.2], "show": true } }
+    }
+  ]
+}
