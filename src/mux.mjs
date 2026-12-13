@@ -5,6 +5,8 @@ import { spawn } from 'node:child_process';
 export function mixAudio({ timeline, voices, video, music, sfx = [], out }) {
   const input = ['-y', '-v', 'error', '-i', video];
   const dubs = [];
+  const voiceLabels = [];
+  const otherLabels = [];
   let idx = 1;
 
   // one dub per written line: a line split into two shots still has one mp3
@@ -16,37 +18,47 @@ export function mixAudio({ timeline, voices, video, music, sfx = [], out }) {
     const v = voices[n];
     if (!v || !v.mp3) continue;
     input.push('-i', v.mp3);
-    dubs.push({ label: `v${n}`, idx: idx++, at: (shot.lineStart ?? shot.start) + timeline.lead, gain: 1 });
+    const label = `v${n}`;
+    dubs.push({ label, idx: idx++, at: (shot.lineStart ?? shot.start) + timeline.lead, gain: 1, isVoice: true });
+    voiceLabels.push(`[${label}]`);
   }
 
   for (const e of sfx) {
     if (!e.file) continue;
     input.push('-i', e.file);
-    dubs.push({ label: `s${idx}`, idx: idx++, at: e.at, gain: e.gain ?? 0.4 });
+    const label = `s${idx}`;
+    dubs.push({ label, idx: idx++, at: e.at, gain: e.gain ?? 0.35, isVoice: false });
+    otherLabels.push(`[${label}]`);
   }
 
   if (music) input.push('-i', music);
 
   const filters = [];
-  const labels = [];
   for (const d of dubs) {
     const ms = Math.round(d.at * 1000);
     filters.push(
       `[${d.idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${d.gain},adelay=${ms}|${ms}[${d.label}]`
     );
-    labels.push(`[${d.label}]`);
   }
+  const mixInputs = [];
+  if (voiceLabels.length) {
+    filters.push(
+      `${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.18[vbus]`
+    );
+    mixInputs.push('[vbus]');
+  }
+  mixInputs.push(...otherLabels);
   if (music) {
-    filters.push(`[${idx}:a]volume=0.8[m]`);
-    labels.push('[m]');
+    filters.push(`[${idx}:a]aresample=48000,volume=0.44[m]`);
+    mixInputs.push('[m]');
   }
 
-  if (!labels.length) {
+  if (!mixInputs.length) {
     return run(['-y', '-v', 'error', '-i', video, '-c', 'copy', out]);
   }
 
   filters.push(
-    `${labels.join('')}amix=inputs=${labels.length}:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[aout]`
+    `${mixInputs.join('')}amix=inputs=${mixInputs.length}:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[aout]`
   );
   return run([
     ...input,

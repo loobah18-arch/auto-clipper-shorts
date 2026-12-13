@@ -17,11 +17,7 @@ import {
 import { pickDailyTrend, saveStoryHistory, loadRecentHistory } from './trends.mjs';
 
 const VOICES = [
-  'en-US-BrianMultilingualNeural',
-  'en-US-GuyNeural',
-  'en-US-EricNeural',
-  'en-US-ChristopherNeural',
-  'en-US-AndrewMultilingualNeural',
+  'en-US-AndrewNeural',
 ];
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -413,10 +409,10 @@ export function validateAndRepairStory(raw, seed = 7) {
     fps: 30,
     voice: {
       name: VOICES[Math.abs(seed) % VOICES.length],
-      rate: '+14%',
-      pitch: '+5Hz',
-      lead: 0.14,
-      tail: 0.16,
+      rate: '+16%',
+      pitch: '+6Hz',
+      lead: 0.06,
+      tail: 0.08,
     },
     size: { final: [1080, 1920], preview: [540, 960] },
     quality: { dof: true, shadows: true, msaa: true },
