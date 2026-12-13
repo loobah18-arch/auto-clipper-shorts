@@ -509,10 +509,26 @@ export function extractJson(text) {
     }
   }
   const slice = (end > start ? cleaned.slice(start, end + 1) : cleaned.slice(start)).replace(/,\s*([}\]])/g, '$1');
-  return JSON.parse(slice);
+  try {
+    return JSON.parse(slice);
+  } catch (err) {
+    // Recover complete shots if output hit a token cap mid-way through the trailing shot.
+    const shotsIdx = slice.indexOf('"shots"');
+    if (shotsIdx !== -1) {
+      let cut = slice.lastIndexOf('},');
+      while (cut > shotsIdx) {
+        try {
+          const recovered = JSON.parse(`${slice.slice(0, cut + 1)}]}`);
+          if (Array.isArray(recovered.shots) && recovered.shots.length >= 8) return recovered;
+        } catch {}
+        cut = slice.lastIndexOf('},', cut - 1);
+      }
+    }
+    throw err;
+  }
 }
 
-async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true) {
+async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true, temperature = 0.85) {
   const headers = { 'Content-Type': 'application/json' };
   if (key) headers.Authorization = `Bearer ${key}`;
   const body = {
@@ -521,8 +537,8 @@ async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true) {
       { role: 'system', content: 'You output compact strict JSON only for a 3D blocky Shorts director.' },
       { role: 'user', content: prompt },
     ],
-    temperature: 0.85,
-    max_tokens: 4096,
+    temperature,
+    max_tokens: 8192,
   };
   if (useJsonFormat) body.response_format = { type: 'json_object' };
   const res = await fetch(url, {
@@ -560,7 +576,7 @@ async function listGroqModels(key) {
   }
 }
 
-async function callGroq(key, prompt) {
+async function callGroq(key, prompt, temperature = 0.85, startIdx = 0) {
   const discovered = await listGroqModels(key);
   const candidates = [
     process.env.GROQ_MODEL,
@@ -571,9 +587,9 @@ async function callGroq(key, prompt) {
   ].filter((v, i, a) => v && a.indexOf(v) === i);
 
   let lastErr;
-  for (const model of candidates.slice(0, 4)) {
+  for (const model of candidates.slice(startIdx, startIdx + 4)) {
     try {
-      return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true);
+      return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true, temperature);
     } catch (err) {
       lastErr = err;
       if (!/404|model_not_found|400/i.test(err.message)) throw err;
@@ -611,7 +627,8 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
     attempts.push(['gemini', () => callGemini(process.env.GEMINI_API_KEY, prompt)]);
   }
   if (process.env.GROQ_API_KEY) {
-    attempts.push(['groq', () => callGroq(process.env.GROQ_API_KEY, prompt)]);
+    attempts.push(['groq', () => callGroq(process.env.GROQ_API_KEY, prompt, 0.85, 0)]);
+    attempts.push(['groq-alt', () => callGroq(process.env.GROQ_API_KEY, prompt, 0.72, 1)]);
   }
   attempts.push([
     'pollinations',

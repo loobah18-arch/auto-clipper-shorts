@@ -16,6 +16,13 @@ test('extractJson handles trailing text or second JSON objects cleanly', () => {
   assert.deepEqual(parsed, { title: 'Test', ok: true });
 });
 
+test('extractJson recovers complete shots from token-truncated JSON', () => {
+  const shots = Array.from({ length: 9 }, (_, i) => `{"line":"Shot ${i}"}`).join(',');
+  const truncated = `{"title":"Cut","shots":[${shots},{"line":"Unterminated`;
+  const parsed = extractJson(truncated);
+  assert.equal(parsed.shots.length, 9);
+});
+
 test('validateAndRepairStory fixes noisy AI output and keeps custom models + motions', () => {
   const raw = {
     title: 'Sky Gravity Flip',
