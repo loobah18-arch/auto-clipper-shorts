@@ -249,6 +249,11 @@ export function validateAndRepairStory(raw, seed = 7) {
     const s = rawShots[i] || {};
     let line = String(s.line || '').replace(/[{}"]/g, '').trim();
     if (!line) continue;
+    line = line
+      .replace(/\bcrowd1\b/gi, 'Maya')
+      .replace(/\bcrowd2\b/gi, 'Leo')
+      .replace(/\bcrowd3\b/gi, 'Sam')
+      .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget');
     const words = line.split(/\s+/);
     if (words.length > 16) line = words.slice(0, 16).join(' ');
     if (i === 0 && !/^in this town,/i.test(line)) {
@@ -475,7 +480,7 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 Story, Voice & Cinematography Rules (STRICT):
 1. VOICE STYLE — CURIOUS TEENAGER SHARING A SECRET:
    - Write every line in 1st-person ("I", "my", "me") like a curious teenager telling a spooky/weird true secret aloud (naturally, with complete sentences and contractions like "didn't", "couldn't", "wasn't").
-   - NEVER write choppy 3-word newspaper headlines like "Crowd screams backs" or "Keeper smirks declares"! Every line must sound natural when spoken out loud!
+   - NEVER write choppy 3-word newspaper headlines like "Crowd screams backs" or technical IDs like "Crowd1", "Crowd2", or "custom_gadget" in spoken lines! Call extra characters "Maya", "Leo", "everyone", or "my friend".
 2. 4-BEAT AUDIO HOOK + 6-BEAT STORY ARC (18-20 shots, ~60-80s total, 7-13 words per line):
    - Shot 1 (The Weird Rule): ONLY Shot 1 begins with "In this town, ...". Show action IMMEDIATELY (never idle).
    - Shot 2 (Mystery Blindspot): Reveal everybody saw/did something first except you (e.g., "Everybody saw it happening except me at first.").

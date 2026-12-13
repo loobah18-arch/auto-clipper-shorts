@@ -94,7 +94,7 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
       { line: 'houses shrink fast.', place: 'suburb', cam: { type: 'wide' }, cast: { hero: { at: [0, 0], anim: 'idle' }, keeper: { at: [0, 0], anim: 'idle' } } },
       { line: 'the houses shrank into tiny blocks!', place: 'park', cam: { type: 'low', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'cower' } } },
       { line: 'In this town, two kids ran!', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'point' } } },
-      { line: 'three', cam: { type: 'medium', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'laugh' } } },
+      { line: 'Crowd1 and Crowd2 hid the custom gadget.', cam: { type: 'medium', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'laugh' } } },
       { line: 'four', cam: { type: 'orbit', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'run' } } },
       { line: 'five', cam: { type: 'dolly', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'shrug' } } },
       { line: 'six', cam: { type: 'pan', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'jump' } } },
@@ -111,6 +111,7 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
   assert.ok(story.models[0].parts.length >= 3, 'single-box prop upgraded');
   assert.notEqual(story.cast.crowd1.skin, '#ddffcc', 'unnatural green skin rejected');
   assert.doesNotMatch(story.shots[2].line, /^In this town,/i, 'shot 2+ does not repeat opening hook');
+  assert.equal(story.shots[3].line, 'Maya and Leo hid the glowing gadget.');
   assert.notEqual(story.shots[0].cast.hero.anim, 'idle');
   const dist = Math.hypot(
     story.shots[0].cast.hero.at[0] - story.shots[0].cast.keeper.at[0],
