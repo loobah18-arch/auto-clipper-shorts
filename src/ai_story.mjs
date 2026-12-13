@@ -250,7 +250,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     let line = String(s.line || '').replace(/[{}"]/g, '').trim();
     if (!line) continue;
     const words = line.split(/\s+/);
-    if (words.length > 14) line = words.slice(0, 14).join(' ');
+    if (words.length > 16) line = words.slice(0, 16).join(' ');
     if (i === 0 && !/^in this town,/i.test(line)) {
       line = `In this town, ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     } else if (i > 0 && /^in this town,?\s+/i.test(line)) {
@@ -408,9 +408,10 @@ export function validateAndRepairStory(raw, seed = 7) {
     fps: 30,
     voice: {
       name: VOICES[Math.abs(seed) % VOICES.length],
-      rate: '+10%',
-      lead: 0.22,
-      tail: 0.26,
+      rate: '+14%',
+      pitch: '+5Hz',
+      lead: 0.14,
+      tail: 0.16,
     },
     size: { final: [1080, 1920], preview: [540, 960] },
     quality: { dof: true, shadows: true, msaa: true },
@@ -471,17 +472,22 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   ]
 }
 
-Story & Cinematography Rules (STRICT):
-1. Write 18 to 20 shots (~62-80s total, 7-11 words per line!) with a clear 6-beat story:
-   - Shot 1 (Hook): ONLY Shot 1 begins with "In this town, ...". Show action IMMEDIATELY (running, jumping, crashing — NOT idle!).
-   - Shots 2-5 (Town Habit): Normal story sentences (NO "In this town"!). Pick a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT use plaza!) + 1-2 secondary places (room, alley) with multiple characters reacting.
-   - Shots 6-10 (Conflict): Villain/keeper abuses the rule. Put 2-4 characters (hero, keeper, crowd1, crowd2) in most scenes with active poses, kept >=1.8m apart.
-   - Shots 11-13 (Failed Try): Hero tries a smart plan, and it backfires!
-   - Shots 14-17 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper! Only set "buildingScale": 0.25 if buildings actually shrink.
-   - Shots 18-20 (Ending): Funny ironic closing line that loops cleanly.
-2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two consecutive shots match. Use roll (-7 or 7) on shock beats.
-3. Builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b) for townsfolk.
-4. Zero double-quotes inside dialogue lines. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
+Story, Voice & Cinematography Rules (STRICT):
+1. VOICE STYLE — CURIOUS TEENAGER SHARING A SECRET:
+   - Write every line in 1st-person ("I", "my", "me") like a curious teenager telling a spooky/weird true secret aloud (naturally, with complete sentences and contractions like "didn't", "couldn't", "wasn't").
+   - NEVER write choppy 3-word newspaper headlines like "Crowd screams backs" or "Keeper smirks declares"! Every line must sound natural when spoken out loud!
+2. 4-BEAT AUDIO HOOK + 6-BEAT STORY ARC (18-20 shots, ~60-80s total, 7-13 words per line):
+   - Shot 1 (The Weird Rule): ONLY Shot 1 begins with "In this town, ...". Show action IMMEDIATELY (never idle).
+   - Shot 2 (Mystery Blindspot): Reveal everybody saw/did something first except you (e.g., "Everybody saw it happening except me at first.").
+   - Shot 3 (Something Wrong): Show your version looked wrong or crept out the street (e.g., "Mine looked wrong from the very first second.").
+   - Shot 4 (The Pick / Stakes): Pull the viewer in to know why (e.g., "And somehow I was the only person it picked.").
+   - Shots 5-8 (World & Habit): Show a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT use plaza!) + secondary places (room, alley).
+   - Shots 9-12 (Villain Conflict): The keeper/villain abuses the rule while 2-4 characters react actively (>=1.8m apart).
+   - Shots 13-15 (Failed Try): I try a clever plan to outsmart him, and it backfires!
+   - Shots 16-20 (Twist & Payoff + Ending): An early detail/custom prop flips the rule on the keeper, ending on a crisp secret/ironic punchline. Only set "buildingScale": 0.25 if buildings actually shrink.
+3. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two consecutive shots match. Use roll (-7 or 7) on shock beats.
+4. Builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b) for townsfolk.
+5. Zero double-quotes inside dialogue lines. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
 }
 
 export function extractJson(text) {

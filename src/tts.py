@@ -10,6 +10,7 @@ async def synth(item):
         item["text"],
         item["voice"],
         rate=item.get("rate", "+0%"),
+        pitch=item.get("pitch", "+0Hz"),
         boundary="WordBoundary",
         connect_timeout=10,
         receive_timeout=20,

@@ -21,12 +21,13 @@ export async function synthesize(story, dir) {
   const voice = story.voice || {};
   const name = voice.name || 'en-US-BrianMultilingualNeural';
   const rate = voice.rate || '+8%';
+  const pitch = voice.pitch || '+0Hz';
   const manifestPath = path.join(dir, 'manifest.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : {};
 
   const items = story.shots.map((shot, i) => {
     const text = (shot.line || '').replace(/\*\*/g, '');
-    const key = hash(`${text}|${name}|${rate}`);
+    const key = hash(`${text}|${name}|${rate}|${pitch}`);
     const mp3 = path.join(dir, `line-${String(i).padStart(2, '0')}-${key}.mp3`);
     const json = mp3.replace(/\.mp3$/, '.json');
     const cached = manifest[i] && manifest[i].key === key && fs.existsSync(mp3) && fs.existsSync(json);
@@ -37,7 +38,7 @@ export async function synthesize(story, dir) {
   if (todo.length) {
     try {
       const payload = JSON.stringify(
-        todo.map((it) => ({ text: it.text, voice: name, rate, mp3: it.mp3 }))
+        todo.map((it) => ({ text: it.text, voice: name, rate, pitch, mp3: it.mp3 }))
       );
       const itemsFile = path.join(dir, 'items.json');
       fs.writeFileSync(itemsFile, payload);
