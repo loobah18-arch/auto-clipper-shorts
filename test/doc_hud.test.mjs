@@ -44,12 +44,21 @@ test('deriveHudState and selectEvidenceForTimeline avoid generic custom placehol
   assert.equal(notes.has(3), false, 'respects cooldown between cards');
 });
 
-test('Sculta prop resolver maps crime props cleanly and degrades safely when sculta-3d is absent locally', async () => {
+test('Sculta prop resolver maps crime props cleanly and compiles valid GLBs whenever sculta-3d is installed', async () => {
   assert.ok(SCULTA_PROP_RECIPES.vault_door && SCULTA_PROP_RECIPES.badge);
   assert.equal(resolveScultaPropKey('custom_clue', 'A torn police badge on the desk'), 'badge');
   assert.equal(resolveScultaPropKey('custom_watch', 'My partner watch stopped'), 'watch');
-  const assets = await buildScultaAssetsForStory({ shots: [{ line: 'Vault', props: { vault_door: { at: [0, 0, 0] } } }] });
-  assert.equal(typeof assets, 'object');
+  const sampleProps = Object.fromEntries(Object.keys(SCULTA_PROP_RECIPES).map((k) => [k, { at: [0, 0, 0] }]));
+  const assets = await buildScultaAssetsForStory({ shots: [{ line: 'Vault', props: sampleProps }] });
+  let hasSculta = false;
+  try { await import('sculta-3d'); hasSculta = true; } catch {}
+  if (hasSculta) {
+    for (const k of Object.keys(SCULTA_PROP_RECIPES)) {
+      assert.ok(assets[k] && assets[k].length > 100, `Sculta recipe '${k}' must compile cleanly to GLB`);
+    }
+  } else {
+    assert.equal(typeof assets, 'object');
+  }
 });
 
 test('selectCutawaysForTimeline and validateAndRepairStory enforce run verbs, bound props, and outdoor transitions', () => {

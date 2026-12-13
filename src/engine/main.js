@@ -449,7 +449,7 @@ async function loadScultaProps(propsMap, scultaAssets) {
       box3.getSize(sz);
       box3.getCenter(ctr);
       const maxDim = Math.max(0.01, sz.x, sz.y, sz.z);
-      const target = TARGET_SIZES[name] || 0.65;
+      const target = TARGET_SIZES[name] || 0.85;
       const sc = target / maxDim;
       const wrapper = new THREE.Group();
       model.position.set(-ctr.x * sc, -box3.min.y * sc, -ctr.z * sc);
