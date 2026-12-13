@@ -215,10 +215,17 @@ export function validateAndRepairStory(raw, seed = 7) {
     }
 
     const shotProps = {};
+    const actorPts = Object.values(shotCast).map((c) => c.at || [0, 0]);
     for (const [pName, pSpec] of Object.entries(s.props || {})) {
       const cleanProp = String(pName).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
       if (!validProp(cleanProp) || !pSpec || typeof pSpec !== 'object') continue;
-      const at = vec3(pSpec.at, [0, 0, 2]);
+      let at = vec3(pSpec.at, [2.1, 0, 1.5]);
+      // Prevent props from spawning directly inside a standing character.
+      for (const [ax, az] of actorPts) {
+        if (Math.hypot(at[0] - ax, at[2] - az) < 1.5 && at[1] < 2.2) {
+          at = [clamp(ax + (at[0] >= ax ? 2.1 : -2.1), -5, 5), at[1], at[2]];
+        }
+      }
       shotProps[cleanProp] = {
         at,
         ...(pSpec.from ? { from: vec3(pSpec.from, at) } : {}),
@@ -320,7 +327,7 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 }
 
 Story & Cinematography Rules (STRICT):
-1. Write 16 to 20 shots (~60-80s total) with a real 6-beat arc:
+1. Write 18 to 22 shots (~60-85s total) with a real 6-beat arc:
    - Shot 1 (Hook): Show the rule happening MID-ACTION immediately (someone running, jumping, falling, or a prop crashing — NOT standing still!), starting with "In this town, ...".
    - Shots 2-5 (Town Habit): Show 2 different places (e.g. "plaza" and "room" or "alley") showing how townsfolk deal with the rule.
    - Shots 6-9 (Conflict): The villain/keeper abuses the rule or pushes it too far.

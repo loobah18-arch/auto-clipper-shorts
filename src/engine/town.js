@@ -270,6 +270,9 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   }
   [[-8.5, -6.5, 1.05], [8.5, -6.8, 1.0], [-19, 3, 1.15], [17.5, 3.5, 1.1], [-4.5, 6.8, 0.9]].forEach(([x, z, s]) => tree(x, z, s));
 
+  const plazaFurniture = new THREE.Group();
+  root.add(plazaFurniture);
+
   function lamp(x, z) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -281,7 +284,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: '#fff6cf', emissive: '#ffe9a8', emissiveIntensity: theme === 'dusk' ? 2.0 : 0.6 }));
     bulb.position.set(0.8, 4.0, 0);
     g.add(bulb);
-    root.add(g);
+    plazaFurniture.add(g);
   }
   lamp(-5.2, 2.6); lamp(5.2, 3.4); lamp(-11.5, -7.5); lamp(11.5, -7.5);
 
@@ -293,7 +296,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     g.add(box(2, 0.12, 0.7, '#b1764c', 0, 0.55, 0, { material: wood }));
     g.add(box(2, 0.55, 0.12, '#b1764c', 0, 0.85, -0.3, { material: wood }));
     for (const sx of [-1, 1]) g.add(box(0.12, 0.55, 0.6, '#4a4f58', sx * 0.85, 0.28, 0));
-    root.add(g);
+    plazaFurniture.add(g);
   }
   bench(-3.4, 1.4, 0.1); bench(2.6, 1.2, -0.15);
 
@@ -308,7 +311,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
     g.position.set(x, 0, z);
     g.scale.setScalar(s);
-    root.add(g);
+    plazaFurniture.add(g);
   }
   [[-4.6, -7.2], [4.4, -7.6], [-10, 5], [13.5, 3.4], [-6.2, 3.2]].forEach(([x, z]) => bush(x, z, 0.9 + rng() * 0.3));
 
@@ -323,7 +326,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       b.position.set((rng() - 0.5) * 0.6, 0.62 + rng() * 0.12, (rng() - 0.5) * 0.6);
       g.add(b);
     }
-    root.add(g);
+    plazaFurniture.add(g);
   }
 
 
@@ -630,6 +633,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     const isAlley = curPlace === 'alley';
     roomSet.visible = isRoom;
     alleySet.visible = isAlley;
+    plazaFurniture.visible = !isRoom;
     extrasGroup.visible = !isRoom && curLighting !== 'space';
   }
   function setEnv(next = {}) {
