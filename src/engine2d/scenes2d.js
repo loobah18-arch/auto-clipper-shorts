@@ -185,7 +185,7 @@ export function drawScene2D(ctx, w, h, env = {}, t = 0, variant = 0) {
           ctx.strokeRect(x + shift * 0.4, y, 42 * unit, 28 * unit);
         }
       }
-      const vx = w * 0.5 + shift * 0.6, vy = h * 0.31, vr = w * 0.20;
+      const vx = w * 0.24 + shift * 0.35, vy = h * 0.28, vr = w * 0.17;
       ctx.fillStyle = '#475569';
       ctx.beginPath(); ctx.arc(vx, vy, vr, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#090d16'; ctx.lineWidth = 6 * unit; ctx.stroke();

@@ -4,13 +4,38 @@ export const FLOOR_PROPS_2D = new Set([
   'tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block',
   'car', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv',
   'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade',
+  'rope', 'glass', 'painting', 'alarm', 'drill', 'raft',
 ]);
 
-export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t = 0, stageW = 540, stageH = 960 }) {
+// Resolves unknown or AI-invented prop keys cleanly onto concrete illustrated objects.
+export function resolvePropName2D(name = '', line = '') {
+  const n = String(name).toLowerCase();
+  const l = String(line).toLowerCase();
+  const known = [
+    'flashlight', 'walkie_talkie', 'phone', 'handcuffs', 'vault_door', 'clock',
+    'stopwatch', 'diamond', 'evidence_file', 'briefcase', 'money_stack', 'key',
+    'magnifying_glass', 'police_car', 'car', 'caution_tape', 'cctv', 'badge',
+    'watch', 'rope', 'painting', 'spoon', 'note', 'glass', 'parachute', 'plane',
+    'raft', 'alarm', 'lock', 'uniform', 'dna', 'sandwich', 'drill',
+  ];
+  if (known.includes(n)) return n;
+  if (/badge|shield/.test(n) || /badge/.test(l)) return 'badge';
+  if (/watch/.test(n) || /watch/.test(l)) return 'watch';
+  if (/glass|crystal|shard|pigment/.test(n) || /broken glass|pigment|glass/.test(l)) return 'glass';
+  if (/rope|cord|tie/.test(n) || /rope|bound|tied/.test(l)) return 'rope';
+  if (/paint|canvas|frame|art/.test(n) || /painting|canvas|art/.test(l)) return 'painting';
+  if (/uniform|coat|cloth|sleeve/.test(n) || /uniform|torn piece/.test(l)) return 'uniform';
+  if (/spoon|tool/.test(n)) return 'spoon';
+  if (/note|cipher|letter|poem/.test(n)) return 'note';
+  if (/radio|walkie/.test(n)) return 'walkie_talkie';
+  return 'evidence_file';
+}
+
+export function drawProp2D(ctx, rawName, { x, y, scale = 1, rot = 0, facing = 1, t = 0, stageW = 540, stageH = 960, line = '' }) {
+  const name = resolvePropName2D(rawName, line);
   const lw = Math.max(1.8, 2.8 * scale);
   ctx.save();
 
-  // Wall/ceiling mounted props don't float awkwardly beside hands or floor center
   if (name === 'cctv') {
     const mountX = stageW * 0.86;
     const mountY = stageH * 0.27;
@@ -18,7 +43,6 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
     ctx.scale(scale, scale);
     ctx.lineWidth = lw / scale;
     ctx.strokeStyle = INK;
-    // Volumetric crimson scan cone sweeping gently
     const sweep = 0.25 + Math.sin(t * 2.1) * 0.18;
     ctx.save();
     ctx.rotate(sweep);
@@ -33,7 +57,6 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    // Wall bracket + camera housing
     ctx.fillStyle = '#334155';
     ctx.fillRect(6, -6, 26, 8); ctx.strokeRect(6, -6, 26, 8);
     ctx.fillStyle = '#e2e8f0';
@@ -75,7 +98,6 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       break;
     }
     case 'walkie_talkie': {
-      // Dark radio housing + tall whip antenna + pulsing green TX light
       ctx.fillStyle = '#1e293b';
       ctx.beginPath(); ctx.roundRect(-11, -14, 22, 34, 4); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
@@ -84,6 +106,80 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       ctx.fillRect(-7, -8, 14, 10);
       ctx.fillStyle = Math.sin(t * 9) > 0 ? '#22c55e' : '#14532d';
       ctx.beginPath(); ctx.arc(-4, -11, 2.5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'badge': {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(14, -12);
+      ctx.lineTo(12, 8);
+      ctx.lineTo(0, 18);
+      ctx.lineTo(-12, 8);
+      ctx.lineTo(-14, -12);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath(); ctx.arc(0, -1, 5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'watch': {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-5, -20, 10, 40); ctx.strokeRect(-5, -20, 10, 40);
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -7); ctx.moveTo(0, 0); ctx.lineTo(5, 3); ctx.stroke();
+      break;
+    }
+    case 'glass': {
+      ctx.fillStyle = 'rgba(147, 197, 253, 0.8)';
+      for (const [dx, dy, s] of [[-12, 2, 1], [4, -4, 0.9], [14, 4, 0.7]]) {
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 12 * s);
+        ctx.lineTo(dx + 10 * s, dy + 6 * s);
+        ctx.lineTo(dx - 8 * s, dy + 8 * s);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      break;
+    }
+    case 'rope': {
+      ctx.strokeStyle = '#b45309'; ctx.lineWidth = 5;
+      for (const dy of [-5, 0, 5]) {
+        ctx.beginPath(); ctx.ellipse(0, dy, 18, 6, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      break;
+    }
+    case 'uniform': {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.moveTo(-16, -12); ctx.lineTo(14, -14); ctx.lineTo(18, 8); ctx.lineTo(2, 16); ctx.lineTo(-14, 12);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#facc15'; ctx.fillRect(-10, -4, 18, 5);
+      break;
+    }
+    case 'painting': {
+      ctx.fillStyle = '#d4a72c';
+      ctx.fillRect(-20, -24, 40, 48); ctx.strokeRect(-20, -24, 40, 48);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-14, -18, 28, 36);
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-12, -16); ctx.lineTo(12, 16); ctx.stroke();
+      break;
+    }
+    case 'spoon': {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.ellipse(10, -4, 9, 6, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(-18, 12); ctx.stroke();
+      break;
+    }
+    case 'note': {
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-14, -18, 28, 36); ctx.strokeRect(-14, -18, 28, 36);
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(9, -8); ctx.moveTo(-9, 0); ctx.lineTo(6, 0); ctx.moveTo(-9, 8); ctx.lineTo(9, 8); ctx.stroke();
       break;
     }
     case 'phone': {
@@ -145,10 +241,13 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
     case 'briefcase':
     case 'money_stack': {
       const isMoney = name === 'money_stack';
+      // Ground shadow under stack
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(0, 15, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = isMoney ? '#16a34a' : '#78350f';
-      ctx.beginPath(); ctx.roundRect(-20, -14, 40, 28, 5); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-20, -12, 40, 26, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = isMoney ? '#dcfce7' : '#d4a72c';
-      ctx.fillRect(-4, -14, 8, 28);
+      ctx.fillRect(-4, -12, 8, 26);
       break;
     }
     case 'key': {
@@ -196,12 +295,11 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       break;
     }
     default: {
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath(); ctx.roundRect(-14, -14, 28, 28, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#111827';
-      ctx.font = 'bold 14px system-ui, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('•', 0, 1);
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath(); ctx.roundRect(-14, -18, 28, 36, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-8, -10, 16, 4);
+      ctx.fillRect(-8, -2, 12, 4);
     }
   }
   ctx.restore();

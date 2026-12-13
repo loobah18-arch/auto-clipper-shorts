@@ -39,13 +39,12 @@ function drawHairBack(ctx, style, col, r, lw) {
   }
 }
 
-// Keep all hats/brims above -0.40 * r so eyes and eyebrows always stay clearly visible.
+// Keep all hats and brims cleanly above -0.40 * r so eyes and eyebrows always stay visible.
 function drawHairFront(ctx, style, col, r, lw, facing = 1) {
   if (style === 'cap') {
     ctx.beginPath();
     ctx.arc(0, -r * 0.44, r * 0.96, Math.PI, 0);
     strokeFill(ctx, col, lw);
-    // Clean upper forehead cap visor above the brow line
     const brimX = facing > 0 ? -r * 0.25 : -r * 1.32;
     ctx.beginPath();
     ctx.roundRect(brimX, -r * 0.56, r * 1.56, r * 0.19, r * 0.09);
@@ -191,6 +190,7 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
     t = 0,
     phase = 0,
     moving = false,
+    bound = false,
   } = state;
 
   const s = scale * clamp(Number(def.height) || 1, 0.45, 2.5);
@@ -202,32 +202,33 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
   const p = t + phase;
   const facing = Math.sin(yaw) >= -0.05 ? 1 : -1;
 
-  // Natural pose offsets (in px relative to shoulder/hip without awkward crossing)
+  // Both shoulders sit at +/-29*s (outside torso half-width 25*s), so default hands sit outward cleanly (+/-42*s) and BOTH hands are ALWAYS visible!
   let bobY = Math.sin(p * 2.1) * 2.5 * s;
   let lean = 0;
   let legL = -11 * s;
   let legR = 11 * s;
   let liftL = 0;
   let liftR = 0;
-  let armLX = -22 * s;
+  let armLX = -42 * s;
   let armLY = 40 * s;
-  let armRX = 22 * s;
+  let armRX = 42 * s;
   let armRY = 40 * s;
   let crouch = 0;
 
-  const gait = anim === 'walk' || anim === 'run' || anim === 'sneak' || moving;
-  if (anim === 'run') {
-    const w = Math.sin(p * 10.5);
-    legL = -10 * s + w * 24 * s;
-    legR = 10 * s - w * 24 * s;
-    liftL = Math.max(0, w) * 9 * s;
-    liftR = Math.max(0, -w) * 9 * s;
-    bobY = -Math.abs(w) * 9 * s;
-    lean = 0.09 * facing;
-    armLX = -24 * s - w * 22 * s;
-    armRX = 24 * s + w * 22 * s;
-    armLY = 30 * s;
-    armRY = 30 * s;
+  const isRunning = anim === 'run';
+  const gait = anim === 'walk' || isRunning || anim === 'sneak' || moving;
+  if (isRunning) {
+    const w = Math.sin(p * 12.5);
+    legL = -10 * s + w * 28 * s;
+    legR = 10 * s - w * 28 * s;
+    liftL = Math.max(0, w) * 12 * s;
+    liftR = Math.max(0, -w) * 12 * s;
+    bobY = -Math.abs(w) * 11 * s;
+    lean = 0.14 * facing;
+    armLX = -44 * s - w * 18 * s;
+    armRX = 44 * s + w * 18 * s;
+    armLY = 26 * s + w * 12 * s;
+    armRY = 26 * s - w * 12 * s;
   } else if (anim === 'sneak') {
     const w = Math.sin(p * 4.8);
     crouch = 9 * s;
@@ -236,50 +237,64 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
     legR = 10 * s - w * 14 * s;
     liftL = Math.max(0, w) * 5 * s;
     liftR = Math.max(0, -w) * 5 * s;
-    armLX = -26 * s; armLY = 26 * s;
-    armRX = facing * 34 * s; armRY = 22 * s;
+    armLX = -44 * s; armLY = 28 * s;
+    armRX = 44 * s; armRY = 24 * s;
   } else if (gait) {
-    const w = Math.sin(p * 6.8);
-    legL = -11 * s + w * 18 * s;
-    legR = 11 * s - w * 18 * s;
-    liftL = Math.max(0, w) * 6 * s;
-    liftR = Math.max(0, -w) * 6 * s;
+    const w = Math.sin(p * 7.2);
+    legL = -11 * s + w * 19 * s;
+    legR = 11 * s - w * 19 * s;
+    liftL = Math.max(0, w) * 6.5 * s;
+    liftR = Math.max(0, -w) * 6.5 * s;
     bobY = -Math.abs(w) * 5 * s;
     lean = 0.04 * facing;
-    armLX = -22 * s - w * 16 * s;
-    armRX = 22 * s + w * 16 * s;
-    armLY = 36 * s;
-    armRY = 36 * s;
+    armLX = -42 * s - w * 12 * s;
+    armRX = 42 * s + w * 12 * s;
+    armLY = 36 * s + w * 8 * s;
+    armRY = 36 * s - w * 8 * s;
   } else if (anim === 'point') {
-    armLX = -20 * s; armLY = 38 * s;
-    armRX = facing * 58 * s; armRY = 6 * s;
+    armLX = -40 * s; armLY = 40 * s;
+    armRX = 62 * s; armRY = 10 * s;
   } else if (anim === 'cheer' || anim === 'wave') {
-    armLX = -34 * s; armLY = -12 * s + Math.sin(p * 7) * 8 * s;
-    armRX = 34 * s; armRY = -12 * s + Math.cos(p * 7) * 8 * s;
+    armLX = -46 * s; armLY = -12 * s + Math.sin(p * 7) * 8 * s;
+    armRX = 46 * s; armRY = -12 * s + Math.cos(p * 7) * 8 * s;
     bobY = -Math.abs(Math.sin(p * 6.5)) * 8 * s;
   } else if (anim === 'cower' || anim === 'cry') {
     crouch = 8 * s;
-    // Protective chest-level raised hands (never rigid upright antennae!)
-    armLX = -14 * s; armLY = 6 * s;
-    armRX = 14 * s; armRY = 6 * s;
+    armLX = -38 * s; armLY = 10 * s;
+    armRX = 38 * s; armRY = 10 * s;
     bobY = Math.sin(p * 16) * 2 * s;
   } else if (anim === 'shrug') {
-    armLX = -40 * s; armLY = 20 * s;
-    armRX = 40 * s; armRY = 20 * s;
+    armLX = -50 * s; armLY = 18 * s;
+    armRX = 50 * s; armRY = 18 * s;
   } else if (anim === 'sit') {
     crouch = 22 * s;
     legL = -10 * s + facing * 18 * s;
     legR = 10 * s + facing * 18 * s;
   } else if (talking) {
-    const g = Math.sin(p * 7.2);
+    const g = Math.sin(p * 6.8);
     bobY -= Math.abs(g) * 3 * s;
-    armLX = -26 * s + g * 8 * s;
-    armLY = 26 * s - Math.abs(g) * 8 * s;
-    armRX = facing * 34 * s - g * 8 * s;
-    armRY = 20 * s + g * 8 * s;
+    armLX = -42 * s - Math.abs(g) * 6 * s;
+    armLY = 34 * s - Math.abs(g) * 10 * s;
+    armRX = 44 * s + Math.abs(g) * 6 * s;
+    armRY = 26 * s + g * 10 * s;
   }
 
   ctx.save();
+  // Speed streaks behind running characters so sprints pop immediately
+  if (isRunning) {
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.lineWidth = 2.5 * s;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const sy = floorY - (28 + i * 36) * s;
+      const sx = screenX - facing * (34 + ((t * 120 + i * 19) % 35)) * s;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - facing * (26 + (i % 2) * 14) * s, sy);
+      ctx.stroke();
+    }
+  }
+
   ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
   ctx.beginPath();
   ctx.ellipse(screenX, floorY, 40 * s, 10 * s, 0, 0, Math.PI * 2);
@@ -312,7 +327,7 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
     const lx = hipX + hipOffX;
     const footX = hipX + footOffset;
     const footY = floorY - 6 * s - footLift;
-    drawLimb(ctx, lx, hipY, footX, footY, 21 * s, pants, lw);
+    drawLimb(ctx, lx, hipY, footX, footY, 20 * s, pants, lw);
     ctx.beginPath();
     ctx.roundRect(footX - 13 * s, footY - 8 * s, 30 * s, 14 * s, 6 * s);
     strokeFill(ctx, shoeCol, lw);
@@ -322,21 +337,23 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
   drawLeg(-11 * s, legL, liftL);
   drawLeg(11 * s, legR, liftR);
 
-  // Back arm
+  // Left arm & visible left hand extending clearly outside torso
   const lHandX = shoulderX + armLX;
   const lHandY = shoulderY + armLY;
-  drawLimb(ctx, shoulderX - 18 * s, shoulderY + 8 * s, lHandX, lHandY, 17 * s, shirt, lw);
-  ctx.beginPath(); ctx.arc(lHandX, lHandY, 9 * s, 0, Math.PI * 2); strokeFill(ctx, skin, lw * 0.9);
+  drawLimb(ctx, shoulderX - 27 * s, shoulderY + 10 * s, lHandX, lHandY, 16 * s, shirt, lw);
+  ctx.beginPath(); ctx.arc(lHandX, lHandY, 9.5 * s, 0, Math.PI * 2); strokeFill(ctx, skin, lw * 0.9);
 
-  // Torso
+  // Torso (patterns clipped inside rounded silhouette so no square corners peek out)
   ctx.save();
   ctx.translate(hipX, hipY);
   ctx.rotate(lean);
   ctx.beginPath();
-  ctx.roundRect(-27 * s, -74 * s, 54 * s, 76 * s, 14 * s);
+  ctx.roundRect(-25 * s, -74 * s, 50 * s, 76 * s, 14 * s);
   strokeFill(ctx, shirt, lw);
+  ctx.save();
+  ctx.clip();
   ctx.fillStyle = 'rgba(0,0,0,0.16)';
-  ctx.beginPath(); ctx.roundRect(-25 * s, -72 * s, 16 * s, 72 * s, 10 * s); ctx.fill();
+  ctx.fillRect(-25 * s, -74 * s, 14 * s, 76 * s);
 
   const topKind = def.topKind || (def.jacket ? 'suit' : 'hoodie');
   if (def.jacket || topKind === 'suit') {
@@ -350,8 +367,22 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
     ctx.moveTo(7 * s, -70 * s); ctx.lineTo(7 * s, -46 * s); ctx.stroke();
   } else if (topKind === 'vest') {
     ctx.fillStyle = def.accent || '#f59e0b';
-    ctx.fillRect(-25 * s, -70 * s, 16 * s, 68 * s);
-    ctx.fillRect(9 * s, -70 * s, 16 * s, 68 * s);
+    ctx.fillRect(-25 * s, -74 * s, 14 * s, 76 * s);
+    ctx.fillRect(11 * s, -74 * s, 14 * s, 76 * s);
+  } else if (topKind === 'stripes') {
+    ctx.fillStyle = def.accent || '#f8fafc';
+    for (const sy of [-58 * s, -40 * s, -22 * s]) ctx.fillRect(-25 * s, sy, 50 * s, 7 * s);
+  }
+  ctx.restore();
+  // Re-stroke torso outer ink edge cleanly over clipped vest/stripes
+  ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke();
+
+  if (bound) {
+    // Coiled rope wrapped around torso when narrator mentions being tied/bound
+    ctx.strokeStyle = '#c28b4e'; ctx.lineWidth = 4.5 * s;
+    for (const ry of [-44 * s, -34 * s, -24 * s]) {
+      ctx.beginPath(); ctx.moveTo(-26 * s, ry); ctx.lineTo(26 * s, ry + 3 * s); ctx.stroke();
+    }
   }
   ctx.restore();
 
@@ -384,12 +415,12 @@ export function drawCharacter2D(ctx, def = {}, state = {}) {
   }
   ctx.restore();
 
-  // Front hand (prop mount point)
+  // Right arm & visible right hand extending cleanly outside torso
   const rHandX = shoulderX + armRX;
   const rHandY = shoulderY + armRY;
-  drawLimb(ctx, shoulderX + 18 * s, shoulderY + 8 * s, rHandX, rHandY, 17 * s, shirt, lw);
+  drawLimb(ctx, shoulderX + 27 * s, shoulderY + 10 * s, rHandX, rHandY, 16 * s, shirt, lw);
   ctx.beginPath(); ctx.arc(rHandX, rHandY, 9.5 * s, 0, Math.PI * 2); strokeFill(ctx, skin, lw * 0.9);
   ctx.restore();
 
-  return { handX: rHandX, handY: rHandY, headX, headY, facing, s };
+  return { handX: rHandX, handY: rHandY, lHandX, lHandY, headX, headY, facing, s };
 }

@@ -1,3 +1,5 @@
+import { resolvePropName2D } from './props2d.js';
+
 const TANGIBLE_CLUE_RE = /\b(fingerprint|dna|swab|cipher|code|badge|tape|cctv|watch|ransom|diamond|key|tunnel|spoon|note|letter|flashlight)\b/i;
 
 function formatTimecode(t = 0) {
@@ -13,21 +15,26 @@ export function selectEvidenceForTimeline(shots = [], cutaways = new Map()) {
   const notes = new Map();
   const seen = new Set();
   let lastT = -99;
-  for (let i = 2; i < shots.length; i++) {
-    if (cutaways.has(i)) continue; // don't compete with full-screen documentary cutaways
+  for (let i = 0; i < shots.length; i++) {
     const sh = shots[i];
+    const idx = sh.index ?? i;
+    if (idx < 2 || cutaways.has(idx)) continue;
     if ((sh.start || 0) - lastT < 8.5) continue;
     const props = Object.entries(sh.props || {}).filter(([, p]) => p && p.show !== false).map(([n]) => n);
     let label = '';
     if (props[0]) {
-      label = props[0].replace(/_/g, ' ').toUpperCase();
-    } else {
+      const resolved = resolvePropName2D(props[0], sh.line || '');
+      if (resolved !== 'evidence_file' || !/^custom_/i.test(props[0])) {
+        label = resolved.replace(/_/g, ' ').toUpperCase();
+      }
+    }
+    if (!label) {
       const m = String(sh.line || '').match(TANGIBLE_CLUE_RE);
       if (m) label = m[1].toUpperCase();
     }
     if (label && !seen.has(label)) {
       seen.add(label);
-      notes.set(i, label);
+      notes.set(idx, label);
       lastT = sh.start || 0;
       if (notes.size >= 4) break;
     }

@@ -284,8 +284,20 @@ export function validateAndRepairStory(raw, seed = 7) {
       shotCast[who] = { at: start[who], yaw: 0, anim: i === 0 ? 'run' : pickLiveAnim(cast[who].face, i), face: cast[who].face };
     }
     const freezeLine = /\b(froze|frozen|statue|still|never moved)\b/i.test(line);
-    for (const [name, cSpec] of Object.entries(shotCast)) {
-      if (cSpec.anim === 'idle' && !freezeLine) {
+    const runLine = /\b(ran|run|running|sprint|sprinted|sprinting|dash|dashed|rushed|bolted|fled|chased)\b/i.test(line);
+    const groupRunLine = /\b(we|they|everyone|everybody|crowd|police|guards|officers)\s+(ran|sprinted|dashed|rushed|bolted|fled)\b/i.test(line);
+    const sneakLine = !runLine && /\b(crept|tiptoed|snuck|slipped|ducked|stayed unseen)\b/i.test(line);
+    const entriesCast = Object.entries(shotCast);
+    for (const [name, cSpec] of entriesCast) {
+      if (runLine && (name === 'hero' || groupRunLine || entriesCast.length === 1)) {
+        cSpec.anim = 'run';
+        if (!cSpec.from) {
+          cSpec.from = [clamp(cSpec.at[0] - 1.8, -6, 6), cSpec.at[1]];
+          cSpec.at = [clamp(cSpec.at[0] + 1.4, -6, 6), cSpec.at[1]];
+        }
+      } else if (sneakLine && cSpec.anim === 'idle') {
+        cSpec.anim = 'sneak';
+      } else if (cSpec.anim === 'idle' && !freezeLine) {
         cSpec.anim = pickLiveAnim(cSpec.face, i);
       }
     }
