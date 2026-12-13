@@ -6,9 +6,44 @@ export const FLOOR_PROPS_2D = new Set([
   'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade',
 ]);
 
-export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t = 0 }) {
+export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t = 0, stageW = 540, stageH = 960 }) {
   const lw = Math.max(1.8, 2.8 * scale);
   ctx.save();
+
+  // Wall/ceiling mounted props don't float awkwardly beside hands or floor center
+  if (name === 'cctv') {
+    const mountX = stageW * 0.86;
+    const mountY = stageH * 0.27;
+    ctx.translate(mountX, mountY);
+    ctx.scale(scale, scale);
+    ctx.lineWidth = lw / scale;
+    ctx.strokeStyle = INK;
+    // Volumetric crimson scan cone sweeping gently
+    const sweep = 0.25 + Math.sin(t * 2.1) * 0.18;
+    ctx.save();
+    ctx.rotate(sweep);
+    const cg = ctx.createLinearGradient(0, 0, -240, 220);
+    cg.addColorStop(0, 'rgba(239, 68, 68, 0.34)');
+    cg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(-14, 4);
+    ctx.lineTo(-240, 140);
+    ctx.lineTo(-180, 250);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // Wall bracket + camera housing
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(6, -6, 26, 8); ctx.strokeRect(6, -6, 26, 8);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.roundRect(-24, -10, 34, 18, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = Math.sin(t * 6) > 0 ? '#ef4444' : '#7f1d1d';
+    ctx.beginPath(); ctx.arc(-15, -1, 3.8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.scale(scale, scale);
@@ -19,7 +54,6 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
 
   switch (name) {
     case 'flashlight': {
-      // Cast volumetric beam cone
       ctx.save();
       const bx = facing * 14;
       const g = ctx.createLinearGradient(bx, 0, bx + facing * 240, 0);
@@ -34,11 +68,56 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       ctx.closePath();
       ctx.fill();
       ctx.restore();
-
       ctx.fillStyle = '#334155';
       ctx.beginPath(); ctx.roundRect(-14, -7, 26, 14, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fde047';
       ctx.beginPath(); ctx.roundRect(facing > 0 ? 10 : -20, -9, 10, 18, 3); ctx.fill(); ctx.stroke();
+      break;
+    }
+    case 'walkie_talkie': {
+      // Dark radio housing + tall whip antenna + pulsing green TX light
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.roundRect(-11, -14, 22, 34, 4); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(6, -14); ctx.lineTo(6, -32); ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-7, -8, 14, 10);
+      ctx.fillStyle = Math.sin(t * 9) > 0 ? '#22c55e' : '#14532d';
+      ctx.beginPath(); ctx.arc(-4, -11, 2.5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'phone': {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.roundRect(-10, -18, 20, 34, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-7, -14, 14, 24);
+      break;
+    }
+    case 'handcuffs': {
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(-13, 0, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(13, 0, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.stroke();
+      break;
+    }
+    case 'vault_door': {
+      ctx.fillStyle = '#475569';
+      ctx.beginPath(); ctx.arc(0, -12, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, -12, 22, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + t * 0.4;
+        ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(Math.cos(a) * 20, -12 + Math.sin(a) * 20); ctx.stroke();
+      }
+      break;
+    }
+    case 'clock':
+    case 'stopwatch': {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -11); ctx.moveTo(0, 0); ctx.lineTo(9, 4); ctx.stroke();
       break;
     }
     case 'diamond': {
@@ -86,17 +165,19 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       ctx.beginPath(); ctx.arc(-2, -2, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       break;
     }
-    case 'police_car': {
-      ctx.fillStyle = '#0f172a';
+    case 'police_car':
+    case 'car': {
+      ctx.fillStyle = name === 'police_car' ? '#0f172a' : '#dc2626';
       ctx.beginPath(); ctx.roundRect(-55, -24, 110, 36, 10); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-18, -22, 36, 32);
-      // Red/Blue siren glow
-      const redOn = Math.sin(t * 14) > 0;
-      ctx.fillStyle = redOn ? '#ef4444' : '#3b82f6';
-      ctx.beginPath(); ctx.arc(-6, -30, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = redOn ? '#3b82f6' : '#ef4444';
-      ctx.beginPath(); ctx.arc(6, -30, 7, 0, Math.PI * 2); ctx.fill();
+      if (name === 'police_car') {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-18, -22, 36, 32);
+        const redOn = Math.sin(t * 14) > 0;
+        ctx.fillStyle = redOn ? '#ef4444' : '#3b82f6';
+        ctx.beginPath(); ctx.arc(-6, -30, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = redOn ? '#3b82f6' : '#ef4444';
+        ctx.beginPath(); ctx.arc(6, -30, 7, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = '#1e293b';
       ctx.beginPath(); ctx.arc(-32, 14, 12, 0, Math.PI * 2); ctx.arc(32, 14, 12, 0, Math.PI * 2); ctx.fill();
       break;
@@ -114,21 +195,13 @@ export function drawProp2D(ctx, name, { x, y, scale = 1, rot = 0, facing = 1, t 
       ctx.restore();
       break;
     }
-    case 'cctv': {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath(); ctx.roundRect(-18, -10, 32, 18, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = Math.sin(t * 6) > 0 ? '#ef4444' : '#7f1d1d';
-      ctx.beginPath(); ctx.arc(8, -2, 3.5, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
     default: {
-      // Clean amber crime clue token for generic props
       ctx.fillStyle = '#f59e0b';
-      ctx.beginPath(); ctx.roundRect(-16, -16, 32, 32, 8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-14, -14, 28, 28, 6); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#111827';
-      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('!', 0, 1);
+      ctx.fillText('•', 0, 1);
     }
   }
   ctx.restore();

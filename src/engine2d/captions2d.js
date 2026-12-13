@@ -45,11 +45,11 @@ export function drawCaptions2D(ctx, w, h, words = [], pop = 1) {
       if (word.active) ctx.scale(hot ? 1.1 : 1.05, hot ? 1.1 : 1.05);
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
-      ctx.lineWidth = size * 0.18;
+      ctx.lineWidth = size * 0.17;
       ctx.strokeStyle = '#110d09';
-      ctx.fillStyle = word.active ? (hot ? '#ff5757' : '#ffd21f') : (hot ? '#ffe3b3' : '#ffffff');
-      ctx.shadowColor = word.active && hot ? 'rgba(239,68,68,0.65)' : 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = size * 0.22;
+      ctx.fillStyle = word.active ? (hot ? '#ff5c5c' : '#ffd21f') : (hot ? '#ffe3b3' : '#ffffff');
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = size * 0.16;
       ctx.shadowOffsetY = size * 0.05;
       const text = word.text.toUpperCase();
       ctx.strokeText(text, 0, 0);

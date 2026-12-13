@@ -84,12 +84,12 @@ function drawSkyline(ctx, w, horizonY, dark, t) {
   ctx.restore();
 }
 
-export function drawScene2D(ctx, w, h, env = {}, t = 0) {
+export function drawScene2D(ctx, w, h, env = {}, t = 0, variant = 0) {
   const lighting = env.lighting || 'morning';
   const place = env.place || 'plaza';
   const dark = lighting === 'night' || lighting === 'space' || lighting === 'redalert';
   const sky = SKY_MODES[lighting] || SKY_MODES.morning;
-  const horizonY = h * 0.54;
+  const horizonY = h * 0.50;
   const unit = w / 540;
 
   // 1. Sky / wall base gradient (overscanned to stay covered during shake & Dutch roll)
@@ -115,125 +115,135 @@ export function drawScene2D(ctx, w, h, env = {}, t = 0) {
   // 2. Place-specific backdrop + floor
   ctx.save();
   if (place === 'museum') {
-    // Arched museum gallery wall
+    const v = Math.abs(Math.floor(variant)) % 3;
     const wg = ctx.createLinearGradient(0, 0, 0, horizonY);
     wg.addColorStop(0, dark ? '#1a1625' : '#2d2638');
     wg.addColorStop(1, dark ? '#2a2238' : '#4a3d5a');
     ctx.fillStyle = wg;
-    ctx.fillRect(0, 0, w, horizonY);
-    // Gold empty frames (stolen masterpieces cue!)
-    for (let i = 0; i < 3; i++) {
-      const fx = w * (0.14 + i * 0.28);
-      const fy = h * 0.16;
-      const fw = w * 0.19;
-      const fh = h * 0.22;
-      ctx.fillStyle = '#0f0c14';
-      ctx.fillRect(fx, fy, fw, fh);
-      ctx.strokeStyle = '#d4a72c';
-      ctx.lineWidth = 6 * unit;
-      ctx.strokeRect(fx, fy, fw, fh);
-      // Cut canvas slit marks
-      ctx.strokeStyle = '#991b1b';
-      ctx.lineWidth = 2 * unit;
-      ctx.beginPath(); ctx.moveTo(fx + 10 * unit, fy + 10 * unit); ctx.lineTo(fx + fw - 10 * unit, fy + fh - 12 * unit); ctx.stroke();
-      drawSpotCone(ctx, fx + fw / 2, h * 0.04, fw * 1.4, h * 0.44, 'rgba(254, 243, 199, 0.11)');
+    ctx.fillRect(-padX, 0, w + padX * 2, horizonY);
+
+    if (v === 0) {
+      // Gallery wall with 3 slashed gold frames
+      for (let i = 0; i < 3; i++) {
+        const fx = w * (0.14 + i * 0.28), fy = h * 0.14, fw = w * 0.19, fh = h * 0.21;
+        ctx.fillStyle = '#0f0c14'; ctx.fillRect(fx, fy, fw, fh);
+        ctx.strokeStyle = '#d4a72c'; ctx.lineWidth = 6 * unit; ctx.strokeRect(fx, fy, fw, fh);
+        ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 2 * unit;
+        ctx.beginPath(); ctx.moveTo(fx + 10 * unit, fy + 10 * unit); ctx.lineTo(fx + fw - 10 * unit, fy + fh - 12 * unit); ctx.stroke();
+        drawSpotCone(ctx, fx + fw / 2, h * 0.04, fw * 1.4, h * 0.44, 'rgba(254, 243, 199, 0.11)');
+      }
+    } else if (v === 1) {
+      // Display pedestal gallery wing
+      for (const px of [w * 0.24, w * 0.76]) {
+        ctx.fillStyle = '#3b334f';
+        ctx.fillRect(px - 28 * unit, horizonY - 82 * unit, 56 * unit, 82 * unit);
+        ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 2 * unit;
+        ctx.strokeRect(px - 24 * unit, horizonY - 128 * unit, 48 * unit, 46 * unit);
+        drawSpotCone(ctx, px, h * 0.06, 95 * unit, h * 0.44, 'rgba(186, 230, 253, 0.13)');
+      }
+      ctx.fillStyle = '#181424';
+      ctx.fillRect(w * 0.43, horizonY - 138 * unit, w * 0.14, 138 * unit);
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 3 * unit;
+      ctx.strokeRect(w * 0.43, horizonY - 138 * unit, w * 0.14, 138 * unit);
+    } else {
+      // Tall marble column hall & security archway
+      for (const cx of [w * 0.15, w * 0.85]) {
+        ctx.fillStyle = '#423957';
+        ctx.fillRect(cx - 20 * unit, h * 0.04, 40 * unit, horizonY - h * 0.04);
+      }
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(w * 0.44, h * 0.13, w * 0.12, 22 * unit);
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = `700 ${Math.round(11 * unit)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.fillText('EXIT', w * 0.5, h * 0.145);
+      drawSpotCone(ctx, w * 0.5, h * 0.16, w * 0.38, h * 0.34, 'rgba(239, 68, 68, 0.09)');
     }
-    // Marble floor perspective
+
     const fg = ctx.createLinearGradient(0, horizonY, 0, h);
-    fg.addColorStop(0, '#33293f');
-    fg.addColorStop(1, '#15101c');
-    ctx.fillStyle = fg;
-    ctx.fillRect(0, horizonY, w, h - horizonY);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 2 * unit;
+    fg.addColorStop(0, '#33293f'); fg.addColorStop(1, '#15101c');
+    ctx.fillStyle = fg; ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 2 * unit;
     for (let i = -4; i <= 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5 + i * w * 0.1, horizonY);
-      ctx.lineTo(w * 0.5 + i * w * 0.34, h);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(w * 0.5 + i * w * 0.1, horizonY); ctx.lineTo(w * 0.5 + i * w * 0.34, h); ctx.stroke();
     }
-    // Red velvet stanchion rope line
-    ctx.strokeStyle = '#b91c1c';
-    ctx.lineWidth = 5 * unit;
+    ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 4.5 * unit;
     ctx.beginPath();
-    ctx.moveTo(w * 0.05, horizonY + 12 * unit);
-    ctx.quadraticCurveTo(w * 0.28, horizonY + 34 * unit, w * 0.5, horizonY + 12 * unit);
-    ctx.quadraticCurveTo(w * 0.72, horizonY + 34 * unit, w * 0.95, horizonY + 12 * unit);
+    ctx.moveTo(-padX, horizonY + 12 * unit);
+    ctx.quadraticCurveTo(w * 0.28, horizonY + 32 * unit, w * 0.5, horizonY + 12 * unit);
+    ctx.quadraticCurveTo(w * 0.72, horizonY + 32 * unit, w + padX, horizonY + 12 * unit);
     ctx.stroke();
   } else if (place === 'vault') {
-    const wg = ctx.createLinearGradient(0, 0, 0, horizonY);
-    wg.addColorStop(0, '#0f172a');
-    wg.addColorStop(1, '#1e293b');
-    ctx.fillStyle = wg;
-    ctx.fillRect(0, 0, w, horizonY);
-    // Steel deposit boxes grid wall
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2 * unit;
-    for (let x = 24 * unit; x < w; x += 48 * unit) {
-      for (let y = h * 0.1; y < horizonY - 12 * unit; y += 34 * unit) {
-        ctx.strokeRect(x, y, 42 * unit, 28 * unit);
+    // Vault, Prison, Precinct, Outdoor use overscan floor and subtle shot parallax shift
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-padX, 0, w + padX * 2, horizonY);
+    const shift = ((variant % 3) - 1) * 32 * unit;
+    if (variant % 3 !== 2) {
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2 * unit;
+      for (let x = -48 * unit; x < w + 64 * unit; x += 48 * unit) {
+        for (let y = h * 0.1; y < horizonY - 12 * unit; y += 34 * unit) {
+          ctx.strokeRect(x + shift * 0.4, y, 42 * unit, 28 * unit);
+        }
       }
+      const vx = w * 0.5 + shift * 0.6, vy = h * 0.31, vr = w * 0.20;
+      ctx.fillStyle = '#475569';
+      ctx.beginPath(); ctx.arc(vx, vy, vr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 6 * unit; ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4 * unit;
+      ctx.beginPath(); ctx.arc(vx, vy, vr * 0.72, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + Math.sin(t * 0.5) * 0.06;
+        ctx.beginPath(); ctx.moveTo(vx, vy);
+        ctx.lineTo(vx + Math.cos(a) * vr * 0.65, vy + Math.sin(a) * vr * 0.65); ctx.stroke();
+      }
+    } else {
+      // Exposed brick / tunnel break-in alcove inside vault
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(w * 0.22, h * 0.14, w * 0.56, horizonY - h * 0.14);
+      ctx.fillStyle = '#050811'; ctx.beginPath(); ctx.arc(w * 0.5, horizonY - 30 * unit, 68 * unit, 0, Math.PI * 2); ctx.fill();
     }
-    // Giant round steel vault door center
-    const vx = w * 0.5, vy = h * 0.34, vr = w * 0.21;
-    ctx.fillStyle = '#475569';
-    ctx.beginPath(); ctx.arc(vx, vy, vr, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 6 * unit; ctx.stroke();
-    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4 * unit;
-    ctx.beginPath(); ctx.arc(vx, vy, vr * 0.72, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3 + Math.sin(t * 0.5) * 0.06;
-      ctx.beginPath();
-      ctx.moveTo(vx, vy);
-      ctx.lineTo(vx + Math.cos(a) * vr * 0.65, vy + Math.sin(a) * vr * 0.65);
-      ctx.stroke();
-    }
-    // Pulsing crimson vault alarm glow
     const alarmA = 0.08 + 0.14 * Math.max(0, Math.sin(t * 5));
-    drawSpotCone(ctx, w * 0.5, h * 0.03, w * 0.65, h * 0.65, `rgba(239, 68, 68, ${alarmA.toFixed(2)})`);
+    drawSpotCone(ctx, w * 0.5 + shift * 0.4, h * 0.03, w * 0.65, h * 0.65, `rgba(239, 68, 68, ${alarmA.toFixed(2)})`);
     ctx.fillStyle = '#182032';
-    ctx.fillRect(0, horizonY, w, h - horizonY);
+    ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
   } else if (place === 'prison') {
+    const shift = ((variant % 3) - 1) * 24 * unit;
     ctx.fillStyle = '#1b2029';
-    ctx.fillRect(0, 0, w, horizonY);
-    // Steel cellbars
+    ctx.fillRect(-padX, 0, w + padX * 2, horizonY);
     ctx.fillStyle = '#334155';
     ctx.strokeStyle = '#0b0e14';
     ctx.lineWidth = 2 * unit;
-    for (let x = w * 0.08; x < w; x += w * 0.095) {
-      ctx.fillRect(x, h * 0.04, 8 * unit, horizonY - h * 0.04);
-      ctx.strokeRect(x, h * 0.04, 8 * unit, horizonY - h * 0.04);
+    for (let x = -w * 0.1; x < w + w * 0.1; x += w * 0.095) {
+      ctx.fillRect(x + shift, h * 0.04, 8 * unit, horizonY - h * 0.04);
+      ctx.strokeRect(x + shift, h * 0.04, 8 * unit, horizonY - h * 0.04);
     }
-    ctx.fillRect(0, h * 0.25, w, 12 * unit);
-    // Sweeping searchlight beam
+    ctx.fillRect(-padX, h * 0.24, w + padX * 2, 12 * unit);
     const beamX = w * 0.5 + Math.sin(t * 0.9) * w * 0.35;
     drawSpotCone(ctx, beamX, h * 0.05, w * 0.3, h * 0.62, 'rgba(226, 242, 255, 0.18)');
     ctx.fillStyle = '#111622';
-    ctx.fillRect(0, horizonY, w, h - horizonY);
+    ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
   } else if (place === 'precinct' || place === 'courtroom' || place === 'room' || place === 'diner' || place === 'school') {
+    const shift = ((variant % 3) - 1) * 28 * unit;
     const wallColor = place === 'courtroom' ? '#3f281b' : place === 'diner' ? '#1e3545' : place === 'room' ? '#1f293b' : '#263042';
     ctx.fillStyle = wallColor;
-    ctx.fillRect(0, 0, w, horizonY);
-    // Evidence board / blackboard / arched window
+    ctx.fillRect(-padX, 0, w + padX * 2, horizonY);
     ctx.fillStyle = place === 'precinct' ? '#6b4f34' : place === 'courtroom' ? '#5c3c24' : '#0f172a';
-    ctx.fillRect(w * 0.14, h * 0.13, w * 0.72, h * 0.28);
+    ctx.fillRect(w * 0.14 + shift, h * 0.13, w * 0.72, h * 0.26);
     ctx.strokeStyle = '#111827'; ctx.lineWidth = 5 * unit;
-    ctx.strokeRect(w * 0.14, h * 0.13, w * 0.72, h * 0.28);
+    ctx.strokeRect(w * 0.14 + shift, h * 0.13, w * 0.72, h * 0.26);
     if (place === 'precinct') {
-      // Red yarn connecting pinned evidence cards
-      const pins = [[0.24, 0.2], [0.46, 0.32], [0.68, 0.19], [0.76, 0.33]];
+      const pins = [[0.24, 0.2], [0.46, 0.31], [0.68, 0.19], [0.76, 0.31]];
       ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.2 * unit;
       ctx.beginPath();
-      pins.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(w * px, h * py) : ctx.lineTo(w * px, h * py)));
+      pins.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(w * px + shift, h * py) : ctx.lineTo(w * px + shift, h * py)));
       ctx.stroke();
       for (const [px, py] of pins) {
-        ctx.fillStyle = '#f8fafc'; ctx.fillRect(w * px - 16 * unit, h * py - 12 * unit, 32 * unit, 24 * unit);
-        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(w * px, h * py - 10 * unit, 3.5 * unit, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(w * px + shift - 16 * unit, h * py - 12 * unit, 32 * unit, 24 * unit);
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(w * px + shift, h * py - 10 * unit, 3.5 * unit, 0, Math.PI * 2); ctx.fill();
       }
     }
     drawSpotCone(ctx, w * 0.5, h * 0.04, w * 0.55, h * 0.58, 'rgba(254, 240, 199, 0.11)');
     ctx.fillStyle = place === 'diner' ? '#1e293b' : place === 'courtroom' ? '#2c1d13' : '#18202c';
-    ctx.fillRect(0, horizonY, w, h - horizonY);
+    ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
     if (place === 'diner') {
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       for (let row = 0; row < 5; row++) {
@@ -243,11 +253,11 @@ export function drawScene2D(ctx, w, h, env = {}, t = 0) {
       }
     }
   } else if (place === 'cabin' || place === 'park') {
-    // Pine trees / twilight silhouette forest
+    const shift = ((variant % 3) - 1) * 26 * unit;
     ctx.fillStyle = dark ? '#0d1e1c' : '#2d5a42';
-    for (let i = 0; i < 8; i++) {
-      const tx = w * (0.06 + i * 0.13);
-      const th = h * (0.14 + (i % 3) * 0.04);
+    for (let i = -1; i < 9; i++) {
+      const tx = w * (0.06 + i * 0.13) + shift;
+      const th = h * (0.14 + (Math.abs(i) % 3) * 0.04);
       ctx.beginPath();
       ctx.moveTo(tx, horizonY - th);
       ctx.lineTo(tx - w * 0.08, horizonY);
@@ -256,22 +266,22 @@ export function drawScene2D(ctx, w, h, env = {}, t = 0) {
       ctx.fill();
     }
     ctx.fillStyle = place === 'cabin' ? '#2b1f18' : (dark ? '#17281e' : '#3d7042');
-    ctx.fillRect(0, horizonY, w, h - horizonY);
+    ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
   } else {
-    // city / plaza / suburb / alley / floating
+    const shift = ((variant % 3) - 1) * 30 * unit;
+    ctx.save(); ctx.translate(shift * 0.5, 0);
     drawSkyline(ctx, w, horizonY, dark || place === 'alley', t);
+    ctx.restore();
     const groundG = ctx.createLinearGradient(0, horizonY, 0, h);
     groundG.addColorStop(0, dark || place === 'alley' ? '#1e2436' : '#57606f');
     groundG.addColorStop(1, dark || place === 'alley' ? '#0b0e18' : '#2f3542');
     ctx.fillStyle = groundG;
-    ctx.fillRect(0, horizonY, w, h - horizonY);
-    // Perspective street lane stripes
+    ctx.fillRect(-padX, horizonY, w + padX * 2, h - horizonY + padY);
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
     ctx.lineWidth = 3 * unit;
     ctx.setLineDash([16 * unit, 14 * unit]);
     ctx.beginPath(); ctx.moveTo(w * 0.5, horizonY + 12 * unit); ctx.lineTo(w * 0.5, h); ctx.stroke();
     ctx.setLineDash([]);
-    // Streetlamp glow halos
     for (const lx of [w * 0.16, w * 0.84]) {
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(lx - 3 * unit, horizonY - h * 0.24, 6 * unit, h * 0.24);
