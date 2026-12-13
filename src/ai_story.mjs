@@ -65,9 +65,28 @@ function sanitizeModels(models) {
         ...(type === 'sign' ? { label: String(p.label || '!').slice(0, 14) } : {}),
       });
     }
+    if (parts.length === 1) {
+      const p0 = parts[0];
+      parts.push(
+        { type: 'cylinder', size: [p0.size[0] * 0.45, p0.size[1] * 0.6, p0.size[0] * 0.45], at: [0, p0.at[1] + p0.size[1] * 0.6, 0], color: '#1e293b', glow: false },
+        { type: 'sphere', size: [0.22, 0.22, 0.22], at: [0, p0.at[1] + p0.size[1] + 0.18, 0], color: '#38bdf8', glow: true }
+      );
+    }
     if (parts.length) out.push({ name, parts });
   }
   return out;
+}
+
+const WARM_SKINS = ['#f6c9a0', '#e0a97c', '#b98159', '#8d5a3b', '#f1c27d', '#c68642'];
+function cleanSkin(c, name, idx) {
+  const raw = cleanColor(c, WARM_SKINS[idx % WARM_SKINS.length]);
+  if (/alien|zombie|slime|monster|ghost|robot/i.test(name)) return raw;
+  const r = parseInt(raw.slice(1, 3), 16);
+  const g = parseInt(raw.slice(3, 5), 16);
+  const b = parseInt(raw.slice(5, 7), 16);
+  // Reject unnatural green/blue/purple tints for ordinary town characters.
+  if (g > r + 8 || b > r) return WARM_SKINS[idx % WARM_SKINS.length];
+  return raw;
 }
 
 function sanitizeStructures(structures) {
@@ -95,12 +114,23 @@ function sanitizeStructures(structures) {
         ...(type === 'sign' ? { label: String(p.label || '!').slice(0, 14) } : {}),
       });
     }
+    if (parts.length === 1) {
+      const p0 = parts[0];
+      parts.push(
+        { type: 'box', size: [p0.size[0] + 0.3, 0.35, p0.size[2] + 0.3], at: [p0.at[0], p0.at[1] + p0.size[1] * 0.5 + 0.15, p0.at[2]], color: '#475569', glow: false },
+        { type: 'box', size: [p0.size[0] * 0.5, p0.size[1] * 0.25, 0.1], at: [p0.at[0], p0.at[1] + 0.2, p0.at[2] + p0.size[2] * 0.5 + 0.05], color: '#7dd3fc', glow: true }
+      );
+    }
     if (parts.length) {
+      let sx = clamp(s.x ?? 0, -14, 14);
+      let sz = clamp(s.z ?? -9, -16, 4);
+      // Never place tall background structures right inside the front acting arena.
+      if (Math.abs(sx) < 6.5 && sz > -7.5) sz = -8.5;
       out.push({
         name,
-        x: clamp(s.x ?? 0, -14, 14),
+        x: sx,
         y: clamp(s.y ?? 0, 0, 10),
-        z: clamp(s.z ?? -6, -16, 4),
+        z: sz,
         ...(Number.isFinite(Number(s.scale)) ? { scale: clamp(s.scale, 0.3, 3) } : {}),
         parts,
       });
@@ -159,7 +189,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     if (!name || name === 'hero' || !def || typeof def !== 'object') continue;
     if (Object.keys(cast).length >= 6) break;
     cast[name] = {
-      skin: cleanColor(def.skin, '#f3c9a4'),
+      skin: cleanSkin(def.skin, name, Object.keys(cast).length),
       shirt: cleanColor(def.shirt, '#c0392b'),
       topKind: VALID_TOP_KINDS.includes(def.topKind) ? def.topKind : (name === 'keeper' ? 'suit' : 'hoodie'),
       pants: cleanColor(def.pants, '#2b2f3a'),
@@ -223,6 +253,9 @@ export function validateAndRepairStory(raw, seed = 7) {
     if (words.length > 14) line = words.slice(0, 14).join(' ');
     if (i === 0 && !/^in this town,/i.test(line)) {
       line = `In this town, ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+    } else if (i > 0 && /^in this town,?\s+/i.test(line)) {
+      line = line.replace(/^in this town,?\s+/i, '');
+      line = line.charAt(0).toUpperCase() + line.slice(1);
     }
     if (i === rawShots.length - 1 && !/[.!?]$/.test(line)) line += '.';
 
@@ -253,14 +286,14 @@ export function validateAndRepairStory(raw, seed = 7) {
         cSpec.anim = pickLiveAnim(cSpec.face, i);
       }
     }
-    if (/\b(everyone|townsfolk|crowd|villagers|everybody|people)\b/i.test(line)) {
+    if (/\b(everyone|townsfolk|crowd|villagers|everybody|people|kids?|boys?|girls?|friends?|neighbors?|students?|customers?)\b/i.test(line)) {
       for (const extra of ['crowd1', 'crowd2']) {
         if (cast[extra] && !shotCast[extra]) {
           shotCast[extra] = {
             at: start[extra].slice(),
             yaw: 0,
-            anim: /\b(run|sprint|chase|rush|flee)\b/i.test(line) ? 'run' : 'cower',
-            face: /\b(laugh|cheer)\b/i.test(line) ? 'grin' : 'shock',
+            anim: /\b(run|sprint|chase|rush|flee|vanish)\b/i.test(line) ? 'run' : 'cower',
+            face: /\b(laugh|cheer|giggle)\b/i.test(line) ? 'grin' : 'shock',
           };
         }
       }
@@ -277,6 +310,9 @@ export function validateAndRepairStory(raw, seed = 7) {
       shotCast[camA] = { at: start[camA], yaw: 0, anim: pickLiveAnim(cast[camA].face, i), face: cast[camA].face };
     }
     let camB = rawCam.b && cast[rawCam.b] ? rawCam.b : undefined;
+    if (camB && !shotCast[camB] && ['two', 'wide', 'pan', 'pullback'].includes(camType)) {
+      shotCast[camB] = { at: start[camB].slice(), yaw: 0, anim: pickLiveAnim(cast[camB].face, i + 1), face: cast[camB].face };
+    }
     if (camType === 'two') {
       if (!camB || camB === camA) camB = castNames.find((n) => n !== camA);
       if (!camB) camType = 'medium';
@@ -409,24 +445,24 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   },
   "models": [
     {
-      "name": "custom_prop",
+      "name": "custom_gadget",
       "parts": [
-        { "type": "box|cylinder|sphere|cone|sign", "size": [w,h,d], "at": [x,y,z], "color": "#hex", "label": "optional" }
+        { "type": "box", "size": [0.9, 0.5, 0.7], "at": [0, 0.25, 0], "color": "#2563eb" },
+        { "type": "cylinder", "size": [0.22, 0.5, 0.22], "at": [0, 0.65, 0], "color": "#f59e0b" },
+        { "type": "sphere", "size": [0.28, 0.28, 0.28], "at": [0, 0.98, 0], "color": "#38bdf8", "glow": true }
       ]
     }
   ],
-  "structures": [
-    { "name": "optional_custom_building", "x": -6, "z": -6, "parts": [ { "type": "box", "size": [4,6,4], "at": [0,3,0], "color": "#hex" } ] }
-  ],
   "shots": [
     {
-      "line": "In this town, ... (4-10 words)",
+      "line": "Shot 1 MUST begin with 'In this town, ...'. Shots 2-19 MUST NOT begin with 'In this town'!",
       "place": "city|suburb|park|school|diner|floating|room|alley|plaza",
       "buildingScale": 1.0,
-      "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "only for two", "side": -30, "roll": 0 },
+      "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "optional second char", "side": -30, "roll": 0 },
       "env": { "groundMode": "optional mid-story change", "lighting": "optional change" },
       "cast": {
-        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" }
+        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" },
+        "crowd1": { "at": [-2.0, 0.5], "anim": "cower", "face": "shock" }
       },
       "props": {
         "custom_prop_or_builtin": { "at": [x,y,z], "from": [x,y,z], "fall": true }
@@ -436,16 +472,16 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 }
 
 Story & Cinematography Rules (STRICT):
-1. Write 18 to 22 shots (~60-85s total) with a real 6-beat arc:
-   - Shot 1 (Hook): Show the rule happening MID-ACTION immediately (someone running, jumping, falling, or a prop crashing — NOT standing still!), starting with "In this town, ...".
-   - Shots 2-5 (Town Habit): Pick a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT just use plaza!) + 1-2 secondary places (e.g. room, alley) matching where each scene happens.
-   - Shots 6-9 (Conflict): Villain/keeper abuses the rule. Include 2-4 characters on screen in group/reaction shots with active poses (never leave characters standing in "idle" unless frozen). Keep actors >=1.6m apart!
-   - Shots 10-12 (Failed Try): Hero tries a smart plan, and it fails!
-   - Shots 13-16 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper! If the line shrinks or collapses buildings, set "buildingScale": 0.25!
-   - Shots 17-18 (Ending): Funny or ironic final beat that loops back cleanly.
-2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two shots in a row feel similar. Use roll (-7 or 7) on tense/shock lines.
-3. "hero" (Neo) is built-in; control him in shots. Builtin props: ${BUILTIN_PROPS.join(', ')}. Also build 1-2 detailed custom 3D models in "models" (3-6 parts each with distinct shapes/colors) or custom "structures" unique to this story!
-4. Keep every line 4-10 words, zero double-quotes inside dialogue. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
+1. Write 18 to 20 shots (~62-80s total, 7-11 words per line!) with a clear 6-beat story:
+   - Shot 1 (Hook): ONLY Shot 1 begins with "In this town, ...". Show action IMMEDIATELY (running, jumping, crashing — NOT idle!).
+   - Shots 2-5 (Town Habit): Normal story sentences (NO "In this town"!). Pick a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT use plaza!) + 1-2 secondary places (room, alley) with multiple characters reacting.
+   - Shots 6-10 (Conflict): Villain/keeper abuses the rule. Put 2-4 characters (hero, keeper, crowd1, crowd2) in most scenes with active poses, kept >=1.8m apart.
+   - Shots 11-13 (Failed Try): Hero tries a smart plan, and it backfires!
+   - Shots 14-17 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper! Only set "buildingScale": 0.25 if buildings actually shrink.
+   - Shots 18-20 (Ending): Funny ironic closing line that loops cleanly.
+2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two consecutive shots match. Use roll (-7 or 7) on shock beats.
+3. Builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b) for townsfolk.
+4. Zero double-quotes inside dialogue lines. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
 }
 
 export function extractJson(text) {

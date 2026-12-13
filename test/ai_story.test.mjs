@@ -79,13 +79,14 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
     env: { place: 'suburb', palette: 'pastel', lighting: 'morning' },
     cast: {
       keeper: { shirt: '#ff0000', topKind: 'suit', hairStyle: 'beanie' },
-      crowd1: { shirt: '#00ff00', hairStyle: 'headphones' },
+      crowd1: { skin: '#ddffcc', shirt: '#00ff00', hairStyle: 'headphones' },
     },
-    structures: [{ name: 'clock_tower', x: -5, z: -5, parts: [{ type: 'box', size: [3, 8, 3], at: [0, 4, 0], color: '#ccc' }] }],
+    models: [{ name: 'solo_device', parts: [{ type: 'box', size: [1, 0.5, 1], at: [0, 0.25, 0], color: '#ff00ff' }] }],
+    structures: [{ name: 'clock_tower', x: -2, z: -2, parts: [{ type: 'box', size: [3, 8, 3], at: [0, 4, 0], color: '#ccc' }] }],
     shots: [
       { line: 'houses shrink fast.', place: 'suburb', cam: { type: 'wide' }, cast: { hero: { at: [0, 0], anim: 'idle' }, keeper: { at: [0, 0], anim: 'idle' } } },
       { line: 'the houses shrank into tiny blocks!', place: 'park', cam: { type: 'low', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'cower' } } },
-      { line: 'two', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'point' } } },
+      { line: 'In this town, two kids ran!', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'point' } } },
       { line: 'three', cam: { type: 'medium', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'laugh' } } },
       { line: 'four', cam: { type: 'orbit', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'run' } } },
       { line: 'five', cam: { type: 'dolly', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'shrug' } } },
@@ -98,6 +99,11 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
   assert.equal(story.env.palette, 'pastel');
   assert.equal(story.cast.keeper.hairStyle, 'beanie');
   assert.equal(story.structures[0].name, 'clock_tower');
+  assert.ok(story.structures[0].z <= -7.5, 'foreground structure moved out of acting stage');
+  assert.ok(story.structures[0].parts.length >= 3, 'single-box structure upgraded');
+  assert.ok(story.models[0].parts.length >= 3, 'single-box prop upgraded');
+  assert.notEqual(story.cast.crowd1.skin, '#ddffcc', 'unnatural green skin rejected');
+  assert.doesNotMatch(story.shots[2].line, /^In this town,/i, 'shot 2+ does not repeat opening hook');
   assert.notEqual(story.shots[0].cast.hero.anim, 'idle');
   const dist = Math.hypot(
     story.shots[0].cast.hero.at[0] - story.shots[0].cast.keeper.at[0],

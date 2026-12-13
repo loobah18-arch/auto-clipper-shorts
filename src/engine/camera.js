@@ -37,17 +37,17 @@ export function computeCamera(cam, actors, k, t) {
       break;
     }
     case 'close': {
-      const d = (c.dist || H * 1.35) * push;
+      const d = (c.dist || H * 1.8) * push;
       pos = [ax + fx * d, head + H * 0.02 + drift(3) * 0.03, az + fz * d];
       target = [ax, head, az];
-      fov = c.fov || 38;
+      fov = c.fov || 40;
       break;
     }
     case 'low': {
-      const d = (c.dist || H * 1.65) * push;
+      const d = (c.dist || H * 1.95) * push;
       pos = [ax + fx * d, base + (c.height ?? H * 0.34), az + fz * d];
       target = [ax, head + H * 0.06, az];
-      fov = c.fov || 44;
+      fov = c.fov || 45;
       break;
     }
     case 'top': {
@@ -93,7 +93,7 @@ export function computeCamera(cam, actors, k, t) {
       break;
     }
     case 'orbit': {
-      const d = (c.dist || H * 1.6) * push;
+      const d = (c.dist || H * 2.0) * push;
       const from = rad(c.from ?? -38);
       const to = rad(c.to ?? 28);
       const ang = (a.yaw || 0) + from + (to - from) * k;
@@ -113,40 +113,40 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'whip': {
       const e = 1 - Math.pow(1 - clamp01(k / 0.45), 3);
-      const d = c.dist || H * 1.75;
+      const d = c.dist || H * 2.0;
       const angFrom = (a.yaw || 0) + rad(c.from ?? -65);
       const angTo = (a.yaw || 0) + rad(c.to ?? 12);
       const ang = lerpN(angFrom, angTo, e);
       pos = [ax + Math.sin(ang) * d, head + H * 0.04, az + Math.cos(ang) * d];
       target = [ax, head, az];
-      fov = lerpN(52, c.fov || 38, e);
+      fov = lerpN(52, c.fov || 40, e);
       break;
     }
     case 'dolly': {
       const e = k * k * (3 - 2 * k);
-      const d0 = c.dist || H * 2.4;
-      const d1 = c.distIn || H * 1.25;
+      const d0 = c.dist || H * 2.6;
+      const d1 = c.distIn || H * 1.65;
       const d = lerpN(d0, d1, e);
       pos = [ax + fx * d, head + H * 0.03, az + fz * d];
       target = [ax, head, az];
-      fov = lerpN(34, c.fov || 56, e);
+      fov = lerpN(36, c.fov || 56, e);
       break;
     }
     case 'crashzoom': {
       const u = clamp01(k / 0.28);
       const e = u * u * u;
-      const d0 = c.dist || H * 3.0;
-      const d1 = c.distIn || H * 1.22;
+      const d0 = c.dist || H * 3.1;
+      const d1 = c.distIn || H * 1.55;
       let d = lerpN(d0, d1, e);
       if (k > 0.28) d -= Math.sin(Math.min(1, (k - 0.28) / 0.3) * Math.PI) * d1 * 0.06;
       pos = [ax + fx * d, head + H * 0.02 + drift(3) * 0.03, az + fz * d];
       target = [ax, head, az];
-      fov = lerpN(52, c.fov || 36, e);
+      fov = lerpN(52, c.fov || 38, e);
       break;
     }
     case 'pullback': {
       const e = 1 - Math.pow(1 - k, 3);
-      const dIn = c.distIn || H * 1.3;
+      const dIn = c.distIn || H * 1.7;
       const closePos = [ax + fx * dIn, head + H * 0.05, az + fz * dIn];
       const widePos = c.at || [ax * 0.25, base + H * 1.7, az + H * 4.4];
       const wideTar = c.target || [ax * 0.5, head, az - 4];
