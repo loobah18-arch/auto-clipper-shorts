@@ -128,7 +128,7 @@ jobs:
           node src/build.mjs auto $ARGS
 
       - name: Upload Short to YouTube (@woosclips)
-        if: github.event_name == 'schedule' || inputs.upload_to_youtube == true
+        if: (github.event_name == 'schedule' && vars.AUTO_UPLOAD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == true)
         env:
           CLIENT_ID: ${{ secrets.CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
@@ -145,14 +145,14 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
           python3 youtube_upload.py $FLAGS
 
-      - name: Save updated upload history
-        if: (github.event_name == 'schedule' || inputs.upload_to_youtube == true) && inputs.dry_run != true
+      - name: Save updated history
+        if: inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add upload_history.json
+          git add upload_history.json state/story_history.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
-            git commit -m "chore: record daily blocktown YouTube upload [skip ci]"
+            git commit -m "chore: update blocktown history [skip ci]"
             for i in 1 2 3; do
               git pull --rebase -X theirs origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0
               sleep 5

@@ -71,9 +71,12 @@ function hat(buf, at, amp) {
   });
 }
 
-export function makeMusic(file, duration, { bpm = 92, level = 0.3 } = {}) {
+export function makeMusic(file, duration, { bpm, level = 0.3, seed = 7 } = {}) {
+  const s = Math.abs(Number(seed) || 7);
+  const tempo = bpm || (88 + (s % 4) * 4);
+  const pitchShift = [1.0, 1.06, 0.94, 1.12][s % 4];
   const out = new Float32Array(Math.ceil(duration * SR) * 2);
-  const beat = 60 / bpm;
+  const beat = 60 / tempo;
   const bar = beat * 4;
   const L = level;
 
@@ -85,21 +88,22 @@ export function makeMusic(file, duration, { bpm = 92, level = 0.3 } = {}) {
   });
 
   for (let b = 0; b * bar < duration; b++) {
-    const chord = CHORDS[b % CHORDS.length];
+    const chord = CHORDS[(b + s) % CHORDS.length];
     const t0 = b * bar;
-    pad(out, t0, bar, chord.pad, L * 0.12);
+    pad(out, t0, bar, chord.pad.map((f) => f * pitchShift), L * 0.12);
 
     for (let k = 0; k < 4; k++) {
       kick(out, t0 + k * beat, L * 0.5);
       if (k === 2) clap(out, t0 + k * beat, L * 0.1);
     }
     for (let h = 0; h < 8; h++) hat(out, t0 + h * beat * 0.5, L * (h % 2 ? 0.035 : 0.055));
-    for (let s = 0; s < 8; s++) {
-      pluck(out, t0 + s * beat * 0.5, chord.arp[s % chord.arp.length], L * 0.09, 0.3);
+    for (let i = 0; i < 8; i++) {
+      const idx = (i + (s % 2 ? 1 : 0)) % chord.arp.length;
+      pluck(out, t0 + i * beat * 0.5, chord.arp[idx] * pitchShift, L * 0.09, 0.3);
     }
     // bouncy bass: root on the beat, octave push between
     for (const [at, mult] of [[0, 1], [1.5, 1], [2, 1], [3.5, 2], [3, 1]]) {
-      pluck(out, t0 + at * beat, chord.bass * mult, L * 0.2, 0.26);
+      pluck(out, t0 + at * beat, chord.bass * pitchShift * mult, L * 0.2, 0.26);
     }
   }
 

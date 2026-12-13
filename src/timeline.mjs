@@ -52,21 +52,19 @@ function captionsFor(words) {
 }
 
 // A cut inside a long line needs a different angle, or it looks like a glitch.
-function altCam(cam) {
-  // A hand-framed wide (an establishing shot) cannot be pushed in safely: the
-  // subject may sit at the edge. Step the camera a fifth of the way toward what
-  // it looks at instead, so the second half of the line is a new angle rather
-  // than the same wide twice.
+function altCam(cam, partIdx = 1) {
   if (cam.at && cam.target) {
     const [ax, ay, az] = cam.at;
     const [tx, ty, tz] = cam.target;
     return {
       ...cam,
-      at: [ax + (tx - ax) * 0.2, ay + (ty - ay) * 0.1, az + (tz - az) * 0.2],
+      at: [ax + (tx - ax) * 0.22, ay + (ty - ay) * 0.1, az + (tz - az) * 0.22],
       fov: Math.min(72, (cam.fov || 50) + 6),
     };
   }
-  return { ...cam, type: cam.type === 'close' ? 'medium' : 'close' };
+  const sideFlip = (cam.side || 0) >= 0 ? -26 : 26;
+  const nextType = cam.type === 'close' ? 'medium' : (partIdx % 2 ? 'close' : 'low');
+  return { ...cam, type: nextType, side: sideFlip };
 }
 
 // Split [start, end] at word boundaries until no piece is longer than cutAt.
@@ -209,6 +207,9 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
     parts.forEach(([a, b], n) => {
       const partWords = words.filter((w) => w.start >= a - 0.001 && w.start < b);
       const from = n === 0 ? start : a;
+      const mergedEnv = (shot.env || shot.place)
+        ? { ...(shot.env || {}), ...(shot.place ? { place: shot.place } : {}) }
+        : null;
       shots.push({
         index: shots.length,
         voice: index,
@@ -216,8 +217,8 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
         start: from,
         duration: parts.length === 1 ? duration : b - from,
         end: b,
-        cam: n === 0 ? baseCam : altCam(baseCam),
-        env: shot.env || null,
+        cam: n === 0 ? baseCam : altCam(baseCam, n),
+        env: mergedEnv,
         cast,
         props,
         captions: captionsFor(partWords),
@@ -227,11 +228,21 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
   });
 
   const sfx = [];
+  const seenProps = new Set();
   shots.forEach((s, i) => {
     if (i > 0) sfx.push({ name: 'whoosh', at: Math.max(0, s.start - 0.06), gain: 0.2 });
     // only a prop that actually reaches the ground makes a sound
     if (Object.values(s.props).some((p) => p.fall && p.to[1] <= 0.6)) {
       sfx.push({ name: 'thud', at: Math.max(0, s.end - 0.16), gain: 0.6 });
+    }
+    for (const [pname, p] of Object.entries(s.props || {})) {
+      if (p.show && !p.fall && !seenProps.has(pname)) {
+        seenProps.add(pname);
+        sfx.push({ name: 'pop', at: s.start + 0.08, gain: 0.25 });
+      }
+    }
+    if (s.cam?.type === 'crashzoom') {
+      sfx.push({ name: 'ding', at: s.start + 0.1, gain: 0.2 });
     }
   });
 

@@ -37,12 +37,22 @@ function drawFace(expr, blink = false, talk = 0) {
       ctx.fillStyle = '#241a12';
     }
 
-    // the brows carry the expression; the mouth belongs to the line being said
     if (expr === 'angry') {
       brow(60, 84, 108, 98);
       brow(196, 84, 148, 98);
+    } else if (expr === 'smug' || expr === 'smirk') {
+      brow(60, 96, 108, 92);
+    } else if (expr === 'scared' || expr === 'sweat') {
+      brow(60, 96, 104, 84);
+      brow(196, 96, 152, 84);
     }
-    if (expr === 'smug') brow(60, 96, 108, 92);
+    if (expr === 'sweat') {
+      ctx.fillStyle = '#60c7ff';
+      ctx.beginPath();
+      ctx.ellipse(208, 72, 10, 16, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#241a12';
+    }
 
     if (talk > 0) {
       // open mouth, teeth on top: enough to read as talking at short-video size
@@ -63,6 +73,7 @@ function drawFace(expr, blink = false, talk = 0) {
         ctx.beginPath(); ctx.arc(128, 196, 34, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
         break;
       case 'shock':
+      case 'scared':
         ctx.beginPath(); ctx.ellipse(128, 196, 20, 26, 0, 0, 7); ctx.fill();
         break;
       case 'grin':
@@ -73,10 +84,20 @@ function drawFace(expr, blink = false, talk = 0) {
         ctx.fill();
         break;
       case 'flat':
+      case 'deadpan':
         ctx.lineWidth = 12;
         ctx.beginPath(); ctx.moveTo(100, 190); ctx.lineTo(156, 190); ctx.stroke();
         break;
+      case 'sweat':
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.moveTo(96, 194);
+        ctx.quadraticCurveTo(112, 182, 128, 194);
+        ctx.quadraticCurveTo(144, 204, 160, 190);
+        ctx.stroke();
+        break;
       case 'smug':
+      case 'smirk':
         ctx.lineWidth = 12;
         ctx.beginPath();
         ctx.moveTo(96, 188);
@@ -270,7 +291,7 @@ export function makeAvatar(def = {}) {
   const faces = {};
   const blinks = {};
   const talks = {};
-  const exprList = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug'];
+  const exprList = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', 'sweat', 'scared', 'smirk', 'deadpan'];
   for (const e of exprList) {
     faces[e] = drawFace(e);
     blinks[e] = drawFace(e, true);
@@ -330,7 +351,10 @@ export function makeAvatar(def = {}) {
 
   function update(t, mode = 'idle', phase = 0, talking = false, blend = 1) {
     const p = phase + t;
-    const b = clamp(blend, 0, 1);
+    const rawB = clamp(blend, 0, 1);
+    const gaitModes = mode === 'walk' || mode === 'run' || mode === 'sneak' || mode === 'collapse' || mode === 'float';
+    // Roblox/Potemer spring overshoot on snappy character poses
+    const b = gaitModes ? rawB : (rawB < 1 ? 1 + Math.sin(rawB * Math.PI * 1.35) * 0.14 * (1 - rawB) - (1 - rawB) * (1 - rawB) : 1);
     const blinking = (t + (seed % 200) / 100) % blinkPeriod > blinkPeriod - 0.12;
     let map = blinking ? blinks[state.face] : faces[state.face];
     // talking may be a 0..1 progress through the current word, so the mouth

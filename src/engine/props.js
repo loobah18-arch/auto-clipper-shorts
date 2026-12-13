@@ -213,7 +213,70 @@ export function createBuiltinProps(RH, customModels = []) {
   mega.visible = false;
   props.megaphone = mega;
 
-  // 14. Custom episode models defined in story.models
+  // 14. Smartphone
+  const phone = new THREE.Group();
+  phone.add(rbox(0.45, 0.85, 0.07, '#1f2937', 0, 0.45, 0));
+  phone.add(box(0.37, 0.72, 0.02, '#60a5fa', 0, 0.45, 0.04, { material: mat('#60a5fa', true) }));
+  phone.visible = false;
+  props.phone = phone;
+
+  // 15. Blocky car
+  const car = new THREE.Group();
+  car.add(rbox(2.0, 0.75, 3.8, '#e8474b', 0, 0.58, 0));
+  car.add(rbox(1.75, 0.65, 2.0, '#f3f4f6', 0, 1.25, -0.15));
+  car.add(box(1.55, 0.42, 2.04, '#8be0ff', 0, 1.25, -0.15, { material: mat('#8be0ff', true) }));
+  for (const wx of [-0.95, 0.95]) {
+    for (const wz of [-1.2, 1.2]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 14), mat('#1f2937'));
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, 0.38, wz);
+      car.add(w);
+    }
+  }
+  car.visible = false;
+  props.car = car;
+
+  // 16. TV / Gaming screen
+  const tv = new THREE.Group();
+  tv.add(rbox(2.1, 1.3, 0.2, '#1f2937', 0, 0.85, 0));
+  tv.add(box(1.85, 1.05, 0.04, '#7dd3fc', 0, 0.85, 0.1, { material: mat('#7dd3fc', true) }));
+  tv.add(box(0.5, 0.25, 0.4, '#374151', 0, 0.12, 0));
+  tv.visible = false;
+  props.tv = tv;
+
+  // 17. Trophy
+  const trophy = new THREE.Group();
+  const tMat = mat('#ffd23f', true);
+  trophy.add(box(0.5, 0.2, 0.5, '#6b4423', 0, 0.1, 0));
+  trophy.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.35, 12), tMat));
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.2, 0.45, 14), tMat);
+  cup.position.y = 0.62;
+  trophy.add(cup);
+  trophy.visible = false;
+  props.trophy = trophy;
+
+  // 18. Balloon
+  const balloon = new THREE.Group();
+  const bOrb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), mat('#f43f5e'));
+  bOrb.position.y = 1.45;
+  bOrb.scale.y = 1.18;
+  balloon.add(bOrb);
+  balloon.add(box(0.03, 1.1, 0.03, '#e5e7eb', 0, 0.55, 0));
+  balloon.visible = false;
+  props.balloon = balloon;
+
+  // 19. Glowing Portal
+  const portal = new THREE.Group();
+  const pRing = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.16, 10, 28), mat('#8b5cf6', true));
+  pRing.position.y = 1.35;
+  portal.add(pRing);
+  const pCore = new THREE.Mesh(new THREE.CircleGeometry(1.02, 24), mat('#38bdf8', true));
+  pCore.position.y = 1.35;
+  portal.add(pCore);
+  portal.visible = false;
+  props.portal = portal;
+
+  // 20. Custom episode models defined in story.models
   for (const spec of customModels || []) {
     if (!spec || !spec.name) continue;
     const key = String(spec.name).trim();

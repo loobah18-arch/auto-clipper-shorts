@@ -38,7 +38,7 @@ window.studio = {
     const sun = new THREE.DirectionalLight('#fff4dc', 2.15);
     sun.position.set(14, 22, 11);
     sun.castShadow = renderer.shadowMap.enabled;
-    const sm = W >= 900 ? 2048 : 1024;
+    const sm = 1024;
     sun.shadow.mapSize.set(sm, sm);
     sun.shadow.camera.left = -26;
     sun.shadow.camera.right = 26;
@@ -76,6 +76,8 @@ window.studio = {
     S.town = buildTown(scene, story.seed || 7, story.env?.theme || 'plaza', lightPresets[story.env?.lighting] || {}, {
       groundMode: story.env?.groundMode || 'paving',
       lighting: story.env?.lighting || 'morning',
+      place: story.env?.place || 'plaza',
+      signText: story.env?.signText || 'IN THIS TOWN',
       models: story.models || [],
     });
 
@@ -155,6 +157,7 @@ window.studio = {
     camera.fov = cam.fov;
     camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
+    if (cam.roll) camera.rotateZ(cam.roll);
     camera.updateProjectionMatrix();
 
     const cap = captionAt(shot, t);
@@ -426,20 +429,6 @@ function makePost(W, H) {
       }
       void main(){
         vec3 col = texture2D(tDiffuse, vUv).rgb;
-        float r = coc(vUv) * blurMax;
-        if (r > 0.3) {
-          vec3 sum = col;
-          float wsum = 1.0;
-          for (int i = 0; i < 12; i++) {
-            float fi = float(i);
-            float a = fi * 2.39996323;
-            float rad = sqrt((fi + 0.5) / 12.0) * r;
-            vec2 off = vec2(cos(a), sin(a)) * rad * texel;
-            sum += texture2D(tDiffuse, vUv + off).rgb;
-            wsum += 1.0;
-          }
-          col = sum / wsum;
-        }
         gl_FragColor = vec4(grade(col, vUv), 1.0);
       }
     `,

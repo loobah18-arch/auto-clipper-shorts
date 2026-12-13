@@ -36,6 +36,29 @@ function thud(seconds = 0.22) {
   return out;
 }
 
+function pop(seconds = 0.12) {
+  const n = Math.floor(seconds * SR);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const env = Math.exp(-t * 38);
+    const f = 320 + 520 * Math.min(1, t * 25);
+    out[i] = Math.sin(2 * Math.PI * f * t) * env * 0.7;
+  }
+  return out;
+}
+
+function ding(seconds = 0.35) {
+  const n = Math.floor(seconds * SR);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const env = Math.exp(-t * 10);
+    out[i] = (Math.sin(2 * Math.PI * 880 * t) * 0.65 + Math.sin(2 * Math.PI * 1320 * t) * 0.3) * env;
+  }
+  return out;
+}
+
 function wav(samples) {
   const buf = Buffer.alloc(44 + samples.length * 2);
   buf.write('RIFF', 0);
@@ -59,7 +82,7 @@ function wav(samples) {
 export function makeSfx(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const files = {};
-  for (const [name, samples] of Object.entries({ whoosh: whoosh(), thud: thud() })) {
+  for (const [name, samples] of Object.entries({ whoosh: whoosh(), thud: thud(), pop: pop(), ding: ding() })) {
     const file = path.join(dir, `${name}.wav`);
     fs.writeFileSync(file, wav(samples));
     files[name] = file;

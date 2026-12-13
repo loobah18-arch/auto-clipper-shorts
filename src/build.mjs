@@ -32,9 +32,10 @@ const story = storyPath === 'auto'
   ? await (async () => {
       const seedFlag = flag('seed');
       const seed = typeof seedFlag === 'string' ? Number(seedFlag) : Number(process.env.GITHUB_RUN_ID) || Date.now() % 1000000;
-      const invented = await generateStoryAsync({ seed, topic: topicArg, mode: aiMode });
+      const stateFile = path.join(ROOT, 'state', 'story_history.json');
+      const invented = await generateStoryAsync({ seed, topic: topicArg, mode: aiMode, stateFile });
       const via = invented.aiProvider ? `ai:${invented.aiProvider}` : invented.family;
-      console.log(`story: invented "${invented.title}" (${via}) from seed ${seed}`);
+      console.log(`story: invented "${invented.title}" (${via}${invented.trend ? `, trend: ${invented.trend}` : ''}) from seed ${seed}`);
       return invented;
     })()
   : JSON.parse(fs.readFileSync(path.resolve(ROOT, storyPath), 'utf8'));
@@ -106,7 +107,7 @@ const music = story.music ? path.resolve(ROOT, story.music) : path.join(work, 'm
 if (withMusic && story.music && !fs.existsSync(music)) {
   throw new Error(`music not found: ${story.music}`);
 }
-if (withMusic && !story.music) makeMusic(music, timeline.duration + 0.5);
+if (withMusic && !story.music) makeMusic(music, timeline.duration + 0.5, { seed: story.seed });
 const sfxFiles = makeSfx(path.join(work, 'sfx'));
 const sfx = timeline.sfx.map((e) => ({ ...e, file: sfxFiles[e.name] }));
 log('mixing audio');

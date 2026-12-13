@@ -8,9 +8,11 @@ import {
   VALID_THEMES,
   VALID_LIGHTING,
   VALID_GROUND,
+  VALID_PLACES,
   BUILTIN_PROPS,
   generateStory,
 } from './storygen.mjs';
+import { pickDailyTrend, saveStoryHistory, loadRecentHistory } from './trends.mjs';
 
 const VOICES = [
   'en-US-BrianMultilingualNeural',
@@ -67,8 +69,8 @@ function sanitizeModels(models) {
 }
 
 export function validateAndRepairStory(raw, seed = 7) {
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shots) || raw.shots.length < 7) {
-    throw new Error('AI story missing shots');
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shots) || raw.shots.length < 8) {
+    throw new Error('AI story missing enough shots');
   }
 
   const models = sanitizeModels(raw.models);
@@ -127,15 +129,18 @@ export function validateAndRepairStory(raw, seed = 7) {
     theme: VALID_THEMES.includes(raw.env?.theme) ? raw.env.theme : 'plaza',
     lighting: VALID_LIGHTING.includes(raw.env?.lighting) ? raw.env.lighting : 'morning',
     groundMode: VALID_GROUND.includes(raw.env?.groundMode) ? raw.env.groundMode : 'paving',
+    place: VALID_PLACES.includes(raw.env?.place) ? raw.env.place : 'plaza',
+    signText: String(raw.env?.signText || raw.title || 'IN THIS TOWN').replace(/[^a-zA-Z0-9 !?'-]/g, '').trim().slice(0, 18) || 'IN THIS TOWN',
   };
 
   const camKey = (c) => [c.type, c.a || '', (c.at || []).join()].join('|');
+  const sidePool = [-32, -18, 20, 34, -26, 26];
   const shots = [];
-  const rawShots = raw.shots.slice(0, 16);
+  const rawShots = raw.shots.slice(0, 28);
 
   for (let i = 0; i < rawShots.length; i++) {
     const s = rawShots[i] || {};
-    let line = String(s.line || '').replace(/[{}]/g, '').trim();
+    let line = String(s.line || '').replace(/[{}"]/g, '').trim();
     if (!line) continue;
     const words = line.split(/\s+/);
     if (words.length > 14) line = words.slice(0, 14).join(' ');
@@ -156,14 +161,14 @@ export function validateAndRepairStory(raw, seed = 7) {
         ...(spec.yFrom !== undefined ? { yFrom: clamp(spec.yFrom, 0, 12) } : {}),
         ...(spec.scale !== undefined ? { scale: clamp(spec.scale, 0.35, 3.5) } : {}),
         ...(spec.scaleFrom !== undefined ? { scaleFrom: clamp(spec.scaleFrom, 0.35, 3.5) } : {}),
-        anim: VALID_ANIMS.includes(spec.anim) ? spec.anim : 'idle',
+        anim: VALID_ANIMS.includes(spec.anim) ? spec.anim : (i === 0 ? 'run' : 'idle'),
         face: VALID_FACES.includes(spec.face) ? spec.face : cast[name].face,
         ...(spec.jump ? { jump: true } : {}),
       };
     }
     if (Object.keys(shotCast).length === 0) {
       const who = castNames[i % castNames.length];
-      shotCast[who] = { at: start[who], yaw: 0, anim: 'idle', face: cast[who].face };
+      shotCast[who] = { at: start[who], yaw: 0, anim: i === 0 ? 'run' : 'idle', face: cast[who].face };
     }
 
     const rawCam = s.cam && typeof s.cam === 'object' ? s.cam : {};
@@ -182,6 +187,10 @@ export function validateAndRepairStory(raw, seed = 7) {
       }
     }
 
+    const defaultSide = ['close', 'medium', 'low', 'dolly', 'top'].includes(camType)
+      ? sidePool[(i + Math.abs(seed)) % sidePool.length]
+      : undefined;
+
     const cam = {
       type: camType,
       ...(camType === 'wide'
@@ -190,15 +199,19 @@ export function validateAndRepairStory(raw, seed = 7) {
             target: Array.isArray(rawCam.target) ? vec3(rawCam.target, [0, 2.0, -2.0]) : [0, 2.0, -2.0],
           }
         : { a: camA, ...(camB ? { b: camB } : {}) }),
+      ...(rawCam.side !== undefined ? { side: clamp(rawCam.side, -55, 55) } : (defaultSide !== undefined ? { side: defaultSide } : {})),
+      ...(rawCam.roll !== undefined ? { roll: clamp(rawCam.roll, -12, 12) } : {}),
       fov: clamp(rawCam.fov ?? (camType === 'wide' ? 54 : 40), 30, 68),
       ...(rawCam.shake ? { shake: true } : {}),
     };
 
     if (shots.length > 0 && camKey(cam) === camKey(shots[shots.length - 1].cam)) {
-      cam.type = cam.type === 'close' ? 'medium' : 'close';
+      const altTypes = ['close', 'medium', 'low', 'dolly', 'whip', 'orbit'];
+      cam.type = altTypes.find((t) => t !== cam.type) || 'orbit';
       delete cam.at;
       delete cam.target;
       cam.a = camA;
+      cam.side = -1 * (cam.side || 24);
     }
 
     const shotProps = {};
@@ -217,10 +230,12 @@ export function validateAndRepairStory(raw, seed = 7) {
       };
     }
 
-    const shotEnv = s.env && typeof s.env === 'object'
+    const shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
+    const shotEnv = (s.env && typeof s.env === 'object') || shotPlace
       ? {
-          ...(VALID_GROUND.includes(s.env.groundMode) ? { groundMode: s.env.groundMode } : {}),
-          ...(VALID_LIGHTING.includes(s.env.lighting) ? { lighting: s.env.lighting } : {}),
+          ...(VALID_GROUND.includes(s.env?.groundMode) ? { groundMode: s.env.groundMode } : {}),
+          ...(VALID_LIGHTING.includes(s.env?.lighting) ? { lighting: s.env.lighting } : {}),
+          ...(shotPlace ? { place: shotPlace } : {}),
         }
       : undefined;
 
@@ -233,7 +248,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     });
   }
 
-  if (shots.length < 7) throw new Error('Too few valid shots after repair');
+  if (shots.length < 8) throw new Error('Too few valid shots after repair');
 
   const title = String(raw.title || `In This Town Episode ${seed}`).trim().slice(0, 60);
   return {
@@ -245,7 +260,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     fps: 30,
     voice: {
       name: VOICES[Math.abs(seed) % VOICES.length],
-      rate: '+12%',
+      rate: '+10%',
       lead: 0.22,
       tail: 0.26,
     },
@@ -257,45 +272,45 @@ export function validateAndRepairStory(raw, seed = 7) {
   };
 }
 
-function buildDirectorPrompt(seed, topic) {
-  const vibeHints = [
-    'gravity flips upside down every sunset',
-    'your shadow steals whatever it touches',
-    'every time you lie, your head grows bigger',
-    'people shrink every time they get angry',
-    'money rains from the sky whenever a giant laughs',
-    'sleeping outdoors turns you into solid gold',
-    'everyone trades voices at midnight',
-    'houses float higher for every kind act',
-  ];
-  const hint = topic ? `Requested topic: "${topic}".` : `Seed inspiration (invent something totally fresh and punchy, not copying): ${vibeHints[Math.abs(seed) % vibeHints.length]}.`;
+function buildDirectorPrompt(seed, { topic, trend, avoidTitles = [] }) {
+  const useTrend = topic || (seed % 3 !== 0 && trend);
+  const premise = topic
+    ? `User topic: "${topic}".`
+    : useTrend
+      ? `Today's trending inspiration: "${trend.topic}"${trend.angle ? ` (angle idea: ${trend.angle})` : ''}. Turn this into a funny/dramatic "In this town..." rule!`
+      : `Invent a totally original, surprising "In this town..." rule (not about gravity, loud voices, or giant babies).`;
 
-  return `Direct a 35-45s 3D blocky YouTube Short ("In This Town..." style).
-${hint}
+  const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
 
-Return ONLY compact JSON (no markdown, omit default 0/1/false fields so JSON stays under 2000 chars):
+  return `Direct a PROPER 60-85 second 3D blocky YouTube Short ("In This Town..." style).
+${premise}
+${avoid}
+
+Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this structure:
 {
-  "title": "3-5 word title",
-  "env": { "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon|dusk|night|space|redalert", "groundMode": "paving|lava|water|gold|void" },
+  "title": "3-5 word catchy title",
+  "env": { "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon|dusk|night|space|redalert", "groundMode": "paving|lava|water|gold|void", "place": "plaza|room|alley", "signText": "2-3 WORD SIGN" },
   "cast": {
-    "keeper": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|crown|spiky|bob|bun|curly|mohawk|hood|baby_curl|headband", "face": "smug|angry|smile|grin|shock|flat", "height": 1.1, "accessory": "monocle|glasses|cape|backpack" },
-    "crowd1": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|bun|curly", "face": "shock|smile", "height": 1.0 }
+    "keeper": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|crown|spiky|bob|bun|curly|mohawk|hood|baby_curl|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.1, "accessory": "monocle|glasses|cape|backpack" },
+    "crowd1": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|bun|curly", "face": "shock|smile", "height": 1.0 },
+    "crowd2": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob", "face": "smile", "height": 0.9 }
   },
   "models": [
     {
       "name": "custom_prop",
       "parts": [
-        { "type": "box|cylinder|sphere|cone|sign", "size": [w,h,d], "at": [x,y,z], "color": "#hex", "label": "optional sign text" }
+        { "type": "box|cylinder|sphere|cone|sign", "size": [w,h,d], "at": [x,y,z], "color": "#hex", "label": "optional" }
       ]
     }
   ],
   "shots": [
     {
       "line": "In this town, ... (4-10 words)",
-      "cam": { "type": "wide|medium|close|low|orbit|two|crashzoom|pullback", "a": "hero|keeper|...", "b": "only for two" },
+      "place": "plaza|room|alley",
+      "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "only for two", "side": -30, "roll": 0 },
       "env": { "groundMode": "optional mid-story change", "lighting": "optional change" },
       "cast": {
-        "hero": { "at": [x,z], "anim": "idle|walk|run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" }
+        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "idle|walk|run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" }
       },
       "props": {
         "custom_prop_or_builtin": { "at": [x,y,z], "from": [x,y,z], "fall": true }
@@ -304,12 +319,17 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields so JSON sta
   ]
 }
 
-Rules:
-- "hero" (Neo) exists automatically; add 2-3 characters in "cast" (heights 0.5-2.8).
-- Builtin props: ${BUILTIN_PROPS.join(', ')}. Also invent 1 custom blocky model in "models" (2-4 parts) for this story!
-- Write 9 to 11 crisp shots. Shot 1 MUST start with "In this town, ...". Plant one detail early, let first try fail, then land a twist.
-- Keep every line 4-10 words with NO double quotes inside dialogue. Never repeat the same camera angle twice in a row.
-- Only include non-default fields in shots (add from/y0/scale/shake only when moving/climbing/falling). Keep coordinates in x:[-6,6], z:[-4,5], y:[0,8].`;
+Story & Cinematography Rules (STRICT):
+1. Write 16 to 20 shots (~60-80s total) with a real 6-beat arc:
+   - Shot 1 (Hook): Show the rule happening MID-ACTION immediately (someone running, jumping, falling, or a prop crashing — NOT standing still!), starting with "In this town, ...".
+   - Shots 2-5 (Town Habit): Show 2 different places (e.g. "plaza" and "room" or "alley") showing how townsfolk deal with the rule.
+   - Shots 6-9 (Conflict): The villain/keeper abuses the rule or pushes it too far.
+   - Shots 10-12 (Failed Try): Hero tries a smart plan, and it fails!
+   - Shots 13-16 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper or saves the town!
+   - Shots 17-18 (Ending): Funny or ironic final beat that loops back cleanly.
+2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two shots in a row feel similar. Use roll (-7 or 7) on tense/shock lines.
+3. "hero" (Neo) is built-in; control him in shots. Builtin props: ${BUILTIN_PROPS.join(', ')}. Also build 1-2 custom 3D models in "models" (2-4 parts each) unique to this story!
+4. Keep every line 4-10 words, zero double-quotes inside dialogue. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
 }
 
 export function extractJson(text) {
@@ -340,32 +360,13 @@ export function extractJson(text) {
   return JSON.parse(slice);
 }
 
-async function callGroq(key, prompt) {
-  const candidates = [
-    process.env.GROQ_MODEL,
-    'llama-3.3-70b-versatile',
-    'openai/gpt-oss-20b',
-    'llama-3.1-8b-instant',
-  ].filter(Boolean);
-  let lastErr;
-  for (const model of candidates) {
-    try {
-      return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true);
-    } catch (err) {
-      lastErr = err;
-      if (!/404|model_not_found/i.test(err.message)) throw err;
-    }
-  }
-  throw lastErr || new Error('No Groq model available');
-}
-
 async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true) {
   const headers = { 'Content-Type': 'application/json' };
   if (key) headers.Authorization = `Bearer ${key}`;
   const body = {
     model,
     messages: [
-      { role: 'system', content: 'You output compact strict JSON only for a 3D blocky Shorts renderer.' },
+      { role: 'system', content: 'You output compact strict JSON only for a 3D blocky Shorts director.' },
       { role: 'user', content: prompt },
     ],
     temperature: 0.85,
@@ -383,6 +384,52 @@ async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true) {
   return data.choices?.[0]?.message?.content || '';
 }
 
+async function listGroqModels(key) {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const ids = (data.data || [])
+      .map((m) => m.id)
+      .filter((id) => id && !/whisper|guard|tts|embed/i.test(id));
+    const preferred = [
+      'llama-3.3-70b-versatile',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'llama-3.1-8b-instant',
+      'qwen/qwen3-32b',
+    ];
+    return [...preferred.filter((p) => ids.includes(p)), ...ids.filter((id) => !preferred.includes(id))];
+  } catch {
+    return [];
+  }
+}
+
+async function callGroq(key, prompt) {
+  const discovered = await listGroqModels(key);
+  const candidates = [
+    process.env.GROQ_MODEL,
+    ...discovered,
+    'llama-3.3-70b-versatile',
+    'openai/gpt-oss-20b',
+    'llama-3.1-8b-instant',
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
+
+  let lastErr;
+  for (const model of candidates.slice(0, 4)) {
+    try {
+      return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true);
+    } catch (err) {
+      lastErr = err;
+      if (!/404|model_not_found|400/i.test(err.message)) throw err;
+    }
+  }
+  throw lastErr || new Error('No Groq model available');
+}
+
 async function callGemini(key, prompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
   const res = await fetch(url, {
@@ -392,17 +439,21 @@ async function callGemini(key, prompt) {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.9, responseMimeType: 'application/json' },
     }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(55000),
   });
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
   const data = await res.json();
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
-export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto' } = {}) {
+export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', stateFile } = {}) {
   if (mode === 'builtin') return generateStory(seed);
 
-  const prompt = buildDirectorPrompt(seed, topic);
+  const recent = loadRecentHistory(stateFile);
+  const avoidTitles = recent.map((r) => r.title).filter(Boolean);
+  const trend = topic ? { topic, source: 'user' } : await pickDailyTrend(seed, { stateFile, allowNetwork: true });
+  const prompt = buildDirectorPrompt(seed, { topic, trend, avoidTitles });
+
   const attempts = [];
   if (process.env.GEMINI_API_KEY) {
     attempts.push(['gemini', () => callGemini(process.env.GEMINI_API_KEY, prompt)]);
@@ -421,11 +472,15 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto' }
       const parsed = extractJson(text);
       const story = validateAndRepairStory(parsed, seed);
       story.aiProvider = provider;
+      story.trend = trend?.topic || null;
+      saveStoryHistory(stateFile, { title: story.title, trend: story.trend, via: provider, seed });
       return story;
     } catch (err) {
       console.warn(`  ! AI director (${provider}) skipped: ${err.message}`);
     }
   }
 
-  return generateStory(seed);
+  const fallback = generateStory(seed);
+  saveStoryHistory(stateFile, { title: fallback.title, trend: null, via: fallback.family, seed });
+  return fallback;
 }

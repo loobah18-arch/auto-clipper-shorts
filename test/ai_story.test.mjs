@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateAndRepairStory, generateStoryAsync, extractJson } from '../src/ai_story.mjs';
+import { pickDailyTrend } from '../src/trends.mjs';
 import { HERO_LOOK } from '../src/storygen.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
+
+test('pickDailyTrend picks evergreen fallback and avoids repeats offline', async () => {
+  const t1 = await pickDailyTrend(1, { allowNetwork: false });
+  assert.ok(t1.topic.length > 5);
+  assert.equal(t1.mode, 'trending-evergreen');
+});
 
 test('extractJson handles trailing text or second JSON objects cleanly', () => {
   const parsed = extractJson('Here you go:\n{"title":"Test","ok":true,} trailing note {ignored}');
@@ -33,6 +40,7 @@ test('validateAndRepairStory fixes noisy AI output and keeps custom models + mot
       { line: 'the boss laughed until he hit a cloud.', cam: { type: 'medium', a: 'giant_boss' }, cast: { giant_boss: { at: [0, 0], anim: 'collapse' } }, env: { groundMode: 'lava', lighting: 'redalert' } },
       { line: 'I grabbed my backpack and sat tight.', cam: { type: 'orbit', a: 'hero' }, cast: { hero: { at: [1, 2], anim: 'sit' } } },
       { line: 'then gravity snapped back all at once.', cam: { type: 'wide', shake: true }, cast: { giant_boss: { at: [0, 0], yFrom: 4, y0: 0, anim: 'cower' } } },
+      { line: 'nobody stayed inside the dark room for long.', place: 'room', cam: { type: 'dolly', a: 'hero', roll: 6 }, cast: { hero: { at: [1, 2], anim: 'run' } } },
       { line: 'now everybody wears heavy boots before dinner', cam: { type: 'pullback', a: 'hero' }, cast: { hero: { at: [1, 2], anim: 'eat' } } },
     ],
   };
@@ -47,6 +55,8 @@ test('validateAndRepairStory fixes noisy AI output and keeps custom models + mot
   // duplicate close angle on shot 2 & 3 must be repaired
   assert.notEqual(story.shots[1].cam.type, story.shots[2].cam.type);
   assert.equal(story.shots[3].env.groundMode, 'lava');
+  assert.equal(story.shots[6].env.place, 'room');
+  assert.equal(story.shots[6].cam.roll, 6);
 
   const voices = story.shots.map(() => ({ mp3: 'v.mp3', duration: 1.5, words: [] }));
   const tl = buildTimeline(story, voices);

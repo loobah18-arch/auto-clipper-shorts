@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, prism, signTexture, canvasTexture, skyTexture, mulberry32, lerp } from './util.js';
 import { createBuiltinProps } from './props.js';
+import { makeAvatar } from './avatar.js';
 
 const PASTEL = ['#ffe0a8', '#bfe4bb', '#ffccb3', '#d6c9f0', '#f5f1e2', '#b9e0f0', '#ffd2dd'];
 const ROOFS = ['#b9503a', '#7f4530', '#3a6280', '#6d5280', '#a84a35'];
@@ -218,10 +219,11 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     arch.add(box(1.05, 0.32, 1.05, '#d8c8a8', sx * 4.1, 5.25, 0));
     arch.add(box(1.05, 0.3, 1.05, '#d8c8a8', sx * 4.1, 0.15, 0));
   }
-  const boardTex = signTexture(['IN THIS TOWN'], {
+  const signLabel = String(envOpts.signText || 'IN THIS TOWN').toUpperCase().slice(0, 18);
+  const boardTex = signTexture([signLabel], {
     width: 1024,
     height: 232,
-    font: '118px Anton',
+    font: signLabel.length > 13 ? '92px Anton' : '118px Anton',
     bg: '#f7efdc',
     fg: '#2a2118',
   });
@@ -492,6 +494,91 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     root.add(h);
   }
 
+  // --- passing cars along the back road -----------------------------------
+  const cars = [];
+  const carColors = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981'];
+  for (let i = 0; i < 3; i++) {
+    const c = new THREE.Group();
+    const col = carColors[(i + Math.floor(rng() * 4)) % carColors.length];
+    c.add(box(2.8, 0.75, 1.5, col, 0, 0.55, 0));
+    c.add(box(1.5, 0.55, 1.35, '#f3f4f6', -0.1, 1.15, 0));
+    for (const wx of [-0.9, 0.9]) {
+      for (const wz of [-0.75, 0.75]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 10), new THREE.MeshLambertMaterial({ color: '#1f2937' }));
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, 0.28, wz);
+        c.add(w);
+      }
+    }
+    const dir = i % 2 === 0 ? 1 : -1;
+    c.rotation.y = dir > 0 ? 0 : Math.PI;
+    c.userData = { baseX: -35 + i * 28, z: dir > 0 ? -12.0 : -15.0, speed: dir * (4.2 + rng() * 2.5) };
+    c.position.set(c.userData.baseX, 0, c.userData.z);
+    root.add(c);
+    cars.push(c);
+  }
+
+  // --- living background townsfolk (NPCs) ---------------------------------
+  const extrasGroup = new THREE.Group();
+  root.add(extrasGroup);
+  const extras = [];
+  const npcSkins = ['#f6c9a0', '#e0a97c', '#b98159', '#8d5a3b'];
+  const npcShirts = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+  const npcHair = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'hood'];
+  for (let i = 0; i < 5; i++) {
+    const av = makeAvatar({
+      skin: npcSkins[(i + Math.floor(rng() * 4)) % npcSkins.length],
+      shirt: npcShirts[(i + Math.floor(rng() * 6)) % npcShirts.length],
+      pants: '#2b2f3a',
+      hair: '#2a1d17',
+      hairStyle: npcHair[(i + Math.floor(rng() * 7)) % npcHair.length],
+      face: 'smile',
+      height: 0.92 + rng() * 0.15,
+    });
+    const holder = new THREE.Group();
+    holder.add(av.group);
+    const zLane = i % 2 === 0 ? -8.6 : -18.2;
+    const dir = i % 2 === 0 ? 1 : -1;
+    holder.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    holder.userData = { baseX: -22 + i * 11, z: zLane, speed: dir * (1.2 + rng() * 0.7), av, phase: i * 1.7 };
+    holder.position.set(holder.userData.baseX, 0.22, zLane);
+    extrasGroup.add(holder);
+    extras.push(holder);
+  }
+
+  // --- indoor room set (shown when place === 'room') ----------------------
+  const roomSet = new THREE.Group();
+  roomSet.visible = false;
+  // wooden floor
+  roomSet.add(box(14, 0.12, 12, '#b98556', 0, 0.06, 0));
+  // back & side walls
+  roomSet.add(box(14, 6.5, 0.3, '#f3e7d3', 0, 3.25, -5.5));
+  roomSet.add(box(0.3, 6.5, 12, '#e6d6bd', -6.8, 3.25, 0));
+  roomSet.add(box(0.3, 6.5, 12, '#e6d6bd', 6.8, 3.25, 0));
+  // window on back wall
+  roomSet.add(box(2.6, 2.0, 0.12, '#8be0ff', -2.6, 3.2, -5.3));
+  // bed on left
+  roomSet.add(box(2.2, 0.55, 3.4, '#8b5e3c', -4.6, 0.3, -3.2));
+  roomSet.add(box(2.1, 0.35, 3.2, '#3b82f6', -4.6, 0.7, -3.2));
+  roomSet.add(box(1.5, 0.22, 0.8, '#ffffff', -4.6, 0.95, -4.3));
+  // desk + monitor on right
+  roomSet.add(box(2.6, 0.16, 1.3, '#8b5e3c', 4.2, 1.1, -3.8));
+  roomSet.add(box(1.3, 0.85, 0.1, '#1f2937', 4.2, 1.65, -4.2));
+  roomSet.add(box(1.15, 0.72, 0.05, '#60a5fa', 4.2, 1.65, -4.14));
+  // wall poster
+  roomSet.add(box(1.8, 2.2, 0.08, '#f59e0b', 0.4, 3.2, -5.3));
+  root.add(roomSet);
+
+  // --- moody alley walls (shown when place === 'alley') -------------------
+  const alleySet = new THREE.Group();
+  alleySet.visible = false;
+  alleySet.add(box(1.2, 8, 18, '#5b4343', -5.4, 4, -1));
+  alleySet.add(box(1.2, 8, 18, '#4d3a3a', 5.4, 4, -1));
+  alleySet.add(box(1.4, 1.1, 1.8, '#2d6a4f', -4.0, 0.55, -2.5));
+  const neonMat = new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.5 });
+  alleySet.add(box(0.15, 0.6, 2.4, '#ec4899', -4.75, 3.5, -2.0, { material: neonMat }));
+  root.add(alleySet);
+
   // --- story props --------------------------------------------------------
   const props = createBuiltinProps(RH, envOpts.models || []);
   for (const obj of Object.values(props)) root.add(obj);
@@ -517,6 +604,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
 
   let curGround = envOpts.groundMode || 'paving';
   let curLighting = envOpts.lighting || 'morning';
+  let curPlace = envOpts.place || 'plaza';
   function applyGround(mode) {
     curGround = mode || 'paving';
     lavaOverlay.visible = curGround === 'lava';
@@ -536,20 +624,40 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
     plazaMat.needsUpdate = true;
   }
+  function applyPlace(place) {
+    curPlace = place || 'plaza';
+    const isRoom = curPlace === 'room';
+    const isAlley = curPlace === 'alley';
+    roomSet.visible = isRoom;
+    alleySet.visible = isAlley;
+    extrasGroup.visible = !isRoom && curLighting !== 'space';
+  }
   function setEnv(next = {}) {
     const gm = next.groundMode || envOpts.groundMode || 'paving';
     const lt = next.lighting || envOpts.lighting || 'morning';
+    const pl = next.place || envOpts.place || 'plaza';
     if (gm !== curGround) applyGround(gm);
     if (lt !== curLighting) {
       curLighting = lt;
       scene.background = pickSky(lt, theme);
     }
+    if (pl !== curPlace) applyPlace(pl);
   }
   applyGround(curGround);
+  applyPlace(curPlace);
 
   function update(t) {
     for (const c of clouds) {
       c.position.x = ((((c.userData.baseX + t * c.userData.speed + 50) % 100) + 100) % 100) - 50;
+    }
+    for (const c of cars) {
+      const u = c.userData;
+      c.position.x = ((((u.baseX + t * u.speed + 55) % 110) + 110) % 110) - 55;
+    }
+    for (const h of extras) {
+      const u = h.userData;
+      h.position.x = ((((u.baseX + t * u.speed + 40) % 80) + 80) % 80) - 40;
+      u.av.update(t, 'walk', u.phase + t * Math.abs(u.speed) * 0.8, false, 1);
     }
     trees.forEach((g, i) => {
       g.rotation.z = Math.sin(t * 1.2 + i * 1.7) * 0.02;

@@ -12,15 +12,16 @@ export const HERO_LOOK = {
   height: 1.0,
 };
 export const HERO_NAME = 'Neo';
-export const VALID_CAMS = ['wide', 'medium', 'close', 'low', 'follow', 'two', 'over', 'orbit', 'crashzoom', 'pullback'];
+export const VALID_CAMS = ['wide', 'medium', 'close', 'low', 'top', 'follow', 'two', 'over', 'orbit', 'pan', 'whip', 'dolly', 'crashzoom', 'pullback'];
 export const VALID_ANIMS = ['idle', 'walk', 'run', 'jump', 'point', 'shrug', 'cheer', 'cower', 'wave', 'laugh', 'cry', 'eat', 'climb', 'float', 'sit', 'collapse', 'clap', 'sneak'];
-export const VALID_FACES = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug'];
+export const VALID_FACES = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', 'sweat', 'scared', 'smirk', 'deadpan'];
 export const VALID_HAIR = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'tophat', 'crown', 'baby_curl', 'headband'];
 export const VALID_ACCESSORIES = ['glasses', 'monocle', 'cape', 'backpack'];
 export const VALID_THEMES = ['plaza', 'market', 'festival', 'dusk', 'tower', 'shacks'];
 export const VALID_LIGHTING = ['morning', 'noon', 'afternoon', 'dusk', 'night', 'space', 'redalert'];
 export const VALID_GROUND = ['paving', 'lava', 'water', 'gold', 'void'];
-export const BUILTIN_PROPS = ['tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage', 'crown', 'bottle', 'megaphone'];
+export const VALID_PLACES = ['plaza', 'room', 'alley'];
+export const BUILTIN_PROPS = ['tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage', 'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal'];
 const KEEPER_NAMES = ['Gold', 'Voss', 'Pike', 'Hale', 'Flint', 'Grubb', 'Sable', 'Quill', 'Buck', 'Moss', 'Dunn'];
 
 // Shared staging. Coordinates are [x, z] on the plaza; the roof is y 3.83.
@@ -93,24 +94,40 @@ export function generateStory(seed = 7) {
     () => wealthStory(rng, pick, { heroName, keeperName }),
     () => lavaStory(rng, pick, { heroName, keeperName }),
     () => giantsStory(rng, pick, { heroName, keeperName }),
+    () => gtaWaitStory(rng, pick, { heroName, keeperName }),
   ])();
 
   if (family.castExtra) Object.assign(cast, family.castExtra);
 
   const ENV_BY_FAMILY = {
-    ground: { theme: 'plaza', lighting: 'morning', groundMode: 'paving' },
-    loud: { theme: 'festival', lighting: 'noon', groundMode: 'paving' },
-    word: { theme: 'dusk', lighting: 'dusk', groundMode: 'paving' },
-    share: { theme: 'market', lighting: 'afternoon', groundMode: 'paving' },
-    wealth: { theme: 'tower', lighting: 'morning', groundMode: 'paving' },
-    lava: { theme: 'plaza', lighting: 'noon', groundMode: 'paving' },
-    giants: { theme: 'plaza', lighting: 'morning', groundMode: 'paving' },
+    ground: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'IN THIS TOWN' },
+    loud: { theme: 'festival', lighting: 'noon', groundMode: 'paving', place: 'plaza', signText: 'LOUD IS LAW' },
+    word: { theme: 'dusk', lighting: 'dusk', groundMode: 'paving', place: 'plaza', signText: 'YOUR WORD' },
+    share: { theme: 'market', lighting: 'afternoon', groundMode: 'paving', place: 'plaza', signText: 'SHARE HALF' },
+    wealth: { theme: 'tower', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'HIGH RISE' },
+    lava: { theme: 'plaza', lighting: 'noon', groundMode: 'paving', place: 'plaza', signText: 'LAVA TUESDAY' },
+    giants: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'GIANT ZONE' },
+    trending: { theme: 'dusk', lighting: 'night', groundMode: 'paving', place: 'plaza', signText: 'GTA 6 WAIT' },
   };
+
+  // Vary camera side angles and dynamic shots per seed so no two videos reuse exact framing.
+  const sides = [-32, -18, 16, 28, -24, 34];
+  const shots = family.shots.map((shot, idx) => {
+    const cam = { ...shot.cam };
+    if (['close', 'medium', 'low', 'dolly'].includes(cam.type) && cam.side === undefined) {
+      cam.side = sides[(idx + Math.floor(rng() * sides.length)) % sides.length];
+    }
+    if (idx > 0 && cam.type === 'medium' && rng() < 0.25) cam.type = pick(['pan', 'whip', 'dolly']);
+    if (cam.roll === undefined && (cam.shake || /shock|scared|angry/.test(JSON.stringify(shot.cast || {}))) && rng() < 0.35) {
+      cam.roll = pick([-6, 6]);
+    }
+    return { ...shot, cam };
+  });
 
   return {
     title: family.title,
     family: family.id,
-    env: ENV_BY_FAMILY[family.id] || { theme: 'plaza', lighting: 'morning', groundMode: 'paving' },
+    env: ENV_BY_FAMILY[family.id] || { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza' },
     models: family.models || [],
     seed,
     fps: 30,
@@ -136,7 +153,7 @@ export function generateStory(seed = 7) {
       crowd2: [0.2, 1.6],
       crowd3: [2.8, 1.0],
     },
-    shots: family.shots,
+    shots,
   };
 }
 
@@ -941,6 +958,116 @@ function giantsStory(rng, pick, { heroName, keeperName }) {
           baby: { at: [-0.5, -0.5], yaw: 0, anim: 'cheer', face: 'smile' },
           hero: { at: [2.2, 2.2], yaw: 0, anim: 'wave', face: 'grin' },
         },
+      },
+    ],
+  };
+}
+
+function gtaWaitStory(rng, pick, { heroName, keeperName }) {
+  const hero = { at: HERO_SPOT, yaw: 0, face: 'grin' };
+  const keeper = { at: KEEPER_SPOT, yaw: 0, face: 'smug' };
+  return {
+    id: 'trending',
+    title: 'Waiting For GTA 6',
+    shots: [
+      {
+        line: 'In this town, everyone froze waiting for GTA six.',
+        cam: { type: 'whip', a: 'hero', from: -55, to: 18 },
+        cast: {
+          hero: { from: [2.8, 4.8], at: [0.4, 2.2], yaw: 0, anim: 'run', face: 'shock' },
+          crowd1: { at: [-2.2, 1.0], yaw: 15, anim: 'idle', face: 'deadpan' },
+          crowd2: { at: [2.4, 0.8], yaw: -20, anim: 'idle', face: 'deadpan' },
+        },
+        props: { phone: { from: [0.4, 1.1, 2.6], at: [0.4, 1.1, 2.6], show: true } },
+      },
+      {
+        line: 'For three straight years, nobody blinked or moved a muscle.',
+        cam: { type: 'top', a: 'crowd1' },
+        cast: {
+          crowd1: { at: [-2.2, 1.0], yaw: 0, anim: 'idle', face: 'deadpan' },
+          crowd2: { at: [2.4, 0.8], yaw: 0, anim: 'idle', face: 'deadpan' },
+        },
+      },
+      {
+        line: 'Inside my bedroom, I checked the release countdown every night.',
+        place: 'room',
+        cam: { type: 'dolly', a: 'hero', side: -24 },
+        env: { lighting: 'dusk', place: 'room' },
+        cast: { hero: { at: [1.5, -1.8], yaw: -25, anim: 'sit', face: 'sweat' } },
+        props: { tv: { at: [1.5, 0, -3.5], show: true } },
+      },
+      {
+        line: `${keeperName} locked every gaming store and charged rent per pixel.`,
+        place: 'alley',
+        cam: { type: 'low', a: 'keeper', side: 24, roll: -5 },
+        env: { lighting: 'night', place: 'alley' },
+        cast: { keeper: { at: [-0.8, -0.8], yaw: 0, anim: 'laugh', face: 'smug' } },
+        props: { money_stack: { at: [0.9, 0.1, -0.4], show: true } },
+      },
+      {
+        line: 'He bragged that nobody could play before twenty thirty.',
+        place: 'alley',
+        cam: crashZoomOrClose({}, 'keeper'),
+        env: { lighting: 'night', place: 'alley' },
+        cast: { keeper: { at: [-0.8, -0.8], yaw: 0, anim: 'point', face: 'smirk' } },
+      },
+      {
+        line: 'So I plugged a giant TV straight into the town square.',
+        place: 'plaza',
+        cam: { type: 'pan', a: 'hero', span: 2.6 },
+        env: { lighting: 'morning', place: 'plaza' },
+        cast: { hero: { from: [2.5, 4.2], at: [0.6, 2.0], yaw: 0, anim: 'walk', face: 'grin' } },
+        props: { tv: { from: [-0.5, 6, -1], at: [-0.5, 0, -1], fall: true, show: true } },
+      },
+      {
+        line: 'I hit play on a fake trailer with max volume.',
+        place: 'plaza',
+        cam: closeUp('hero', { side: 22 }),
+        cast: { hero: { at: [0.6, 2.0], yaw: 0, anim: 'clap', face: 'grin' } },
+        props: { tv: { at: [-0.5, 0, -1], show: true } },
+      },
+      {
+        line: 'The whole town snapped awake and sprinted straight outside!',
+        place: 'plaza',
+        cam: { type: 'wide', at: [0.4, 3.6, 10.6], target: [0, 1.6, -2], fov: 56, shake: true },
+        cast: {
+          crowd1: { from: [-2.4, 1.2], at: [-1.4, -0.2], yaw: 0, anim: 'run', face: 'grin' },
+          crowd2: { from: [2.4, 1.0], at: [1.5, -0.3], yaw: 0, anim: 'run', face: 'shock' },
+          hero: { at: [0.6, 2.0], yaw: 0, anim: 'laugh', face: 'grin' },
+        },
+        props: { tv: { at: [-0.5, 0, -1], show: true } },
+      },
+      {
+        line: `${keeperName} dropped his coins running to see the screen!`,
+        place: 'plaza',
+        cam: { type: 'two', a: 'hero', b: 'keeper', dist: 8.2 },
+        cast: {
+          keeper: { from: [-1.5, -2.0], at: [-0.8, 0.2], yaw: 15, anim: 'collapse', face: 'scared' },
+          hero: { at: [1.1, 1.4], yaw: -155, anim: 'laugh', face: 'grin' },
+        },
+        props: { money_stack: { from: [-0.8, 2.5, 0.4], at: [-0.8, 0, 0.4], fall: true, show: true } },
+      },
+      {
+        line: 'When he saw the delay banner, he cried for an hour.',
+        place: 'plaza',
+        cam: orbit('keeper'),
+        cast: { keeper: { at: [-0.8, 0.2], yaw: 0, anim: 'cry', face: 'sweat' } },
+      },
+      {
+        line: 'At least everybody finally remembered how to go outside.',
+        place: 'plaza',
+        cam: { type: 'pullback', a: 'hero', at: [0.8, 4.2, 9.8], target: [0, 2.0, -5], fov: 54 },
+        cast: {
+          hero: { at: [1.1, 1.4], yaw: 0, anim: 'cheer', face: 'grin' },
+          crowd1: { at: [-1.4, -0.2], yaw: 0, anim: 'clap', face: 'smile' },
+          crowd2: { at: [1.5, -0.3], yaw: 0, anim: 'wave', face: 'smile' },
+        },
+      },
+      {
+        line: 'Now we just wait for the next trailer together.',
+        place: 'plaza',
+        cam: closeUp('hero', { side: -20 }),
+        cast: { hero: { at: [1.1, 1.4], yaw: 0, anim: 'shrug', face: 'smirk' } },
       },
     ],
   };
