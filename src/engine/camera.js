@@ -30,10 +30,10 @@ export function computeCamera(cam, actors, k, t) {
 
   switch (c.type) {
     case 'wide': {
-      const at = c.at || [ax * 0.25, base + H * 1.7, az + H * 4.4];
-      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.6 * k];
-      target = c.target || [ax * 0.5, head, az - 4];
-      fov = c.fov || 50;
+      const at = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
+      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.4 * k];
+      target = c.target || [ax * 0.85, head, az - 2.2];
+      fov = c.fov || 52;
       break;
     }
     case 'close': {
@@ -148,8 +148,8 @@ export function computeCamera(cam, actors, k, t) {
       const e = 1 - Math.pow(1 - k, 3);
       const dIn = c.distIn || H * 1.7;
       const closePos = [ax + fx * dIn, head + H * 0.05, az + fz * dIn];
-      const widePos = c.at || [ax * 0.25, base + H * 1.7, az + H * 4.4];
-      const wideTar = c.target || [ax * 0.5, head, az - 4];
+      const widePos = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
+      const wideTar = c.target || [ax * 0.85, head, az - 2.2];
       pos = [lerpN(closePos[0], widePos[0], e), lerpN(closePos[1], widePos[1], e), lerpN(closePos[2], widePos[2], e)];
       target = [lerpN(ax, wideTar[0], e), lerpN(head, wideTar[1], e), lerpN(az, wideTar[2], e)];
       fov = lerpN(c.fovIn || 38, c.fov || 54, e);

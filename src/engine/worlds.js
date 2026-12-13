@@ -44,6 +44,39 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     return g;
   };
 
+  const lampGlowMat = new THREE.MeshStandardMaterial({ color: '#fff7d6', emissive: '#fde68a', emissiveIntensity: 1.6 });
+  const addLamp = (zone, x, z, dir = 1) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.2, 6), new THREE.MeshLambertMaterial({ color: '#334155' }));
+    pole.position.y = 2.1;
+    pole.castShadow = true;
+    g.add(pole, box(0.75, 0.1, 0.1, '#334155', dir * 0.34, 4.15, 0));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), lampGlowMat);
+    bulb.position.set(dir * 0.68, 3.98, 0);
+    g.add(bulb);
+    zone.add(g);
+  };
+  const addTree = (zone, x, z, s = 1) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 2.4, 7), new THREE.MeshLambertMaterial({ color: '#8b6142' }));
+    trunk.position.y = 1.2;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const l1 = new THREE.MeshLambertMaterial({ color: '#4f9c48' });
+    const l2 = new THREE.MeshLambertMaterial({ color: '#65b856' });
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1.55 - i * 0.24, 8, 6), i % 2 ? l2 : l1);
+      b.position.set(((i % 2) - 0.5) * 0.45, 2.7 + i * 0.95, (i === 1 ? 0.2 : -0.15));
+      b.castShadow = true;
+      g.add(b);
+    }
+    g.scale.setScalar(s);
+    zone.add(g);
+    if (Array.isArray(trees)) trees.push(g);
+  };
+
   // --- 1. SUBURB (winding sidewalk, picket fences, cozy varied houses, mailboxes) ---
   const suburb = makeZone('suburb');
   suburb.add(box(120, 0.04, 10, '#d8d1c2', 0, 0.02, 2.5));
@@ -76,6 +109,10 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     suburb.add(box(0.12, 1.0, 0.12, '#6b4a33', mx, 0.5, -3.0));
     suburb.add(rbox(0.45, 0.32, 0.65, '#3b82f6', mx, 1.05, -3.0));
   }
+  addLamp(suburb, -4.4, -3.5, 1);
+  addLamp(suburb, 4.4, -3.5, -1);
+  addTree(suburb, -9.0, -5.0, 0.95);
+  addTree(suburb, 9.2, -5.2, 1.0);
 
   // --- 2. CITY (skyscrapers, neon signs, crosswalk, hydrants, traffic light) ---
   const city = makeZone('city');
@@ -117,6 +154,8 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     city.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.85, 8), new THREE.MeshLambertMaterial({ color: '#ef4444' })));
     city.children[city.children.length - 1].position.set(hx, 0.42, -4.4);
   }
+  addLamp(city, -5.4, -4.4, 1);
+  addLamp(city, 5.4, -4.4, -1);
 
   // --- 3. PARK (pond, wooden bridge, fountain, picnic tables, slide, lush trees) ---
   const park = makeZone('park');
@@ -139,6 +178,17 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   slide.add(chute);
   park.add(slide);
   scalableBuildings.push(slide);
+  park.add(box(20, 0.04, 2.4, '#d6cbb8', 0, 0.02, 0.2)); // stone footpath
+  addLamp(park, -2.5, -1.6, 1);
+  addLamp(park, 3.6, -1.8, -1);
+  for (const [tx, tz, ts] of [[-9.5, -7.5, 1.1], [-1.5, -11.5, 1.2], [9.5, -6.5, 1.05], [-8.5, 2.0, 0.95], [8.5, 2.2, 1.0]]) {
+    addTree(park, tx, tz, ts);
+  }
+  for (const [bx, bz, col] of [[-6.5, -1.2, '#f43f5e'], [2.5, -1.8, '#f59e0b'], [6.8, -4.2, '#a855f7']]) {
+    park.add(box(0.9, 0.45, 0.7, '#3f7d38', bx, 0.22, bz));
+    park.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 5), new THREE.MeshLambertMaterial({ color: col })));
+    park.children[park.children.length - 1].position.set(bx, 0.48, bz);
+  }
 
   // --- 4. SCHOOL HALLWAY (checkered floor, colored lockers, classroom doors, overhead lights) ---
   const school = makeZone('school');
@@ -170,6 +220,13 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   const schoolSign = signTexture(['SCHOOL HALL'], { width: 512, height: 160, font: '64px Anton', bg: '#1e3a8a', fg: '#ffffff' });
   school.add(new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.0, 0.14), new THREE.MeshLambertMaterial({ map: schoolSign })));
   school.children[school.children.length - 1].position.set(0, 4.4, -15.72);
+  school.add(box(14, 0.35, 28, '#cbd5e1', 0, 7.2, -4)); // indoor ceiling blocks night sky
+  const ceilMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#e0f2fe', emissiveIntensity: 1.5 });
+  for (const cz of [-12, -6, 0]) {
+    school.add(box(2.4, 0.14, 1.0, '#ffffff', 0, 6.98, cz, { material: ceilMat }));
+  }
+  school.add(box(0.08, 1.6, 2.4, '#f59e0b', -5.15, 3.6, -5.5)); // bulletin board
+  school.add(box(0.08, 1.6, 2.4, '#38bdf8', 5.15, 3.6, -5.5)); // notice board
 
   // --- 5. DINER (checkered floor, red booths, counter stools, neon OPEN sign) ---
   const diner = makeZone('diner');
@@ -202,6 +259,15 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   const openSign = signTexture(['DINER OPEN'], { width: 512, height: 160, font: '72px Anton', bg: '#111827', fg: '#f43f5e' });
   diner.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 0.14), new THREE.MeshLambertMaterial({ map: openSign })));
   diner.children[diner.children.length - 1].position.set(0, 3.9, -6.95);
+  diner.add(box(14, 0.35, 14, '#fef3c7', 0, 6.8, -1)); // diner ceiling
+  for (const sx of [-4.6, 4.6]) {
+    diner.add(rbox(1.8, 0.85, 2.6, '#dc2626', sx, 0.44, -1.6)); // red diner booth
+    diner.add(box(1.4, 0.12, 1.2, '#f8fafc', sx, 0.88, -1.6));
+  }
+  const jukeMat = new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.3 });
+  diner.add(rbox(1.1, 2.1, 0.9, '#b91c1c', -5.6, 1.05, -5.8));
+  diner.add(box(0.7, 0.9, 0.1, '#ec4899', -5.6, 1.35, -5.3, { material: jukeMat }));
+  for (const px of [-2.4, 2.4]) diner.add(box(0.7, 0.25, 0.7, '#fef08a', px, 6.45, -2.5, { material: jukeMat }));
 
   // --- 6. FLOATING ISLANDS (sky islands connected by bridges) ---
   const floating = makeZone('floating');
@@ -237,6 +303,9 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   const poster = signTexture(['LEVEL UP'], { width: 512, height: 512, font: '92px Anton', bg: '#f59e0b', fg: '#1f2937' });
   room.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.1, 0.08), new THREE.MeshLambertMaterial({ map: poster })));
   room.children[room.children.length - 1].position.set(0.6, 3.4, -5.98);
+  room.add(box(14, 0.35, 13, '#f3e7d3', 0, 6.8, -0.5)); // room ceiling
+  const ledMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 1.4 });
+  room.add(box(2.4, 0.1, 0.1, '#38bdf8', 4.2, 2.5, -5.9, { material: ledMat })); // glowing desk LED strip
 
   // --- 8. ALLEY (moody brick corridor with dumpster, crates, neon sign) ---
   const alley = makeZone('alley');

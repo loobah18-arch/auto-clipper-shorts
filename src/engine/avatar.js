@@ -25,26 +25,41 @@ function drawFace(expr, blink = false, talk = 0) {
       ctx.stroke();
     };
     if (blink) {
-      ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.moveTo(68, 118); ctx.lineTo(100, 118); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(156, 118); ctx.lineTo(188, 118); ctx.stroke();
+      ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(66, 120); ctx.quadraticCurveTo(84, 130, 102, 120); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(154, 120); ctx.quadraticCurveTo(172, 130, 190, 120); ctx.stroke();
     } else {
-      eye(84, 118, 17, 22);
-      eye(172, 118, 17, 22);
+      // Soft cheek warmth so faces feel stylized instead of flat boxes
+      ctx.fillStyle = 'rgba(244, 114, 114, 0.28)';
+      ctx.beginPath(); ctx.ellipse(54, 154, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(202, 154, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#241a12';
+      eye(84, 120, 18, 24);
+      eye(172, 120, 18, 24);
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(78, 110, 5, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(166, 110, 5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(77, 109, 6.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(165, 109, 6.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(90, 129, 2.8, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(178, 129, 2.8, 0, 7); ctx.fill();
       ctx.fillStyle = '#241a12';
     }
 
     if (expr === 'angry') {
-      brow(60, 84, 108, 98);
-      brow(196, 84, 148, 98);
+      brow(58, 82, 108, 98);
+      brow(198, 82, 148, 98);
     } else if (expr === 'smug' || expr === 'smirk') {
-      brow(60, 96, 108, 92);
-    } else if (expr === 'scared' || expr === 'sweat') {
-      brow(60, 96, 104, 84);
-      brow(196, 96, 152, 84);
+      brow(58, 92, 106, 86);
+      brow(150, 96, 196, 94);
+    } else if (expr === 'scared' || expr === 'sweat' || expr === 'shock') {
+      brow(58, 92, 104, 78);
+      brow(198, 92, 152, 78);
+    } else if (expr === 'flat' || expr === 'deadpan') {
+      brow(60, 94, 106, 94);
+      brow(150, 94, 196, 94);
+    } else {
+      // Friendly arched brows so foreheads stay balanced in close-ups
+      brow(60, 88, 104, 82);
+      brow(196, 88, 152, 82);
     }
     if (expr === 'sweat') {
       ctx.fillStyle = '#60c7ff';
@@ -265,14 +280,17 @@ export function makeAvatar(def = {}) {
   const body = new THREE.Group();
   group.add(body);
 
+  const shoeColor = def.shoeColor || (def.shirt || '#2563eb');
   const legs = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.19, 0.8, 0);
-    const l = rbox(0.32, 0.8, 0.34, pants, 0, -0.4, 0, { material: pantsMat });
+    const l = rbox(0.32, 0.72, 0.34, pants, 0, -0.36, 0, { material: pantsMat });
     pivot.add(l);
-    const shoe = rbox(0.34, 0.14, 0.42, '#22242b', 0, -0.75, 0.03);
-    pivot.add(shoe);
+    const shoeUpper = rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.71, 0.03);
+    const shoeSole = rbox(0.36, 0.06, 0.45, '#f8fafc', 0, -0.78, 0.03);
+    const shoeToe = rbox(0.31, 0.07, 0.1, '#f8fafc', 0, -0.74, 0.22);
+    pivot.add(shoeUpper, shoeSole, shoeToe);
     body.add(pivot);
     legs.push(pivot);
   }
@@ -322,12 +340,19 @@ export function makeAvatar(def = {}) {
   }
 
   const arms = [];
+  let handMount = null;
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.58, 1.66, 0);
-    const upper = rbox(0.26, 0.5, 0.3, shirt, 0, -0.25, 0, { material: shirtMat });
-    const lower = rbox(0.24, 0.42, 0.28, skin, 0, -0.68, 0, { material: limbMat });
-    pivot.add(upper, lower);
+    const upper = rbox(0.27, 0.5, 0.31, shirt, 0, -0.25, 0, { material: shirtMat });
+    const cuff = rbox(0.29, 0.07, 0.33, '#f3f4f6', 0, -0.48, 0);
+    const lower = rbox(0.24, 0.42, 0.28, skin, 0, -0.7, 0, { material: limbMat });
+    pivot.add(upper, cuff, lower);
+    if (side === 1) {
+      handMount = new THREE.Group();
+      handMount.position.set(0, -0.84, 0.16);
+      pivot.add(handMount);
+    }
     body.add(pivot);
     arms.push(pivot);
   }
@@ -526,8 +551,8 @@ export function makeAvatar(def = {}) {
   return {
     group,
     height: bounds.max.y - bounds.min.y,
-    parts: { body, torso, headPivot, arms, legs, hairGroup },
-    anchors,
+    parts: { body, torso, headPivot, arms, legs, hairGroup, handMount },
+    anchors: { ...anchors, hand: handMount },
     update,
     setFace(name) {
       // just remember it: update() picks the right mouth and blink on top

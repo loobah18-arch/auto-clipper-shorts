@@ -329,12 +329,10 @@ export function validateAndRepairStory(raw, seed = 7) {
 
     const cam = {
       type: camType,
-      ...(camType === 'wide'
-        ? {
-            at: Array.isArray(rawCam.at) ? vec3(rawCam.at, [0.8, 4.2, 9.6]) : [0.8, 4.2, 9.6],
-            target: Array.isArray(rawCam.target) ? vec3(rawCam.target, [0, 2.0, -2.0]) : [0, 2.0, -2.0],
-          }
-        : { a: camA, ...(camB ? { b: camB } : {}) }),
+      a: camA,
+      ...(camB ? { b: camB } : {}),
+      ...(camType === 'wide' && Array.isArray(rawCam.at) ? { at: vec3(rawCam.at, [0.8, 4.2, 9.6]) } : {}),
+      ...(camType === 'wide' && Array.isArray(rawCam.target) ? { target: vec3(rawCam.target, [0, 2.0, -2.0]) } : {}),
       ...(rawCam.side !== undefined ? { side: clamp(rawCam.side, -55, 55) } : (defaultSide !== undefined ? { side: defaultSide } : {})),
       ...(rawCam.roll !== undefined ? { roll: clamp(rawCam.roll, -12, 12) } : {}),
       fov: clamp(rawCam.fov ?? (camType === 'wide' ? 54 : 40), 30, 68),

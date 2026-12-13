@@ -56,6 +56,9 @@ window.studio = {
     scene.add(hemi);
     const amb = new THREE.AmbientLight('#ffffff', 0.28);
     scene.add(amb);
+    const rim = new THREE.DirectionalLight('#b4d8ff', 0.72);
+    rim.position.set(-11, 10, -14);
+    scene.add(rim);
 
     const lightPresets = {
       morning:   { sun: '#fff1d6', sunI: 2.0, sunPos: [10, 16, 12], hemi: 1.0, amb: 0.28 },
@@ -122,6 +125,16 @@ window.studio = {
         new THREE.MeshBasicMaterial({ color: '#fff2cc', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(b.x, b.y, b.z);
+      m.visible = false;
+      scene.add(m);
+      return { mesh: m, burst: b };
+    });
+    S.beams = S.bursts.filter((b) => b.type === 'beam').map((b) => {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.72, 12, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: b.col || '#7dd3fc', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+      );
+      m.position.set(b.x, 6, b.z);
       m.visible = false;
       scene.add(m);
       return { mesh: m, burst: b };
@@ -213,8 +226,15 @@ const CONFETTI_COLS = [[0.95, 0.29, 0.35], [1.0, 0.62, 0.16], [1.0, 0.88, 0.24],
 function collectBursts(tl) {
   const out = [];
   for (const shot of tl.shots || []) {
+    const names = Object.keys(shot.cast || {});
+    const primary = shot.cast?.[shot.cam?.a] || shot.cast?.[names[0]];
     for (const p of Object.values(shot.props || {})) {
       if (p.fall && p.at) out.push({ type: 'dust', t0: shot.start + shot.duration * 0.72, x: p.at[0], y: Math.max(0.12, (p.at[1] || 0) + 0.1), z: p.at[2] });
+    }
+    if (/\b(glow|pulse|flash|magic|power|revers|portal|blast|light)\b/i.test(shot.line || '') && primary) {
+      const to = primary.to || primary.at || [0, 0];
+      out.push({ type: 'beam', t0: shot.start + 0.12, x: to[0], y: (primary.y0 || 0) + 0.1, z: to[1], col: '#60a5fa' });
+      out.push({ type: 'confetti', t0: shot.start + 0.15, x: to[0], y: (primary.y0 || 0) + 1.8, z: to[1] });
     }
     for (const s of Object.values(shot.cast || {})) {
       const to = s.to || s.at;
@@ -268,6 +288,14 @@ function updateFX(t) {
     const sc = 0.4 + tau * 4.5;
     mesh.scale.set(sc, sc, sc);
     mesh.material.opacity = 0.75 * (1 - tau / 0.8);
+  }
+  for (const { mesh, burst } of (S.beams || [])) {
+    const tau = t - burst.t0;
+    if (tau < 0 || tau > 1.1) { mesh.visible = false; continue; }
+    mesh.visible = true;
+    const pulse = Math.sin(Math.min(1, tau / 1.1) * Math.PI);
+    mesh.scale.set(0.7 + pulse * 0.9, 1, 0.7 + pulse * 0.9);
+    mesh.material.opacity = 0.34 * pulse;
   }
 }
 
@@ -331,20 +359,33 @@ function applyShot(shot, t, actors) {
   }
 
   S.town.resetProps();
+  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade']);
+  const spk = actors[speaker];
+  if (spk) spk.holder.updateMatrixWorld(true);
   for (const [name, p] of Object.entries(shot.props || {})) {
     const obj = S.town.props[name];
     if (!obj) continue;
     obj.visible = p.show !== false;
-    const tt = p.fall ? k * k : smooth(k);
-    obj.position.set(
-      lerp(p.from[0], p.to[0], tt),
-      lerp(p.from[1], p.to[1], tt),
-      lerp(p.from[2], p.to[2], tt)
-    );
-    const ps = lerp(p.scaleFrom ?? 1, p.scale ?? 1, tt);
-    obj.scale.multiplyScalar(ps);
-    if (p.spin) obj.rotation.set(k * p.spin * 3, k * p.spin * 2, k * p.spin * 5);
-    else if (p.rot) obj.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
+    const shouldHold = !p.fall && dist < 0.25 && spk?.anchors?.hand && (p.hold || !FLOOR_PROPS.has(name));
+    if (shouldHold) {
+      const hp = new THREE.Vector3();
+      spk.anchors.hand.getWorldPosition(hp);
+      obj.position.copy(hp);
+      obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.65, p.scale ?? 0.65, smooth(k)));
+      obj.rotation.set(0, spk.yaw || 0, Math.sin(t * 5) * 0.12);
+    } else {
+      const tt = p.fall ? k * k : smooth(k);
+      obj.position.set(
+        lerp(p.from[0], p.to[0], tt),
+        lerp(p.from[1], p.to[1], tt),
+        lerp(p.from[2], p.to[2], tt)
+      );
+      const ps = lerp(p.scaleFrom ?? 1, p.scale ?? 1, tt);
+      obj.scale.multiplyScalar(ps);
+      if (p.spin) obj.rotation.set(k * p.spin * 3, k * p.spin * 2, k * p.spin * 5);
+      else if (p.rot) obj.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    }
   }
 }
 
@@ -424,13 +465,21 @@ function makePost(W, H) {
       // everything below happens in display space, where these numbers look right
       vec3 grade(vec3 col, vec2 uv){
         vec3 c = toSRGB(col);
-        c = (c - 0.5) * 1.05 + 0.5;
+        // Fast 4-tap highlight halo so streetlamps, screens, lava, and magic beams glow
+        vec2 o = texel * 5.0;
+        vec3 s1 = toSRGB(texture2D(tDiffuse, uv + vec2(o.x, o.y)).rgb);
+        vec3 s2 = toSRGB(texture2D(tDiffuse, uv + vec2(-o.x, o.y)).rgb);
+        vec3 s3 = toSRGB(texture2D(tDiffuse, uv + vec2(o.x, -o.y)).rgb);
+        vec3 s4 = toSRGB(texture2D(tDiffuse, uv + vec2(-o.x, -o.y)).rgb);
+        vec3 bloom = max(vec3(0.0), (s1 + s2 + s3 + s4) * 0.25 - vec3(0.72));
+        c += bloom * 0.35;
+        c = (c - 0.5) * 1.07 + 0.5;
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(luma), c, 1.06);
-        float vig = 1.0 - smoothstep(0.30, 0.95, length(uv - 0.5));
-        c *= mix(0.86, 1.0, vig);
+        c = mix(vec3(luma), c, 1.09);
+        float vig = 1.0 - smoothstep(0.32, 0.96, length(uv - 0.5));
+        c *= mix(0.84, 1.0, vig);
         float grain = fract(sin(dot(uv * vec2(1024.0, 768.0) + time, vec2(12.9898, 78.233))) * 43758.5453);
-        c += (grain - 0.5) * 0.014;
+        c += (grain - 0.5) * 0.012;
         return clamp(c, 0.0, 1.0);
       }
       void main(){
