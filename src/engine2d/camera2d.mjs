@@ -18,18 +18,13 @@ export function projectWorldPoint(x = 0, z = 0, y0 = 0, width = 540, height = 96
 export function separateActors2D(positioned = [], minGapPx = 78) {
   if (!Array.isArray(positioned) || positioned.length < 2) return positioned;
   const sorted = positioned.slice().sort((a, b) => a.screenX - b.screenX);
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = sorted[i - 1];
-      const cur = sorted[i];
-      const gap = cur.screenX - prev.screenX;
-      if (gap < minGapPx) {
-        const push = (minGapPx - gap) * 0.5;
-        prev.screenX -= push;
-        cur.screenX += push;
-      }
-    }
+  const origMean = sorted.reduce((acc, a) => acc + a.screenX, 0) / sorted.length;
+  for (let i = 1; i < sorted.length; i++) {
+    const need = sorted[i - 1].screenX + minGapPx;
+    if (sorted[i].screenX < need) sorted[i].screenX = need;
   }
+  const shift = origMean - sorted.reduce((acc, a) => acc + a.screenX, 0) / sorted.length;
+  for (const a of sorted) a.screenX += shift;
   return positioned;
 }
 
