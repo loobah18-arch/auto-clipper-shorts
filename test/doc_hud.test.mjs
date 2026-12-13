@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveHudState, formatTimecode, selectEvidenceForTimeline } from '../src/engine/doc_hud_state.mjs';
 import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
-import { resolveScultaPropKey, SCULTA_PROP_RECIPES, buildScultaAssetsForStory } from '../src/sculta_models.mjs';
+import { resolveScultaPropKey, SCULTA_PROP_RECIPES, buildScultaAssetsForStory, buildScultaBundleForStory, sanitizeScultaScript } from '../src/sculta_models.mjs';
 import { validateAndRepairStory } from '../src/ai_story.mjs';
 
 function makeMockCtx() {
@@ -44,20 +44,53 @@ test('deriveHudState and selectEvidenceForTimeline avoid generic custom placehol
   assert.equal(notes.has(3), false, 'respects cooldown between cards');
 });
 
-test('Sculta prop resolver maps crime props cleanly and compiles valid GLBs whenever sculta-3d is installed', async () => {
-  assert.ok(SCULTA_PROP_RECIPES.vault_door && SCULTA_PROP_RECIPES.badge);
+test('Sculta prop resolver maps crime props cleanly and compiles all recipes + custom AI scripts + PNG cutaways when sculta-3d is installed', async () => {
+  assert.ok(SCULTA_PROP_RECIPES.vault_door && SCULTA_PROP_RECIPES.badge && SCULTA_PROP_RECIPES.police_car);
   assert.equal(resolveScultaPropKey('custom_clue', 'A torn police badge on the desk'), 'badge');
   assert.equal(resolveScultaPropKey('custom_watch', 'My partner watch stopped'), 'watch');
+  assert.equal(resolveScultaPropKey('laser_cutter', 'He cut the lock', new Set(['laser_cutter'])), 'laser_cutter');
+  assert.equal(sanitizeScultaScript('a = box(1,1,1) | pivot("base"); b = cyl(0.2,1)'), 'a = box(1,1,1)\nb = cyl(0.2,1)');
+
   const sampleProps = Object.fromEntries(Object.keys(SCULTA_PROP_RECIPES).map((k) => [k, { at: [0, 0, 0] }]));
+  sampleProps.laser_cutter = { at: [1, 0, 1] };
+  const sampleStory = {
+    env: { signText: 'CASE ARCHIVE' },
+    models: [
+      {
+        name: 'laser_cutter',
+        scultaScript: 'base = box(0.4, 0.3, 0.25, at=(0,0,0.12)) | bevel("all", 0.02) | mat("lc1", color=(0.2,0.2,0.25))\ntip = cone(0.08, 0.01, 0.22, segs=12) | rot(-90,0,0) | move(0,0.24,0.12) | mat("lc2", color=(0.9,0.2,0.2))',
+      },
+      {
+        name: 'legacy_box_clue',
+        parts: [
+          { type: 'box', size: [0.5, 0.5, 0.5], at: [0, 0.25, 0], color: '#2563eb' },
+          { type: 'sign', size: [0.6, 0.3, 0.1], at: [0, 0.7, 0], color: '#fef08a', label: 'CLUE' },
+        ],
+      },
+    ],
+    structures: [
+      { name: 'watchtower', x: -8, z: -9, parts: [{ type: 'box', size: [2, 5, 2], at: [0, 2.5, 0], color: '#475569' }] },
+    ],
+    shots: [{ line: 'Vault scene', props: sampleProps }],
+  };
   const assets = await buildScultaAssetsForStory({ shots: [{ line: 'Vault', props: sampleProps }] });
+  const bundle = await buildScultaBundleForStory(sampleStory, { withCutaways: true });
   let hasSculta = false;
   try { await import('sculta-3d'); hasSculta = true; } catch {}
   if (hasSculta) {
+    assert.equal(bundle.lintStats.skipped, 0, 'Zero Sculta recipes may fail or be skipped');
     for (const k of Object.keys(SCULTA_PROP_RECIPES)) {
       assert.ok(assets[k] && assets[k].length > 100, `Sculta recipe '${k}' must compile cleanly to GLB`);
     }
+    assert.ok(bundle.assets.laser_cutter?.length > 100, 'AI Sculta-Pipe script compiles to GLB');
+    assert.ok(bundle.assets.legacy_box_clue?.length > 100, 'Parts fallback compiles to beveled Sculta GLB');
+    assert.ok(bundle.assets.__struct__watchtower?.length > 100, 'Custom structure compiles to Sculta GLB');
+    assert.ok(bundle.assets.__arch_sign?.length > 100, '3D text3d sign plaque compiles to Sculta GLB');
+    assert.ok(bundle.cutaways.laser_cutter?.length > 100, 'Custom AI Sculta prop renders studio PNG cutaway');
+    assert.ok(bundle.cutaways.magnifying_glass?.length > 100, 'Forensic prop renders studio PNG cutaway');
   } else {
     assert.equal(typeof assets, 'object');
+    assert.equal(typeof bundle.assets, 'object');
   }
 });
 
@@ -87,14 +120,20 @@ test('selectCutawaysForTimeline and validateAndRepairStory enforce run verbs, bo
     { index: 0, start: 0, line: 'In 1990 I ran out the door' },
     { index: 1, start: 2, line: 'CCTV footage showed the suspect' },
     { index: 2, start: 4, line: 'I ran toward the exit' },
-    { index: 3, start: 6, line: 'The fake badge was on the desk' },
-  ], { caseInfo: { year: 1990 } });
+    { index: 3, start: 6, line: 'They bound my wrists with rope' },
+    { index: 4, start: 8, line: 'The fake badge was on the desk' },
+    { index: 6, start: 12, line: 'A hidden cutter sliced the glass', props: { laser_cutter: { show: true } } },
+  ], { caseInfo: { year: 1990 }, models: [{ name: 'laser_cutter' }] });
   assert.equal(cuts.get(1)?.kind, 'cctv_feed');
   assert.equal(cuts.has(2), false, 'never cuts away on sprint shots');
-  assert.equal(cuts.get(3)?.kind, 'badge_evidence');
+  assert.equal(cuts.has(3), false, 'never hides bound wrists behind cutaway panels');
+  assert.equal(cuts.get(4)?.kind, 'badge_evidence');
+  assert.equal(cuts.get(4)?.propKey, 'badge');
+  assert.equal(cuts.get(6)?.kind, 'evidence_3d');
+  assert.equal(cuts.get(6)?.propKey, 'laser_cutter');
 
   const ctx = makeMockCtx();
-  for (const kind of ['cctv_feed', 'route_map', 'badge_evidence', 'watch_clue', 'document_cipher', 'sky_escape', 'prison_dig', 'forensics_scan', 'vault_case']) {
-    drawCutawayPanel(ctx, 540, 960, { kind, label: 'BOSTON' }, { start: 0, duration: 2 }, { caseInfo: { year: 1990 } }, 0.6);
+  for (const kind of ['cctv_feed', 'route_map', 'badge_evidence', 'watch_clue', 'document_cipher', 'sky_escape', 'prison_dig', 'forensics_scan', 'vault_case', 'evidence_3d']) {
+    drawCutawayPanel(ctx, 540, 960, { kind, propKey: 'laser_cutter', label: 'BOSTON' }, { start: 0, duration: 2 }, { caseInfo: { year: 1990 } }, 0.6, { laser_cutter: {} });
   }
 });

@@ -33,6 +33,12 @@ export class DocHud {
       toneMapped: false,
     });
     this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material));
+    this.scultaImages = {};
+    this.lastKey = '';
+  }
+
+  setScultaImages(imgs = {}) {
+    this.scultaImages = imgs || {};
     this.lastKey = '';
   }
 
@@ -51,7 +57,7 @@ export class DocHud {
     ctx.clearRect(0, 0, w, h);
 
     if (cutaway) {
-      drawCutawayPanel(ctx, w, h, cutaway, shot, this.story, t);
+      drawCutawayPanel(ctx, w, h, cutaway, shot, this.story, t, this.scultaImages);
     }
 
     const pad = Math.round(w * 0.048);

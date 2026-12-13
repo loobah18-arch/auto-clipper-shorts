@@ -1,6 +1,7 @@
 // Universal procedural documentary cutaway selector & viewport panel renderer (works for ANY future case).
 
 const RUN_VERB_RE = /\b(ran|run|running|sprint|sprinted|sprinting|dash|dashed|rushed|bolted|fled|chased|chasing)\b/i;
+const BOUND_VERB_RE = /\b(bound|tied|cuffed|restrained|roped|shackled)\b/i;
 const LOCATION_MATCH_RE = /\b(boston|italy|seattle|london|alcatraz|san francisco|antwerp|germany|austria|mexico|washington|oregon|new york|jfk|paris|bay|airport|highway|flight|beach|island|tunnel|border)\b/gi;
 const SKY_RE = /\b(plane|flight|skyjacker|parachute|cockpit|stewardess|runway|airstairs|skies|jumped out)\b/i;
 const PRISON_DIG_RE = /\b(alcatraz|cellblock|sharpened spoon|concrete vent|dummy head|raincoats|paddled|utility shaft)\b/i;
@@ -27,18 +28,31 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
   const plan = new Map();
   let lastCutIdx = -99;
   const used = new Set();
+  const customNames = new Set((story.models || []).map((m) => m?.name).filter(Boolean));
+
+  const PROP_BY_KIND = {
+    badge_evidence: 'badge',
+    watch_clue: 'watch',
+    vault_case: 'painting',
+    forensics_scan: 'magnifying_glass',
+    document_cipher: 'evidence_file',
+    prison_dig: 'spoon',
+  };
 
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i];
     const idx = sh.index ?? i;
     if (idx < 1 || idx - lastCutIdx < 2) continue;
     const line = String(sh.line || '');
-    if (RUN_VERB_RE.test(line)) continue;
-    const propNames = Object.keys(sh.props || {});
+    if (RUN_VERB_RE.test(line) || BOUND_VERB_RE.test(line)) continue;
+    const propNames = Object.entries(sh.props || {}).filter(([, p]) => p && p.show !== false).map(([n]) => n);
+    const customProp = propNames.find((n) => customNames.has(n));
 
     let kind = '';
     if (propNames.includes('cctv') && !used.has('cctv_feed')) {
       kind = 'cctv_feed';
+    } else if (customProp && !used.has('evidence_3d')) {
+      kind = 'evidence_3d';
     } else {
       for (const [candidate, re] of RULES) {
         if (!used.has(candidate) && re.test(line)) {
@@ -51,8 +65,10 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
     if (kind) {
       const locs = [...new Set((line.match(LOCATION_MATCH_RE) || []).map((s) => s.toUpperCase()))];
       const place = String(sh.env?.place || story.env?.place || 'SITE').toUpperCase();
+      const propKey = customProp || propNames[0] || PROP_BY_KIND[kind] || '';
       plan.set(idx, {
         kind,
+        propKey,
         label: locs[0] || place,
         secondaryLabel: locs[1] || (story.caseInfo?.year ? String(story.caseInfo.year) : 'CASE'),
         line,
@@ -65,13 +81,15 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
   return plan;
 }
 
-export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0) {
+export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, scultaImages = {}) {
   const age = Math.max(0, t - (shot.start || 0));
   const dur = Math.max(0.5, shot.duration || 2);
   const p = Math.min(1, age / Math.min(1.1, dur));
   const unit = w / 540;
   const year = story.caseInfo?.year ? String(story.caseInfo.year) : 'CASE';
   const kind = cutaway.kind;
+  const scultaImg = cutaway.propKey && scultaImages ? scultaImages[cutaway.propKey] : null;
+  const specimenKinds = new Set(['evidence_3d', 'badge_evidence', 'watch_clue', 'vault_case', 'forensics_scan', 'document_cipher', 'prison_dig']);
 
   // Dim backdrop subtly so 3D bokeh glows softly behind documentary monitor
   ctx.save();
@@ -80,6 +98,51 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0) {
 
   const boxX = w * 0.09, boxY = h * 0.16, boxW = w * 0.82, boxH = h * 0.44;
   const cx = boxX + boxW * 0.5, cy = boxY + boxH * 0.52;
+
+  if (scultaImg && specimenKinds.has(kind)) {
+    const TITLE_BY_KIND = {
+      badge_evidence: `RECOVERED DISGUISE (${year})`,
+      watch_clue: 'MISSING TIMEPIECE / WATCH CLUE',
+      document_cipher: `DOCUMENT & LOG EVIDENCE (${year})`,
+      prison_dig: `CELLBLOCK TOOL SPECIMEN (${year})`,
+      forensics_scan: '3D FORENSICS SPECIMEN SCAN',
+      vault_case: `EVIDENCE RECONSTRUCTION • ${cutaway.label}`,
+      evidence_3d: `KEY EVIDENCE • ${String(cutaway.propKey || 'ARTIFACT').replace(/_/g, ' ').toUpperCase()}`,
+    };
+    ctx.fillStyle = 'rgba(9, 15, 29, 0.94)';
+    ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 14 * unit); ctx.fill();
+    ctx.strokeStyle = kind === 'vault_case' || kind === 'evidence_3d' ? '#f59e0b' : '#38bdf8';
+    ctx.lineWidth = 3 * unit; ctx.stroke();
+
+    // Subtle forensic blueprint grid
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.lineWidth = Math.max(1, 1 * unit);
+    for (let gx = boxX + 24 * unit; gx < boxX + boxW - 12 * unit; gx += 28 * unit) {
+      ctx.beginPath(); ctx.moveTo(gx, boxY + 40 * unit); ctx.lineTo(gx, boxY + boxH - 36 * unit); ctx.stroke();
+    }
+    for (let gy = boxY + 44 * unit; gy < boxY + boxH - 36 * unit; gy += 28 * unit) {
+      ctx.beginPath(); ctx.moveTo(boxX + 14 * unit, gy); ctx.lineTo(boxX + boxW - 14 * unit, gy); ctx.stroke();
+    }
+
+    // Center glowing reticle halo + real Sculta isometric 3D render
+    const bob = Math.sin(t * 3.2) * 5 * unit;
+    const drawS = Math.min(boxW, boxH) * (0.64 + Math.sin(t * 2.0) * 0.02);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+    ctx.beginPath(); ctx.arc(cx, cy, drawS * 0.48, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(scultaImg, cx - drawS * 0.5, cy - drawS * 0.52 + bob, drawS, drawS);
+
+    // Animated scanner sweep line
+    const scanY = boxY + 44 * unit + (boxH - 84 * unit) * (0.5 + 0.5 * Math.sin(t * 3.5));
+    ctx.strokeStyle = 'rgba(34, 197, 94, 0.78)'; ctx.lineWidth = 2.5 * unit;
+    ctx.beginPath(); ctx.moveTo(boxX + 22 * unit, scanY); ctx.lineTo(boxX + boxW - 22 * unit, scanY); ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8'; ctx.font = `700 ${Math.round(13.5 * unit)}px monospace`; ctx.textAlign = 'center';
+    ctx.fillText(TITLE_BY_KIND[kind] || 'SCULTA-3D FORENSIC SPECIMEN', cx, boxY + 26 * unit);
+    ctx.fillStyle = '#fde047'; ctx.font = `800 ${Math.round(13 * unit)}px monospace`;
+    ctx.fillText('3D RECONSTRUCTION • WATERTIGHT VERIFIED', cx, boxY + boxH - 16 * unit);
+    ctx.restore();
+    return;
+  }
 
   if (kind === 'cctv_feed') {
     ctx.fillStyle = '#071812';

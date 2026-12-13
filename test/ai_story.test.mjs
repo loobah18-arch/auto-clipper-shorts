@@ -165,3 +165,20 @@ test('pickRealCase, 15 worlds, 43 assets, and suspense BGM work offline cleanly'
   assert.ok(fs.statSync(wav).size > 10000);
   fs.rmSync(wav, { force: true });
 });
+
+test('validateAndRepairStory preserves and sanitizes AI scultaScript models and structures', () => {
+  const shots = Array.from({ length: 8 }, (_, i) => ({
+    line: `Line ${i}`,
+    cam: { type: i % 2 ? 'close' : 'medium', a: 'hero' },
+    cast: { hero: { at: [0, 0], anim: 'point' } },
+  }));
+  const repaired = validateAndRepairStory({
+    title: 'Sculta AI Test',
+    models: [{ name: 'cipher_dial', scultaScript: 'base = cyl(0.2, 0.1) | pivot("base"); gear_part = gear(8)' }],
+    structures: [{ name: 'vault_portal', x: 0, z: -10, scultaScript: 'arch = box(3, 1, 3)' }],
+    shots,
+  }, 11);
+  assert.equal(repaired.models[0].name, 'cipher_dial');
+  assert.equal(repaired.models[0].scultaScript, 'base = cyl(0.2, 0.1)\ngear_part = gear(8)');
+  assert.equal(repaired.structures[0].scultaScript, 'arch = box(3, 1, 3)');
+});

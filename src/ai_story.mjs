@@ -17,6 +17,7 @@ import {
 } from './storygen.mjs';
 import { saveStoryHistory, loadRecentHistory } from './trends.mjs';
 import { pickRealCase } from './cases.mjs';
+import { sanitizeScultaScript } from './sculta_models.mjs';
 
 const VOICES = [
   'en-US-AndrewNeural',
@@ -41,6 +42,7 @@ function sanitizeModels(models) {
     if (!m || typeof m.name !== 'string') continue;
     const name = m.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '');
     if (!name || BUILTIN_PROPS.includes(name)) continue;
+    const scultaScript = sanitizeScultaScript(m.scultaScript || '');
     const parts = [];
     for (const p of (Array.isArray(m.parts) ? m.parts : []).slice(0, 16)) {
       if (!p || typeof p !== 'object') continue;
@@ -70,7 +72,12 @@ function sanitizeModels(models) {
         { type: 'sphere', size: [0.22, 0.22, 0.22], at: [0, p0.at[1] + p0.size[1] + 0.18, 0], color: '#38bdf8', glow: true }
       );
     }
-    if (parts.length) out.push({ name, parts });
+    if (scultaScript && !parts.length) {
+      parts.push({ type: 'box', size: [0.6, 0.6, 0.6], at: [0, 0.3, 0], color: '#f2b632', glow: false });
+    }
+    if (parts.length || scultaScript) {
+      out.push({ name, ...(scultaScript ? { scultaScript } : {}), parts });
+    }
   }
   return out;
 }
@@ -93,6 +100,7 @@ function sanitizeStructures(structures) {
   for (const s of structures.slice(0, 4)) {
     if (!s || typeof s !== 'object') continue;
     const name = String(s.name || `struct_${out.length + 1}`).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    const scultaScript = sanitizeScultaScript(s.scultaScript || '');
     const parts = [];
     for (const p of (Array.isArray(s.parts) ? s.parts : []).slice(0, 18)) {
       if (!p || typeof p !== 'object') continue;
@@ -119,7 +127,10 @@ function sanitizeStructures(structures) {
         { type: 'box', size: [p0.size[0] * 0.5, p0.size[1] * 0.25, 0.1], at: [p0.at[0], p0.at[1] + 0.2, p0.at[2] + p0.size[2] * 0.5 + 0.05], color: '#7dd3fc', glow: true }
       );
     }
-    if (parts.length) {
+    if (scultaScript && !parts.length) {
+      parts.push({ type: 'box', size: [2, 3, 2], at: [0, 1.5, 0], color: '#cbd5e1', glow: false });
+    }
+    if (parts.length || scultaScript) {
       let sx = clamp(s.x ?? 0, -14, 14);
       let sz = clamp(s.z ?? -9, -16, 4);
       // Never place tall background structures right inside the front acting arena.
@@ -130,6 +141,7 @@ function sanitizeStructures(structures) {
         y: clamp(s.y ?? 0, 0, 10),
         z: sz,
         ...(Number.isFinite(Number(s.scale)) ? { scale: clamp(s.scale, 0.3, 3) } : {}),
+        ...(scultaScript ? { scultaScript } : {}),
         parts,
       });
     }
@@ -503,12 +515,8 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   },
   "models": [
     {
-      "name": "custom_clue",
-      "parts": [
-        { "type": "box", "size": [0.7, 0.4, 0.5], "at": [0, 0.2, 0], "color": "#2563eb" },
-        { "type": "cylinder", "size": [0.18, 0.4, 0.18], "at": [0, 0.55, 0], "color": "#f59e0b" },
-        { "type": "sphere", "size": [0.22, 0.22, 0.22], "at": [0, 0.82, 0], "color": "#38bdf8", "glow": true }
-      ]
+      "name": "laser_cutter",
+      "scultaScript": "body = box(0.42,0.32,0.28,at=(0,0,0.14)) | bevel(\"all\",0.025) | mat(\"lc_steel\",color=(0.18,0.22,0.28),metallic=0.8,roughness=0.3)\ntip = cone(0.09,0.02,0.26,segs=16) | rot(-90,0,0) | move(0,0.28,0.14) | mat(\"lc_brass\",color=(0.92,0.72,0.20),metallic=0.9)\nbeam = cyl(0.02,0.45,axis=y,at=(0,0.52,0.14)) | mat(\"lc_glow\",color=(1,0.18,0.18),emissive=(1,0.1,0.1),emissive_strength=1.6)"
     }
   ],
   "shots": [
@@ -542,7 +550,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / False Lead / Escalation): Suspect ("keeper") pulls off the real scheme while witnesses/detectives search with flashlights, evidence files, CCTV, police cars, or magnifying glasses.
    - Shots 15-20 (Real Clue, Twist & Aftermath): Show the real historical clue or outcome accurately (solved catch or chilling unsolved ending!).
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Builtin 36 props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
+3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" (Z-up, newline separated, unique mat("name",...) per part, primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat; NEVER call pivot()) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }
 
 export function extractJson(text) {

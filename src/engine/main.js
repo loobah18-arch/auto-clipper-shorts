@@ -145,8 +145,13 @@ window.studio = {
     S.captions = new Captions(W, H);
     S.hud = new DocHud(W, H, story, timeline);
 
+    if (story.scultaCutaways && Object.keys(story.scultaCutaways).length) {
+      const scultaImgs = await loadScultaCutawayImages(story.scultaCutaways);
+      S.hud.setScultaImages(scultaImgs);
+    }
+
     if (story.scultaAssets && Object.keys(story.scultaAssets).length) {
-      await loadScultaProps(S.town.props, story.scultaAssets);
+      await loadScultaProps(S.town, story.scultaAssets);
     }
 
     if (q.dof !== false) S.post = makePost(W, H);
@@ -373,7 +378,8 @@ function applyShot(shot, t, actors) {
   }
 
   S.town.resetProps();
-  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade', 'rope', 'painting', 'uniform']);
+  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'van', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade', 'rope', 'painting', 'uniform']);
+  const FLOOR_NAME_RE = /\b(car|van|truck|plane|jet|helicopter|boat|raft|ship|table|desk|cabinet|safe|vault|statue|altar|pedestal|door|wall|gate|rack|machine|urn)\b/i;
   const spk = actors[speaker];
   if (spk) spk.holder.updateMatrixWorld(true);
   for (const [name, p] of Object.entries(shot.props || {})) {
@@ -381,7 +387,8 @@ function applyShot(shot, t, actors) {
     if (!obj) continue;
     obj.visible = p.show !== false;
     const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
-    const shouldHold = !p.fall && dist < 0.25 && spk?.anchors?.hand && (p.hold || !FLOOR_PROPS.has(name));
+    const isFloorOnly = FLOOR_PROPS.has(name) || FLOOR_NAME_RE.test(name) || (obj.userData?.scultaTarget > 1.3);
+    const shouldHold = !p.fall && dist < 0.25 && spk?.anchors?.hand && (p.hold || !isFloorOnly);
     if (shouldHold) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);
@@ -429,9 +436,55 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
-async function loadScultaProps(propsMap, scultaAssets) {
+async function loadScultaCutawayImages(cutawaysMap = {}) {
+  const out = {};
+  await Promise.all(
+    Object.entries(cutawaysMap).map(async ([name, b64]) => {
+      if (!b64) return;
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = `data:image/png;base64,${b64}`;
+        });
+        out[name] = img;
+      } catch {}
+    })
+  );
+  return out;
+}
+
+async function loadScultaProps(town, scultaAssets) {
+  const propsMap = town.props;
   const loader = new GLTFLoader();
-  const TARGET_SIZES = { vault_door: 3.1, painting: 1.3, briefcase: 0.82 };
+  const TARGET_SIZES = {
+    police_car: 4.0,
+    car: 3.8,
+    van: 4.2,
+    mansion: 4.6,
+    tower_block: 3.6,
+    vault_door: 3.4,
+    cage: 2.8,
+    rocket: 2.7,
+    portal: 2.5,
+    arcade: 2.2,
+    robot: 2.2,
+    caution_tape: 2.2,
+    spotlight: 2.1,
+    tv: 2.1,
+    shack: 2.0,
+    balloon: 1.8,
+    painting: 1.3,
+    bottle: 1.3,
+    chest: 1.2,
+    clock: 1.2,
+    stopwatch: 1.2,
+    money_stack: 0.95,
+    briefcase: 0.82,
+    cctv: 0.72,
+    __arch_sign: 7.4,
+  };
   for (const [name, b64] of Object.entries(scultaAssets)) {
     try {
       const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -449,7 +502,38 @@ async function loadScultaProps(propsMap, scultaAssets) {
       box3.getSize(sz);
       box3.getCenter(ctr);
       const maxDim = Math.max(0.01, sz.x, sz.y, sz.z);
-      const target = TARGET_SIZES[name] || 0.85;
+
+      if (name === '__arch_sign' && town.archBoard && town.archBoard.parent) {
+        const sc = TARGET_SIZES.__arch_sign / maxDim;
+        model.position.set(-ctr.x * sc, -ctr.y * sc, -ctr.z * sc);
+        model.scale.setScalar(sc);
+        const plaqueWrap = new THREE.Group();
+        plaqueWrap.position.copy(town.archBoard.position);
+        plaqueWrap.add(model);
+        town.archBoard.visible = false;
+        town.archBoard.parent.add(plaqueWrap);
+        continue;
+      }
+
+      if (name.startsWith('__struct__')) {
+        const sName = name.slice('__struct__'.length);
+        const structHolder = town.structures?.[sName];
+        if (structHolder) {
+          const origBox = new THREE.Box3().setFromObject(structHolder);
+          const origSz = new THREE.Vector3();
+          origBox.getSize(origSz);
+          const origMax = Math.max(origSz.x, origSz.y, origSz.z);
+          const structTarget = Math.max(2.0, Math.min(12.0, origMax > 0 ? origMax : 4.0));
+          const sc = structTarget / maxDim;
+          model.position.set(-ctr.x * sc, -box3.min.y * sc, -ctr.z * sc);
+          model.scale.setScalar(sc);
+          while (structHolder.children.length) structHolder.remove(structHolder.children[0]);
+          structHolder.add(model);
+        }
+        continue;
+      }
+
+      const target = TARGET_SIZES[name] || (Math.min(4.2, Math.max(0.85, maxDim > 2.0 ? maxDim : 0.85)));
       const sc = target / maxDim;
       const wrapper = new THREE.Group();
       model.position.set(-ctr.x * sc, -box3.min.y * sc, -ctr.z * sc);
@@ -463,8 +547,9 @@ async function loadScultaProps(propsMap, scultaAssets) {
         holder = new THREE.Group();
         holder.visible = false;
         propsMap[name] = holder;
-        S.town.root.add(holder);
+        town.root.add(holder);
       }
+      holder.userData.scultaTarget = target;
       holder.add(wrapper);
     } catch (e) {
       console.warn('sculta glb load failed', name, e?.message);

@@ -712,5 +712,5 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
   }
 
-  return { root, props, structures, resetProps, update, setEnv, setBuildingScale, roof: RH };
+  return { root, props, structures, archBoard: board, resetProps, update, setEnv, setBuildingScale, roof: RH };
 }
