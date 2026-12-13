@@ -126,12 +126,41 @@ const HAIR = {
   },
   cap(g, color) {
     const m = std(color);
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.2, 0.72), m);
-    c.position.y = 0.4;
-    g.add(c);
-    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.34), m);
-    brim.position.set(0, 0.32, 0.42);
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.39, 0.16, 16), m);
+    dome.position.y = 0.32;
+    g.add(dome);
+    const topCap = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m);
+    topCap.scale.y = 0.42;
+    topCap.position.y = 0.39;
+    g.add(topCap);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), std('#4b5563'));
+    btn.position.y = 0.54;
+    g.add(btn);
+    const brim = rbox(0.58, 0.055, 0.34, color, 0, 0.26, 0.38, { material: m });
+    brim.rotation.x = 0.08;
     g.add(brim);
+  },
+  beanie(g, color) {
+    const m = std(color || '#e8574b');
+    const cuff = rbox(0.72, 0.14, 0.72, color || '#e8574b', 0, 0.28, 0, { material: m });
+    g.add(cuff);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), m);
+    dome.scale.y = 0.7;
+    dome.position.y = 0.42;
+    g.add(dome);
+  },
+  headphones(g, color) {
+    const m = std('#2b2f3a');
+    const padMat = std(color || '#3b82f6');
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.04, 8, 20, Math.PI), m);
+    band.position.y = 0.14;
+    g.add(band);
+    for (const sx of [-1, 1]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.09, 12), padMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(sx * 0.38, 0.06, 0);
+      g.add(cup);
+    }
   },
   tophat(g, color) {
     const m = std(color);
@@ -251,11 +280,30 @@ export function makeAvatar(def = {}) {
   const torso = rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat });
   body.add(torso);
 
+  const topKind = def.topKind || (def.jacket ? 'suit' : (def.hairStyle === 'cap' || def.hairStyle === 'hood' ? 'hoodie' : 'tee'));
   if (def.jacket) {
     const jm = std(def.jacket);
     for (const side of [-1, 1]) {
-      body.add(rbox(0.2, 0.9, 0.47, def.jacket, side * 0.36, 1.29, 0, { material: jm }));
+      body.add(rbox(0.22, 0.9, 0.47, def.jacket, side * 0.35, 1.29, 0, { material: jm }));
     }
+    body.add(box(0.11, 0.45, 0.03, '#c0392b', 0, 1.38, 0.235));
+  } else if (topKind === 'hoodie') {
+    body.add(rbox(0.54, 0.28, 0.06, shirt, 0, 1.0, 0.22));
+    for (const sx of [-0.1, 0.1]) {
+      body.add(box(0.03, 0.26, 0.03, '#f3f4f6', sx, 1.5, 0.235));
+    }
+  } else if (topKind === 'stripes') {
+    const stripeCol = def.accent || '#ffffff';
+    for (const sy of [1.05, 1.3, 1.55]) {
+      body.add(box(0.94, 0.09, 0.46, stripeCol, 0, sy, 0));
+    }
+  } else if (topKind === 'vest') {
+    for (const side of [-1, 1]) {
+      body.add(rbox(0.24, 0.88, 0.47, def.accent || '#f59e0b', side * 0.32, 1.28, 0));
+    }
+    body.add(box(0.95, 0.08, 0.48, '#fef08a', 0, 1.15, 0));
+  } else {
+    body.add(box(0.36, 0.07, 0.03, '#f3f4f6', 0, 1.68, 0.22));
   }
   if (def.undershirt) {
     body.add(rbox(0.3, 0.6, 0.02, def.undershirt, 0, 1.3, 0.23));
@@ -371,10 +419,25 @@ export function makeAvatar(def = {}) {
       lean: o.lean || 0, twist: o.twist || 0, headPitch: o.headPitch || 0,
       bodyPitch: o.bodyPitch || 0, armOut: o.armOut || [0, 0], armLift: o.armLift || [0, 0],
     });
-    const idle = P({ bounce: Math.sin(p * 1.6) * 0.008, armSwing: Math.sin(p * 1.2) * 0.05 });
+    const idle = P({
+      bounce: Math.sin(p * 1.8) * 0.012,
+      armSwing: Math.sin(p * 1.4) * 0.06,
+      armOut: [-0.04, 0.04],
+    });
     let M = idle;
     let hairLag = 0;
-    if (mode === 'walk') {
+    if (mode === 'idle' && talking) {
+      const g = Math.sin(p * 6.5);
+      if (state.face === 'angry') {
+        M = P({ lean: 0.1, armLift: [-0.9 + g * 0.35, -1.1 - g * 0.35], armOut: [-0.15, 0.15], bounce: Math.abs(g) * 0.02 });
+      } else if (state.face === 'shock' || state.face === 'scared') {
+        M = P({ lean: -0.08, armLift: [-1.2 + g * 0.18, -1.2 - g * 0.18], armOut: [-0.35, 0.35], bounce: Math.abs(g) * 0.018 });
+      } else if (state.face === 'smug' || state.face === 'smirk') {
+        M = P({ lean: -0.04, armLift: [-0.45, -0.45], armOut: [-0.4, 0.4], twist: g * 0.08 });
+      } else {
+        M = P({ armLift: [-0.55 + g * 0.32, -0.75 - g * 0.38], armOut: [-0.18, 0.22], twist: g * 0.07, bounce: Math.abs(g) * 0.015 });
+      }
+    } else if (mode === 'walk') {
       const s = Math.sin(p * 6.4);
       M = P({ swing: s * 0.62, armSwing: Math.sin(p * 6.4 - 0.7) * 0.45, bounce: Math.abs(s) * 0.035, twist: s * 0.16 });
       hairLag = Math.cos(p * 6.4) * 0.055;

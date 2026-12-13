@@ -9,6 +9,8 @@ import {
   VALID_LIGHTING,
   VALID_GROUND,
   VALID_PLACES,
+  VALID_PALETTES,
+  VALID_TOP_KINDS,
   BUILTIN_PROPS,
   generateStory,
 } from './storygen.mjs';
@@ -68,17 +70,88 @@ function sanitizeModels(models) {
   return out;
 }
 
+function sanitizeStructures(structures) {
+  if (!Array.isArray(structures)) return [];
+  const out = [];
+  for (const s of structures.slice(0, 4)) {
+    if (!s || typeof s !== 'object') continue;
+    const name = String(s.name || `struct_${out.length + 1}`).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    const parts = [];
+    for (const p of (Array.isArray(s.parts) ? s.parts : []).slice(0, 18)) {
+      if (!p || typeof p !== 'object') continue;
+      const type = ['box', 'cylinder', 'sphere', 'cone', 'sign'].includes(p.type) ? p.type : 'box';
+      const sz = Array.isArray(p.size) && p.size.length >= 3
+        ? [clamp(p.size[0], 0.2, 16), clamp(p.size[1], 0.2, 18), clamp(p.size[2], 0.2, 16)]
+        : [2, 3, 2];
+      const at = Array.isArray(p.at) && p.at.length >= 3
+        ? [clamp(p.at[0], -10, 10), clamp(p.at[1], 0, 18), clamp(p.at[2], -10, 10)]
+        : [0, sz[1] / 2, 0];
+      parts.push({
+        type,
+        size: sz,
+        at,
+        color: cleanColor(p.color, '#cbd5e1'),
+        glow: !!p.glow,
+        ...(type === 'sign' ? { label: String(p.label || '!').slice(0, 14) } : {}),
+      });
+    }
+    if (parts.length) {
+      out.push({
+        name,
+        x: clamp(s.x ?? 0, -14, 14),
+        y: clamp(s.y ?? 0, 0, 10),
+        z: clamp(s.z ?? -6, -16, 4),
+        ...(Number.isFinite(Number(s.scale)) ? { scale: clamp(s.scale, 0.3, 3) } : {}),
+        parts,
+      });
+    }
+  }
+  return out;
+}
+
+function pickLiveAnim(face, idx) {
+  if (face === 'shock' || face === 'scared') return idx % 2 === 0 ? 'cower' : 'jump';
+  if (face === 'angry') return idx % 2 === 0 ? 'point' : 'shrug';
+  if (face === 'grin' || face === 'smug') return ['laugh', 'point', 'clap', 'cheer'][idx % 4];
+  if (face === 'sweat') return 'shrug';
+  return ['point', 'wave', 'shrug', 'clap'][idx % 4];
+}
+
+function separateActors(shotCast) {
+  const keys = Object.keys(shotCast);
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = shotCast[keys[i]];
+      const b = shotCast[keys[j]];
+      if (Math.abs((a.y0 || 0) - (b.y0 || 0)) > 1.2) continue;
+      const dx = b.at[0] - a.at[0];
+      const dz = b.at[1] - a.at[1];
+      const d = Math.hypot(dx, dz);
+      if (d < 1.55) {
+        const nx = d > 0.05 ? dx / d : 1;
+        const nz = d > 0.05 ? dz / d : 0.2;
+        const push = (1.6 - d) * 0.55;
+        a.at[0] = clamp(a.at[0] - nx * push, -4.8, 4.8);
+        a.at[1] = clamp(a.at[1] - nz * push, -3.8, 3.8);
+        b.at[0] = clamp(b.at[0] + nx * push, -4.8, 4.8);
+        b.at[1] = clamp(b.at[1] + nz * push, -3.8, 3.8);
+      }
+    }
+  }
+}
+
 export function validateAndRepairStory(raw, seed = 7) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shots) || raw.shots.length < 8) {
     throw new Error('AI story missing enough shots');
   }
 
   const models = sanitizeModels(raw.models);
+  const structures = sanitizeStructures(raw.structures);
   const customPropNames = new Set(models.map((m) => m.name));
   const validProp = (n) => BUILTIN_PROPS.includes(n) || customPropNames.has(n);
 
   const cast = {
-    hero: { ...HERO_LOOK, face: 'grin' },
+    hero: { ...HERO_LOOK, topKind: 'hoodie', face: 'grin' },
   };
   const rawCast = raw.cast && typeof raw.cast === 'object' ? raw.cast : {};
   for (const [key, def] of Object.entries(rawCast)) {
@@ -88,6 +161,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     cast[name] = {
       skin: cleanColor(def.skin, '#f3c9a4'),
       shirt: cleanColor(def.shirt, '#c0392b'),
+      topKind: VALID_TOP_KINDS.includes(def.topKind) ? def.topKind : (name === 'keeper' ? 'suit' : 'hoodie'),
       pants: cleanColor(def.pants, '#2b2f3a'),
       hair: cleanColor(def.hair, '#1f1a17'),
       hairStyle: VALID_HAIR.includes(def.hairStyle) ? def.hairStyle : 'short',
@@ -102,6 +176,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     cast.keeper = {
       skin: '#f3d5b5',
       shirt: '#2a2a33',
+      topKind: 'suit',
       pants: '#2a2a33',
       hair: '#1f1a17',
       hairStyle: 'tophat',
@@ -129,7 +204,9 @@ export function validateAndRepairStory(raw, seed = 7) {
     theme: VALID_THEMES.includes(raw.env?.theme) ? raw.env.theme : 'plaza',
     lighting: VALID_LIGHTING.includes(raw.env?.lighting) ? raw.env.lighting : 'morning',
     groundMode: VALID_GROUND.includes(raw.env?.groundMode) ? raw.env.groundMode : 'paving',
-    place: VALID_PLACES.includes(raw.env?.place) ? raw.env.place : 'plaza',
+    place: VALID_PLACES.includes(raw.env?.place) ? raw.env.place : 'city',
+    ...(VALID_PALETTES.includes(raw.env?.palette) ? { palette: raw.env.palette } : {}),
+    ...(raw.env?.buildingScale !== undefined ? { buildingScale: clamp(raw.env.buildingScale, 0.1, 2.5) } : {}),
     signText: String(raw.env?.signText || raw.title || 'IN THIS TOWN').replace(/[^a-zA-Z0-9 !?'-]/g, '').trim().slice(0, 18) || 'IN THIS TOWN',
   };
 
@@ -168,7 +245,28 @@ export function validateAndRepairStory(raw, seed = 7) {
     }
     if (Object.keys(shotCast).length === 0) {
       const who = castNames[i % castNames.length];
-      shotCast[who] = { at: start[who], yaw: 0, anim: i === 0 ? 'run' : 'idle', face: cast[who].face };
+      shotCast[who] = { at: start[who], yaw: 0, anim: i === 0 ? 'run' : pickLiveAnim(cast[who].face, i), face: cast[who].face };
+    }
+    const freezeLine = /\b(froze|frozen|statue|still|never moved)\b/i.test(line);
+    for (const [name, cSpec] of Object.entries(shotCast)) {
+      if (cSpec.anim === 'idle' && !freezeLine) {
+        cSpec.anim = pickLiveAnim(cSpec.face, i);
+      }
+    }
+    if (/\b(everyone|townsfolk|crowd|villagers|everybody|people)\b/i.test(line)) {
+      for (const extra of ['crowd1', 'crowd2']) {
+        if (cast[extra] && !shotCast[extra]) {
+          shotCast[extra] = {
+            at: start[extra].slice(),
+            yaw: 0,
+            anim: /\b(run|sprint|chase|rush|flee)\b/i.test(line) ? 'run' : 'cower',
+            face: /\b(laugh|cheer)\b/i.test(line) ? 'grin' : 'shock',
+          };
+        }
+      }
+    }
+    if (cast.keeper && !shotCast.keeper && /\b(keeper|mayor|boss|villain)\b/i.test(line)) {
+      shotCast.keeper = { at: start.keeper.slice(), yaw: 0, anim: 'point', face: 'smug' };
     }
 
     const rawCam = s.cam && typeof s.cam === 'object' ? s.cam : {};
@@ -176,16 +274,17 @@ export function validateAndRepairStory(raw, seed = 7) {
     const visibleActors = Object.keys(shotCast);
     let camA = rawCam.a && cast[rawCam.a] ? rawCam.a : visibleActors[0];
     if (!shotCast[camA]) {
-      shotCast[camA] = { at: start[camA], yaw: 0, anim: 'idle', face: cast[camA].face };
+      shotCast[camA] = { at: start[camA], yaw: 0, anim: pickLiveAnim(cast[camA].face, i), face: cast[camA].face };
     }
     let camB = rawCam.b && cast[rawCam.b] ? rawCam.b : undefined;
     if (camType === 'two') {
       if (!camB || camB === camA) camB = castNames.find((n) => n !== camA);
       if (!camB) camType = 'medium';
       else if (!shotCast[camB]) {
-        shotCast[camB] = { at: start[camB], yaw: 0, anim: 'idle', face: cast[camB].face };
+        shotCast[camB] = { at: start[camB], yaw: 0, anim: pickLiveAnim(cast[camB].face, i + 1), face: cast[camB].face };
       }
     }
+    separateActors(shotCast);
 
     const defaultSide = ['close', 'medium', 'low', 'dolly', 'top'].includes(camType)
       ? sidePool[(i + Math.abs(seed)) % sidePool.length]
@@ -245,11 +344,16 @@ export function validateAndRepairStory(raw, seed = 7) {
           ...(shotPlace ? { place: shotPlace } : {}),
         }
       : undefined;
+    const rawBs = s.buildingScale ?? s.env?.buildingScale;
+    const buildingScale = Number.isFinite(Number(rawBs))
+      ? clamp(rawBs, 0.1, 2.5)
+      : (/\b(buildings?|houses?|towers?|town)\b.*\b(shrink|shrank|tiny|collapse)\b/i.test(line) ? 0.28 : undefined);
 
     shots.push({
       line,
       cam,
       cast: shotCast,
+      ...(buildingScale !== undefined ? { buildingScale } : {}),
       ...(Object.keys(shotProps).length ? { props: shotProps } : {}),
       ...(shotEnv && Object.keys(shotEnv).length ? { env: shotEnv } : {}),
     });
@@ -263,6 +367,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     family: 'ai',
     env,
     models,
+    ...(structures.length ? { structures } : {}),
     seed,
     fps: 30,
     voice: {
@@ -296,11 +401,11 @@ ${avoid}
 Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this structure:
 {
   "title": "3-5 word catchy title",
-  "env": { "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon|dusk|night|space|redalert", "groundMode": "paving|lava|water|gold|void", "place": "plaza|room|alley", "signText": "2-3 WORD SIGN" },
+  "env": { "place": "city|suburb|park|school|diner|floating|plaza|room|alley", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon|dusk|night|space|redalert", "groundMode": "paving|lava|water|gold|void", "signText": "2-3 WORD SIGN" },
   "cast": {
-    "keeper": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|crown|spiky|bob|bun|curly|mohawk|hood|baby_curl|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.1, "accessory": "monocle|glasses|cape|backpack" },
-    "crowd1": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|bun|curly", "face": "shock|smile", "height": 1.0 },
-    "crowd2": { "skin": "#hex", "shirt": "#hex", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob", "face": "smile", "height": 0.9 }
+    "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|crown|beanie|headphones|spiky|bob|bun|curly|mohawk|hood|baby_curl|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.1, "accessory": "monocle|glasses|cape|backpack" },
+    "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|beanie|headphones|bun|curly", "face": "shock|smile", "height": 1.0 },
+    "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob|beanie", "face": "smile", "height": 0.9 }
   },
   "models": [
     {
@@ -310,14 +415,18 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
       ]
     }
   ],
+  "structures": [
+    { "name": "optional_custom_building", "x": -6, "z": -6, "parts": [ { "type": "box", "size": [4,6,4], "at": [0,3,0], "color": "#hex" } ] }
+  ],
   "shots": [
     {
       "line": "In this town, ... (4-10 words)",
-      "place": "plaza|room|alley",
+      "place": "city|suburb|park|school|diner|floating|room|alley|plaza",
+      "buildingScale": 1.0,
       "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "only for two", "side": -30, "roll": 0 },
       "env": { "groundMode": "optional mid-story change", "lighting": "optional change" },
       "cast": {
-        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "idle|walk|run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" }
+        "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|jump|point|shrug|cheer|cower|wave|laugh|cry|eat|climb|float|sit|collapse|clap|sneak", "face": "grin" }
       },
       "props": {
         "custom_prop_or_builtin": { "at": [x,y,z], "from": [x,y,z], "fall": true }
@@ -329,13 +438,13 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 Story & Cinematography Rules (STRICT):
 1. Write 18 to 22 shots (~60-85s total) with a real 6-beat arc:
    - Shot 1 (Hook): Show the rule happening MID-ACTION immediately (someone running, jumping, falling, or a prop crashing — NOT standing still!), starting with "In this town, ...".
-   - Shots 2-5 (Town Habit): Show 2 different places (e.g. "plaza" and "room" or "alley") showing how townsfolk deal with the rule.
-   - Shots 6-9 (Conflict): The villain/keeper abuses the rule or pushes it too far.
+   - Shots 2-5 (Town Habit): Pick a distinct primary world (suburb, city, park, school, diner, or floating — DO NOT just use plaza!) + 1-2 secondary places (e.g. room, alley) matching where each scene happens.
+   - Shots 6-9 (Conflict): Villain/keeper abuses the rule. Include 2-4 characters on screen in group/reaction shots with active poses (never leave characters standing in "idle" unless frozen). Keep actors >=1.6m apart!
    - Shots 10-12 (Failed Try): Hero tries a smart plan, and it fails!
-   - Shots 13-16 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper or saves the town!
+   - Shots 13-16 (Twist & Payoff): Early clue/custom prop flips the rule back on the keeper! If the line shrinks or collapses buildings, set "buildingScale": 0.25!
    - Shots 17-18 (Ending): Funny or ironic final beat that loops back cleanly.
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35) so NO two shots in a row feel similar. Use roll (-7 or 7) on tense/shock lines.
-3. "hero" (Neo) is built-in; control him in shots. Builtin props: ${BUILTIN_PROPS.join(', ')}. Also build 1-2 custom 3D models in "models" (2-4 parts each) unique to this story!
+3. "hero" (Neo) is built-in; control him in shots. Builtin props: ${BUILTIN_PROPS.join(', ')}. Also build 1-2 detailed custom 3D models in "models" (3-6 parts each with distinct shapes/colors) or custom "structures" unique to this story!
 4. Keep every line 4-10 words, zero double-quotes inside dialogue. Stage bounds: x:[-5,5], z:[-4,4], y:[0,8].`;
 }
 

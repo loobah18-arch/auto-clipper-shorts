@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { box, prism, signTexture, canvasTexture, skyTexture, mulberry32, lerp } from './util.js';
-import { createBuiltinProps } from './props.js';
+import { createBuiltinProps, buildCustomModel } from './props.js';
 import { makeAvatar } from './avatar.js';
+import { buildWorldZones } from './worlds.js';
 
 const PASTEL = ['#ffe0a8', '#bfe4bb', '#ffccb3', '#d6c9f0', '#f5f1e2', '#b9e0f0', '#ffd2dd'];
 const ROOFS = ['#b9503a', '#7f4530', '#3a6280', '#6d5280', '#a84a35'];
@@ -72,8 +73,13 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   };
   scene.background = pickSky(envOpts.lighting, theme);
 
-  // --- ground -------------------------------------------------------------
-  const grassMat = new THREE.MeshLambertMaterial({ color: '#79b457' });
+  // --- ground & plaza zone -----------------------------------------------
+  const plazaZone = new THREE.Group();
+  root.add(plazaZone);
+  const grassDefault = envOpts.palette === 'arctic' ? '#dcebf7'
+    : envOpts.palette === 'autumn' ? '#9fa347'
+    : envOpts.palette === 'neon' ? '#2c4a46' : '#79b457';
+  const grassMat = new THREE.MeshLambertMaterial({ color: grassDefault });
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), grassMat);
   grass.rotation.x = -Math.PI / 2;
   grass.receiveShadow = true;
@@ -100,7 +106,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(0, 0.01, -2);
   plaza.receiveShadow = true;
-  root.add(plaza);
+  plazaZone.add(plaza);
 
   const lavaTex = canvasTexture(256, 256, (ctx, w, h) => {
     ctx.fillStyle = '#ff4d00';
@@ -146,16 +152,17 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0.02, -13.5);
   road.receiveShadow = true;
-  root.add(road);
+  plazaZone.add(road);
 
   for (let x = -52; x < 52; x += 7) {
-    root.add(box(4, 0.02, 0.34, '#efe9d8', x, 0.045, -13.5, { cast: false, receive: false }));
+    plazaZone.add(box(4, 0.02, 0.34, '#efe9d8', x, 0.045, -13.5, { cast: false, receive: false }));
   }
   for (const z of [-8.7, -18.3]) {
-    root.add(box(110, 0.22, 1.7, '#cec7b7', 0, 0.11, z));
+    plazaZone.add(box(110, 0.22, 1.7, '#cec7b7', 0, 0.11, z));
   }
 
   // --- houses -------------------------------------------------------------
+  const plazaBuildings = [];
   function house(x, z, w, h, d, roofColor, bodyColor, rotY = 0, detail = true) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -180,7 +187,8 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       // awning strips so the walls are not flat colour
       g.add(box(w * 0.62, 0.14, 0.5, '#f4ede0', 0, h * 0.52, d / 2 + 0.22));
     }
-    root.add(g);
+    plazaZone.add(g);
+    plazaBuildings.push(g);
     return g;
   }
 
@@ -209,7 +217,8 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   roofHouse.add(box(1.5, 1.2, 0.12, '#8fd4ef', RH.w * 0.22, 2.1, RH.d / 2 + 0.03));
   roofHouse.add(box(RH.w * 0.86, 0.16, 0.5, '#e8dcc6', 0, 0.45, RH.d / 2 + 0.2));
   roofHouse.add(box(RH.w + 0.4, 0.18, RH.d + 0.4, '#e8dcc6', 0, 0.09, 0, { cast: false }));
-  root.add(roofHouse);
+  plazaZone.add(roofHouse);
+  plazaBuildings.push(roofHouse);
 
   // --- archway sign -------------------------------------------------------
   const arch = new THREE.Group();
@@ -241,7 +250,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   board.position.set(0, 4.1, 0);
   board.castShadow = true;
   arch.add(board);
-  root.add(arch);
+  plazaZone.add(arch);
 
   const trees = [];
   const flags = [];
@@ -264,14 +273,14 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       g.add(ball);
     }
     g.scale.setScalar(s);
-    root.add(g);
+    plazaZone.add(g);
     trees.push(g);
     return g;
   }
   [[-8.5, -6.5, 1.05], [8.5, -6.8, 1.0], [-19, 3, 1.15], [17.5, 3.5, 1.1], [-4.5, 6.8, 0.9]].forEach(([x, z, s]) => tree(x, z, s));
 
   const plazaFurniture = new THREE.Group();
-  root.add(plazaFurniture);
+  plazaZone.add(plazaFurniture);
 
   function lamp(x, z) {
     const g = new THREE.Group();
@@ -363,7 +372,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
         g.add(f);
       }
     }
-    root.add(g);
+    plazaZone.add(g);
     return g;
   }
   function triangleFlag(color) {
@@ -381,7 +390,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       const u = (i + 0.5) / n;
       const f = triangleFlag(cols[i % cols.length]);
       f.position.set(lerp(x1, x2, u), lerp(y1, y2, u) - Math.sin(u * Math.PI) * sag, lerp(z1, z2, u));
-      root.add(f);
+      plazaZone.add(f);
       flags.push({ o: f, ph: i * 0.7, amp: 0.22 });
     }
   }
@@ -391,7 +400,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       const u = i / n;
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat);
       b.position.set(lerp(x1, x2, u), lerp(y1, y2, u) - Math.sin(u * Math.PI) * sag - 0.08, lerp(z1, z2, u));
-      root.add(b);
+      plazaZone.add(b);
     }
   }
   function crates(x, z) {
@@ -404,7 +413,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     barrel.position.set(1.15, 0.5, 0.3);
     barrel.castShadow = true;
     g.add(barrel);
-    root.add(g);
+    plazaZone.add(g);
   }
   if (theme === 'market') {
     stall(-4.9, 1.0, Math.PI / 2 - 0.3, '#e8574b', '#f7efdc');
@@ -430,7 +439,8 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       for (const wx of [-1.4, 0, 1.4]) {
         towerUnit.add(box(0.85, 1.0, 0.08, '#8be0ff', wx, 1.45, 2.72));
       }
-      root.add(towerUnit);
+      plazaZone.add(towerUnit);
+      plazaBuildings.push(towerUnit);
     }
     crates(6.2, -5.4);
   } else if (theme === 'shacks') {
@@ -441,14 +451,17 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       const rf = prism(2.2, 0.7, 2.0, '#6e492e');
       rf.position.y = 1.5;
       s.add(rf);
-      root.add(s);
+      plazaZone.add(s);
+      plazaBuildings.push(s);
     }
   } else {
     crates(-6.0, 3.4);
     crates(6.2, -5.4);
   }
 
-  // --- birds crossing the sky (ambient life in every theme) ----------------
+  // --- outdoor horizon (birds, clouds, distant hills) ---------------------
+  const outdoorDecor = new THREE.Group();
+  root.add(outdoorDecor);
   for (let i = 0; i < 3; i++) {
     const b = new THREE.Group();
     const bodyM = new THREE.MeshLambertMaterial({ color: '#40506b' });
@@ -465,7 +478,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
     b.scale.setScalar(1.5);
     b.userData = { baseX: -55 + i * 38, y: 11 + i * 2, z: -17 - i * 4, speed: 2.2 + i * 0.5, wings, ph: i * 2.1 };
-    root.add(b);
+    outdoorDecor.add(b);
     birds.push(b);
   }
 
@@ -484,7 +497,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     g.position.set(-50 + rng() * 100, 18 + rng() * 10, -50 + rng() * 26);
     g.userData.baseX = g.position.x;
     g.userData.speed = 0.25 + rng() * 0.3;
-    root.add(g);
+    outdoorDecor.add(g);
     clouds.push(g);
   }
 
@@ -494,10 +507,12 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     const h = new THREE.Mesh(new THREE.SphereGeometry(16 + rng() * 10, 12, 8), hillMat);
     h.position.set(-90 + i * 30 + rng() * 12, -9 - rng() * 4, -86 - rng() * 20);
     h.scale.y = 0.5;
-    root.add(h);
+    outdoorDecor.add(h);
   }
 
   // --- passing cars along the back road -----------------------------------
+  const carsGroup = new THREE.Group();
+  root.add(carsGroup);
   const cars = [];
   const carColors = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981'];
   for (let i = 0; i < 3; i++) {
@@ -517,7 +532,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     c.rotation.y = dir > 0 ? 0 : Math.PI;
     c.userData = { baseX: -35 + i * 28, z: dir > 0 ? -12.0 : -15.0, speed: dir * (4.2 + rng() * 2.5) };
     c.position.set(c.userData.baseX, 0, c.userData.z);
-    root.add(c);
+    carsGroup.add(c);
     cars.push(c);
   }
 
@@ -549,38 +564,32 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     extras.push(holder);
   }
 
-  // --- indoor room set (shown when place === 'room') ----------------------
-  const roomSet = new THREE.Group();
-  roomSet.visible = false;
-  // wooden floor
-  roomSet.add(box(14, 0.12, 12, '#b98556', 0, 0.06, 0));
-  // back & side walls
-  roomSet.add(box(14, 6.5, 0.3, '#f3e7d3', 0, 3.25, -5.5));
-  roomSet.add(box(0.3, 6.5, 12, '#e6d6bd', -6.8, 3.25, 0));
-  roomSet.add(box(0.3, 6.5, 12, '#e6d6bd', 6.8, 3.25, 0));
-  // window on back wall
-  roomSet.add(box(2.6, 2.0, 0.12, '#8be0ff', -2.6, 3.2, -5.3));
-  // bed on left
-  roomSet.add(box(2.2, 0.55, 3.4, '#8b5e3c', -4.6, 0.3, -3.2));
-  roomSet.add(box(2.1, 0.35, 3.2, '#3b82f6', -4.6, 0.7, -3.2));
-  roomSet.add(box(1.5, 0.22, 0.8, '#ffffff', -4.6, 0.95, -4.3));
-  // desk + monitor on right
-  roomSet.add(box(2.6, 0.16, 1.3, '#8b5e3c', 4.2, 1.1, -3.8));
-  roomSet.add(box(1.3, 0.85, 0.1, '#1f2937', 4.2, 1.65, -4.2));
-  roomSet.add(box(1.15, 0.72, 0.05, '#60a5fa', 4.2, 1.65, -4.14));
-  // wall poster
-  roomSet.add(box(1.8, 2.2, 0.08, '#f59e0b', 0.4, 3.2, -5.3));
-  root.add(roomSet);
+  // --- multi-world zones (suburb, city, park, school, diner, floating, room, alley) ---
+  const { zones, scalableBuildings } = buildWorldZones({ rng, theme, envOpts, cars, trees, flags });
+  for (const z of Object.values(zones)) root.add(z);
+  zones.plaza = plazaZone;
+  scalableBuildings.push(...plazaBuildings);
 
-  // --- moody alley walls (shown when place === 'alley') -------------------
-  const alleySet = new THREE.Group();
-  alleySet.visible = false;
-  alleySet.add(box(1.2, 8, 18, '#5b4343', -5.4, 4, -1));
-  alleySet.add(box(1.2, 8, 18, '#4d3a3a', 5.4, 4, -1));
-  alleySet.add(box(1.4, 1.1, 1.8, '#2d6a4f', -4.0, 0.55, -2.5));
-  const neonMat = new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.5 });
-  alleySet.add(box(0.15, 0.6, 2.4, '#ec4899', -4.75, 3.5, -2.0, { material: neonMat }));
-  root.add(alleySet);
+  // --- custom story structures (built procedurally per script) ------------
+  const structuresGroup = new THREE.Group();
+  root.add(structuresGroup);
+  const structures = {};
+  const structureDefaults = {};
+  if (Array.isArray(envOpts.structures)) {
+    for (const spec of envOpts.structures) {
+      if (!spec || !spec.name) continue;
+      const g = buildCustomModel(spec);
+      const sc = Number.isFinite(spec.scale) ? spec.scale : 1;
+      g.position.set(spec.x || 0, spec.y || 0, spec.z || -4);
+      if (Number.isFinite(spec.rotY)) g.rotation.y = spec.rotY;
+      g.scale.setScalar(sc);
+      g.visible = spec.visible !== false;
+      structuresGroup.add(g);
+      structures[spec.name] = g;
+      structureDefaults[spec.name] = { p: g.position.clone(), r: g.rotation.clone(), s: g.scale.clone(), show: g.visible };
+      if (!spec.fixed) scalableBuildings.push(g);
+    }
+  }
 
   // --- story props --------------------------------------------------------
   const props = createBuiltinProps(RH, envOpts.models || []);
@@ -603,11 +612,24 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       obj.scale.copy(defaults[name].s);
       obj.visible = defaults[name].show;
     }
+    for (const [name, obj] of Object.entries(structures)) {
+      obj.position.copy(structureDefaults[name].p);
+      obj.rotation.copy(structureDefaults[name].r);
+      obj.scale.copy(structureDefaults[name].s);
+      obj.visible = structureDefaults[name].show;
+    }
   }
 
   let curGround = envOpts.groundMode || 'paving';
   let curLighting = envOpts.lighting || 'morning';
   let curPlace = envOpts.place || 'plaza';
+  let curBuildingScale = 1;
+  function setBuildingScale(s = 1) {
+    const val = Number.isFinite(s) ? Math.max(0.05, Math.min(3.0, s)) : 1;
+    if (Math.abs(val - curBuildingScale) < 1e-4) return;
+    curBuildingScale = val;
+    for (const b of scalableBuildings) b.scale.setScalar(val);
+  }
   function applyGround(mode) {
     curGround = mode || 'paving';
     lavaOverlay.visible = curGround === 'lava';
@@ -621,31 +643,37 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       plazaMat.color.set('#222a4a');
       plazaMat.map = null;
     } else {
-      grassMat.color.set('#79b457');
+      grassMat.color.set(grassDefault);
       plazaMat.color.set('#ffffff');
       plazaMat.map = paving;
     }
     plazaMat.needsUpdate = true;
   }
   function applyPlace(place) {
-    curPlace = place || 'plaza';
-    const isRoom = curPlace === 'room';
-    const isAlley = curPlace === 'alley';
-    roomSet.visible = isRoom;
-    alleySet.visible = isAlley;
-    plazaFurniture.visible = !isRoom;
-    extrasGroup.visible = !isRoom && curLighting !== 'space';
+    curPlace = zones[place] ? place : 'plaza';
+    for (const [name, z] of Object.entries(zones)) {
+      z.visible = name === curPlace;
+    }
+    const isIndoor = curPlace === 'room' || curPlace === 'school' || curPlace === 'diner' || curPlace === 'alley';
+    const hasCars = curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb';
+    grass.visible = !isIndoor && curPlace !== 'floating';
+    outdoorDecor.visible = !isIndoor;
+    carsGroup.visible = hasCars && curLighting !== 'space';
+    carsGroup.position.z = curPlace === 'suburb' ? 4.5 : (curPlace === 'city' ? 2.5 : 0);
+    extrasGroup.visible = (curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb' || curPlace === 'park') && curLighting !== 'space';
   }
   function setEnv(next = {}) {
     const gm = next.groundMode || envOpts.groundMode || 'paving';
     const lt = next.lighting || envOpts.lighting || 'morning';
     const pl = next.place || envOpts.place || 'plaza';
+    const bs = Number.isFinite(next.buildingScale) ? next.buildingScale : 1;
     if (gm !== curGround) applyGround(gm);
     if (lt !== curLighting) {
       curLighting = lt;
       scene.background = pickSky(lt, theme);
     }
     if (pl !== curPlace) applyPlace(pl);
+    setBuildingScale(bs);
   }
   applyGround(curGround);
   applyPlace(curPlace);
@@ -684,5 +712,5 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
   }
 
-  return { root, props, resetProps, update, setEnv, roof: RH };
+  return { root, props, structures, resetProps, update, setEnv, setBuildingScale, roof: RH };
 }

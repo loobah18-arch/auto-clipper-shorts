@@ -53,6 +53,11 @@ export function buildCustomModel(spec = {}) {
     mesh.receiveShadow = true;
     g.add(mesh);
   }
+  // Auto-ground custom model so its base rests cleanly at y = 0 unless elevated intentionally.
+  const box3 = new THREE.Box3().setFromObject(g);
+  if (Number.isFinite(box3.min.y) && box3.min.y < 0) {
+    g.children.forEach((ch) => { ch.position.y -= box3.min.y; });
+  }
   return g;
 }
 
@@ -276,7 +281,60 @@ export function createBuiltinProps(RH, customModels = []) {
   portal.visible = false;
   props.portal = portal;
 
-  // 20. Custom episode models defined in story.models
+  // 20. Stopwatch / Timer
+  const stopwatch = new THREE.Group();
+  const swBody = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.24, 20), mat('#334155'));
+  swBody.rotation.x = Math.PI / 2;
+  swBody.position.y = 0.72;
+  stopwatch.add(swBody);
+  const swFace = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.26, 20), mat('#f8fafc'));
+  swFace.rotation.x = Math.PI / 2;
+  swFace.position.y = 0.72;
+  stopwatch.add(swFace);
+  stopwatch.add(box(0.22, 0.26, 0.22, '#f59e0b', 0, 1.48, 0));
+  stopwatch.add(box(0.06, 0.38, 0.05, '#ef4444', 0, 0.86, 0.15));
+  stopwatch.visible = false;
+  props.stopwatch = stopwatch;
+
+  // 21. Robot
+  const robot = new THREE.Group();
+  robot.add(rbox(0.85, 0.9, 0.5, '#64748b', 0, 1.15, 0));
+  robot.add(rbox(0.62, 0.56, 0.56, '#94a3b8', 0, 1.92, 0));
+  robot.add(box(0.42, 0.14, 0.06, '#38bdf8', 0, 1.96, 0.28, { material: mat('#38bdf8', true) }));
+  robot.add(box(0.06, 0.28, 0.06, '#ef4444', 0, 2.34, 0, { material: mat('#ef4444', true) }));
+  for (const sx of [-0.22, 0.22]) robot.add(rbox(0.24, 0.7, 0.26, '#475569', sx, 0.35, 0));
+  for (const sx of [-0.55, 0.55]) robot.add(rbox(0.22, 0.72, 0.22, '#94a3b8', sx, 1.15, 0));
+  robot.visible = false;
+  props.robot = robot;
+
+  // 22. Rocket
+  const rocket = new THREE.Group();
+  const rBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 1.8, 16), mat('#f8fafc'));
+  rBody.position.y = 1.05;
+  rocket.add(rBody);
+  const rNose = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.75, 16), mat('#ef4444'));
+  rNose.position.y = 2.32;
+  rocket.add(rNose);
+  const rWin = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat('#38bdf8', true));
+  rWin.position.set(0, 1.35, 0.42);
+  rocket.add(rWin);
+  for (const a of [0, 2.1, 4.2]) {
+    const fin = box(0.1, 0.65, 0.45, '#ef4444', Math.sin(a) * 0.52, 0.35, Math.cos(a) * 0.52);
+    fin.rotation.y = a;
+    rocket.add(fin);
+  }
+  rocket.visible = false;
+  props.rocket = rocket;
+
+  // 23. Arcade Machine
+  const arcade = new THREE.Group();
+  arcade.add(rbox(1.1, 2.2, 0.95, '#312e81', 0, 1.1, 0));
+  arcade.add(box(0.88, 0.72, 0.08, '#22d3ee', 0, 1.55, 0.48, { material: mat('#22d3ee', true) }));
+  arcade.add(box(1.0, 0.16, 0.42, '#f43f5e', 0, 1.05, 0.56));
+  arcade.visible = false;
+  props.arcade = arcade;
+
+  // 24. Custom episode models defined in story.models
   for (const spec of customModels || []) {
     if (!spec || !spec.name) continue;
     const key = String(spec.name).trim();

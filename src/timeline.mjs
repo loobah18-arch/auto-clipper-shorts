@@ -113,6 +113,7 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
   for (const [name, at] of Object.entries(story.start || {})) pos[name] = at.slice();
   const propState = {};
   const propScale = {};
+  let curBuildingScale = story.env?.buildingScale ?? 1;
 
   const shots = [];
   let clock = 0;
@@ -203,6 +204,9 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
         ? planParts(words, start, end, cutAt)
         : [[start, end]];
     const baseCam = shot.cam || { type: 'medium' };
+    const bsTo = Number.isFinite(shot.buildingScale) ? shot.buildingScale : (Number.isFinite(shot.env?.buildingScale) ? shot.env.buildingScale : curBuildingScale);
+    const bsFrom = Number.isFinite(shot.buildingScaleFrom) ? shot.buildingScaleFrom : curBuildingScale;
+    curBuildingScale = bsTo;
 
     parts.forEach(([a, b], n) => {
       const partWords = words.filter((w) => w.start >= a - 0.001 && w.start < b);
@@ -219,8 +223,10 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
         end: b,
         cam: n === 0 ? baseCam : altCam(baseCam, n),
         env: mergedEnv,
+        buildingScale: { from: n === 0 ? bsFrom : bsTo, to: bsTo },
         cast,
         props,
+        sfx: shot.sfx,
         captions: captionsFor(partWords),
         line: partWords.map((w) => w.text).join(' '),
       });

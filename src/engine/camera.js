@@ -51,9 +51,9 @@ export function computeCamera(cam, actors, k, t) {
       break;
     }
     case 'top': {
-      const d = (c.dist || H * 2.1) * (1 - 0.05 * k);
-      pos = [ax + fx * d * 0.55, base + H * 3.1 + drift(4) * 0.04, az + fz * d * 0.85];
-      target = [ax, base + H * 0.45, az];
+      const d = (c.dist || H * 2.2) * (1 - 0.05 * k);
+      pos = [ax + fx * d * 0.9, base + H * 2.3 + drift(4) * 0.04, az + fz * d * 0.95];
+      target = [ax, base + H * 0.48, az];
       fov = c.fov || 48;
       break;
     }

@@ -7,6 +7,9 @@ import {
   VALID_ACCESSORIES,
   VALID_THEMES,
   VALID_LIGHTING,
+  VALID_PLACES,
+  VALID_PALETTES,
+  VALID_TOP_KINDS,
   BUILTIN_PROPS,
 } from '../src/storygen.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
@@ -69,8 +72,11 @@ test('invented stories are complete and readable', () => {
     // every episode re-dresses the town for its own story
     assert.ok(VALID_THEMES.includes(story.env?.theme), `${seed}: env theme ${story.env?.theme}`);
     assert.ok(VALID_LIGHTING.includes(story.env?.lighting), `${seed}: env lighting ${story.env?.lighting}`);
+    if (story.env?.place) assert.ok(VALID_PLACES.includes(story.env.place), `${seed}: env place ${story.env.place}`);
+    if (story.env?.palette) assert.ok(VALID_PALETTES.includes(story.env.palette), `${seed}: env palette ${story.env.palette}`);
     for (const member of Object.values(story.cast)) {
       if (member.accessory) assert.ok(VALID_ACCESSORIES.includes(member.accessory));
+      if (member.topKind) assert.ok(VALID_TOP_KINDS.includes(member.topKind));
       assert.ok(VALID_HAIR.includes(member.hairStyle), `unknown hair ${member.hairStyle}`);
     }
     // every episode ends on a closing beat, not on a cut-off sentence

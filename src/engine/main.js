@@ -77,8 +77,10 @@ window.studio = {
       groundMode: story.env?.groundMode || 'paving',
       lighting: story.env?.lighting || 'morning',
       place: story.env?.place || 'plaza',
+      palette: story.env?.palette || '',
       signText: story.env?.signText || 'IN THIS TOWN',
       models: story.models || [],
+      structures: story.structures || [],
     });
 
     S.actors = {};
@@ -147,7 +149,11 @@ window.studio = {
     const { tl, actors, scene, camera, renderer, captions } = S;
     const shot = shotAt(t);
     const activeEnv = shot.env || S.story.env || {};
-    S.town.setEnv(activeEnv);
+    const k = shotK(shot, t);
+    const bScale = shot.buildingScale
+      ? lerp(shot.buildingScale.from, shot.buildingScale.to, smooth(k))
+      : (activeEnv.buildingScale ?? 1);
+    S.town.setEnv({ ...activeEnv, buildingScale: bScale });
     S.applyLighting(activeEnv.lighting || S.story.env?.lighting || 'morning');
     applyShot(shot, t, actors);
     S.town.update(t);

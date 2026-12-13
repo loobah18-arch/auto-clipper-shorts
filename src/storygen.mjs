@@ -15,13 +15,15 @@ export const HERO_NAME = 'Neo';
 export const VALID_CAMS = ['wide', 'medium', 'close', 'low', 'top', 'follow', 'two', 'over', 'orbit', 'pan', 'whip', 'dolly', 'crashzoom', 'pullback'];
 export const VALID_ANIMS = ['idle', 'walk', 'run', 'jump', 'point', 'shrug', 'cheer', 'cower', 'wave', 'laugh', 'cry', 'eat', 'climb', 'float', 'sit', 'collapse', 'clap', 'sneak'];
 export const VALID_FACES = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', 'sweat', 'scared', 'smirk', 'deadpan'];
-export const VALID_HAIR = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'tophat', 'crown', 'baby_curl', 'headband'];
+export const VALID_HAIR = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'tophat', 'crown', 'baby_curl', 'headband', 'beanie', 'headphones'];
 export const VALID_ACCESSORIES = ['glasses', 'monocle', 'cape', 'backpack'];
 export const VALID_THEMES = ['plaza', 'market', 'festival', 'dusk', 'tower', 'shacks'];
 export const VALID_LIGHTING = ['morning', 'noon', 'afternoon', 'dusk', 'night', 'space', 'redalert'];
 export const VALID_GROUND = ['paving', 'lava', 'water', 'gold', 'void'];
-export const VALID_PLACES = ['plaza', 'room', 'alley'];
-export const BUILTIN_PROPS = ['tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage', 'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal'];
+export const VALID_PLACES = ['plaza', 'suburb', 'city', 'park', 'school', 'diner', 'floating', 'room', 'alley'];
+export const VALID_PALETTES = ['sunny', 'pastel', 'neon', 'autumn', 'arctic', 'retro'];
+export const VALID_TOP_KINDS = ['hoodie', 'suit', 'stripes', 'vest', 'tee'];
+export const BUILTIN_PROPS = ['tile', 'chest', 'ball', 'shack', 'mansion', 'tower_block', 'sandwich', 'money_stack', 'clock', 'cage', 'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal', 'stopwatch', 'robot', 'rocket', 'arcade'];
 const KEEPER_NAMES = ['Gold', 'Voss', 'Pike', 'Hale', 'Flint', 'Grubb', 'Sable', 'Quill', 'Buck', 'Moss', 'Dunn'];
 
 // Shared staging. Coordinates are [x, z] on the plaza; the roof is y 3.83.
@@ -59,19 +61,21 @@ export function generateStory(seed = 7) {
   const outfit = () => ({
     skin: skin(),
     shirt: shirt(),
+    topKind: pick(['hoodie', 'stripes', 'vest', 'tee']),
     pants: pants(),
     hair: hair(),
-    hairStyle: pick(['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood']),
+    hairStyle: pick(['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'beanie', 'headphones']),
     // a few townsfolk wear glasses or a monocle, invented per episode
-    ...(rng() < 0.3 ? { accessory: pick(['glasses', 'glasses', 'monocle']) } : {}),
+    ...(rng() < 0.3 ? { accessory: pick(['glasses', 'glasses', 'monocle', 'backpack']) } : {}),
     face: pick(['smile', 'grin', 'shock', 'flat']),
   });
 
   const cast = {
-    hero: { ...HERO_LOOK, face: 'grin' },
+    hero: { ...HERO_LOOK, topKind: 'hoodie', face: 'grin' },
     keeper: {
       skin: skin(),
       shirt: '#2a2a33',
+      topKind: 'suit',
       pants: '#2a2a33',
       hair: '#1f1a17',
       hairStyle: 'tophat',
@@ -100,14 +104,14 @@ export function generateStory(seed = 7) {
   if (family.castExtra) Object.assign(cast, family.castExtra);
 
   const ENV_BY_FAMILY = {
-    ground: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'IN THIS TOWN' },
-    loud: { theme: 'festival', lighting: 'noon', groundMode: 'paving', place: 'plaza', signText: 'LOUD IS LAW' },
-    word: { theme: 'dusk', lighting: 'dusk', groundMode: 'paving', place: 'plaza', signText: 'YOUR WORD' },
-    share: { theme: 'market', lighting: 'afternoon', groundMode: 'paving', place: 'plaza', signText: 'SHARE HALF' },
-    wealth: { theme: 'tower', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'HIGH RISE' },
-    lava: { theme: 'plaza', lighting: 'noon', groundMode: 'paving', place: 'plaza', signText: 'LAVA TUESDAY' },
-    giants: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza', signText: 'GIANT ZONE' },
-    trending: { theme: 'dusk', lighting: 'night', groundMode: 'paving', place: 'plaza', signText: 'GTA 6 WAIT' },
+    ground: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'plaza', palette: 'sunny', signText: 'IN THIS TOWN' },
+    loud: { theme: 'festival', lighting: 'noon', groundMode: 'paving', place: 'city', palette: 'retro', signText: 'LOUD IS LAW' },
+    word: { theme: 'dusk', lighting: 'dusk', groundMode: 'paving', place: 'suburb', palette: 'autumn', signText: 'YOUR WORD' },
+    share: { theme: 'market', lighting: 'afternoon', groundMode: 'paving', place: 'suburb', palette: 'pastel', signText: 'SHARE HALF' },
+    wealth: { theme: 'tower', lighting: 'morning', groundMode: 'paving', place: 'city', palette: 'sunny', signText: 'HIGH RISE' },
+    lava: { theme: 'plaza', lighting: 'noon', groundMode: 'paving', place: 'plaza', palette: 'sunny', signText: 'LAVA TUESDAY' },
+    giants: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'park', palette: 'pastel', signText: 'GIANT ZONE' },
+    trending: { theme: 'dusk', lighting: 'night', groundMode: 'paving', place: 'city', palette: 'neon', signText: 'GTA 6 WAIT' },
   };
 
   // Vary camera side angles and dynamic shots per seed so no two videos reuse exact framing.
@@ -1013,22 +1017,22 @@ function gtaWaitStory(rng, pick, { heroName, keeperName }) {
       },
       {
         line: 'So I plugged a giant TV straight into the town square.',
-        place: 'plaza',
+        place: 'city',
         cam: { type: 'pan', a: 'hero', span: 2.6 },
-        env: { lighting: 'morning', place: 'plaza' },
+        env: { lighting: 'morning', place: 'city' },
         cast: { hero: { from: [2.5, 4.2], at: [0.6, 2.0], yaw: 0, anim: 'walk', face: 'grin' } },
         props: { tv: { from: [-0.5, 6, -1], at: [-0.5, 0, -1], fall: true, show: true } },
       },
       {
         line: 'I hit play on a fake trailer with max volume.',
-        place: 'plaza',
+        place: 'city',
         cam: closeUp('hero', { side: 22 }),
         cast: { hero: { at: [0.6, 2.0], yaw: 0, anim: 'clap', face: 'grin' } },
         props: { tv: { at: [-0.5, 0, -1], show: true } },
       },
       {
         line: 'The whole town snapped awake and sprinted straight outside!',
-        place: 'plaza',
+        place: 'city',
         cam: { type: 'wide', at: [0.4, 3.6, 10.6], target: [0, 1.6, -2], fov: 56, shake: true },
         cast: {
           crowd1: { from: [-2.4, 1.2], at: [-1.4, -0.2], yaw: 0, anim: 'run', face: 'grin' },
@@ -1039,7 +1043,7 @@ function gtaWaitStory(rng, pick, { heroName, keeperName }) {
       },
       {
         line: `${keeperName} dropped his coins running to see the screen!`,
-        place: 'plaza',
+        place: 'city',
         cam: { type: 'two', a: 'hero', b: 'keeper', dist: 8.2 },
         cast: {
           keeper: { from: [-1.5, -2.0], at: [-0.8, 0.2], yaw: 15, anim: 'collapse', face: 'scared' },
@@ -1049,13 +1053,13 @@ function gtaWaitStory(rng, pick, { heroName, keeperName }) {
       },
       {
         line: 'When he saw the delay banner, he cried for an hour.',
-        place: 'plaza',
+        place: 'city',
         cam: orbit('keeper'),
         cast: { keeper: { at: [-0.8, 0.2], yaw: 0, anim: 'cry', face: 'sweat' } },
       },
       {
         line: 'At least everybody finally remembered how to go outside.',
-        place: 'plaza',
+        place: 'city',
         cam: { type: 'pullback', a: 'hero', at: [0.8, 4.2, 9.8], target: [0, 2.0, -5], fov: 54 },
         cast: {
           hero: { at: [1.1, 1.4], yaw: 0, anim: 'cheer', face: 'grin' },

@@ -72,3 +72,42 @@ test('generateStoryAsync falls back cleanly when offline/builtin', async () => {
   assert.match(story.shots[0].line, /^In this town,/);
   assert.ok(story.shots.length >= 9);
 });
+
+test('validateAndRepairStory separates overlapping actors, replaces dead idle, and handles world + buildingScale', () => {
+  const raw = {
+    title: 'Tiny Suburb Chaos',
+    env: { place: 'suburb', palette: 'pastel', lighting: 'morning' },
+    cast: {
+      keeper: { shirt: '#ff0000', topKind: 'suit', hairStyle: 'beanie' },
+      crowd1: { shirt: '#00ff00', hairStyle: 'headphones' },
+    },
+    structures: [{ name: 'clock_tower', x: -5, z: -5, parts: [{ type: 'box', size: [3, 8, 3], at: [0, 4, 0], color: '#ccc' }] }],
+    shots: [
+      { line: 'houses shrink fast.', place: 'suburb', cam: { type: 'wide' }, cast: { hero: { at: [0, 0], anim: 'idle' }, keeper: { at: [0, 0], anim: 'idle' } } },
+      { line: 'the houses shrank into tiny blocks!', place: 'park', cam: { type: 'low', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'cower' } } },
+      { line: 'two', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'point' } } },
+      { line: 'three', cam: { type: 'medium', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'laugh' } } },
+      { line: 'four', cam: { type: 'orbit', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'run' } } },
+      { line: 'five', cam: { type: 'dolly', a: 'keeper' }, cast: { keeper: { at: [-1, 1], anim: 'shrug' } } },
+      { line: 'six', cam: { type: 'pan', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'jump' } } },
+      { line: 'seven.', cam: { type: 'pullback', a: 'hero' }, cast: { hero: { at: [1, 1], anim: 'cheer' } } },
+    ],
+  };
+  const story = validateAndRepairStory(raw, 7);
+  assert.equal(story.env.place, 'suburb');
+  assert.equal(story.env.palette, 'pastel');
+  assert.equal(story.cast.keeper.hairStyle, 'beanie');
+  assert.equal(story.structures[0].name, 'clock_tower');
+  assert.notEqual(story.shots[0].cast.hero.anim, 'idle');
+  const dist = Math.hypot(
+    story.shots[0].cast.hero.at[0] - story.shots[0].cast.keeper.at[0],
+    story.shots[0].cast.hero.at[1] - story.shots[0].cast.keeper.at[1]
+  );
+  assert.ok(dist >= 1.4, `actors overlapped: ${dist}`);
+  assert.equal(story.shots[1].env.place, 'park');
+  assert.equal(story.shots[1].buildingScale, 0.28);
+
+  const voices = story.shots.map(() => ({ mp3: 'v.mp3', duration: 1.4, words: [] }));
+  const tl = buildTimeline(story, voices);
+  assert.equal(tl.shots[1].buildingScale.to, 0.28);
+});
