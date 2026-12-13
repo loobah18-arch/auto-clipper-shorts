@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateAndRepairStory, generateStoryAsync } from '../src/ai_story.mjs';
+import { validateAndRepairStory, generateStoryAsync, extractJson } from '../src/ai_story.mjs';
 import { HERO_LOOK } from '../src/storygen.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
+
+test('extractJson handles trailing text or second JSON objects cleanly', () => {
+  const parsed = extractJson('Here you go:\n{"title":"Test","ok":true,} trailing note {ignored}');
+  assert.deepEqual(parsed, { title: 'Test', ok: true });
+});
 
 test('validateAndRepairStory fixes noisy AI output and keeps custom models + motions', () => {
   const raw = {

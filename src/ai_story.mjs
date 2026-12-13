@@ -312,17 +312,51 @@ Rules:
 - Only include non-default fields in shots (add from/y0/scale/shake only when moving/climbing/falling). Keep coordinates in x:[-6,6], z:[-4,5], y:[0,8].`;
 }
 
-function extractJson(text) {
+export function extractJson(text) {
   const cleaned = String(text || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```\s*$/i, '')
     .trim();
   const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start === -1 || end <= start) throw new Error('No JSON object in AI output');
-  const slice = cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+  if (start === -1) throw new Error('No JSON object in AI output');
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let end = -1;
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (esc) { esc = false; continue; }
+    if (ch === '\\' && inStr) { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  const slice = (end > start ? cleaned.slice(start, end + 1) : cleaned.slice(start)).replace(/,\s*([}\]])/g, '$1');
   return JSON.parse(slice);
+}
+
+async function callGroq(key, prompt) {
+  const candidates = [
+    process.env.GROQ_MODEL,
+    'llama-3.3-70b-versatile',
+    'openai/gpt-oss-20b',
+    'llama-3.1-8b-instant',
+  ].filter(Boolean);
+  let lastErr;
+  for (const model of candidates) {
+    try {
+      return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true);
+    } catch (err) {
+      lastErr = err;
+      if (!/404|model_not_found/i.test(err.message)) throw err;
+    }
+  }
+  throw lastErr || new Error('No Groq model available');
 }
 
 async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true) {
@@ -374,10 +408,7 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto' }
     attempts.push(['gemini', () => callGemini(process.env.GEMINI_API_KEY, prompt)]);
   }
   if (process.env.GROQ_API_KEY) {
-    attempts.push([
-      'groq',
-      () => callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, 'llama-3.3-70b-versatile', prompt),
-    ]);
+    attempts.push(['groq', () => callGroq(process.env.GROQ_API_KEY, prompt)]);
   }
   attempts.push([
     'pollinations',
