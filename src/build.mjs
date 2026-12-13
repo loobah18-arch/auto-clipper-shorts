@@ -8,6 +8,7 @@ import { renderFrames } from './render.mjs';
 import { mixAudio } from './mux.mjs';
 import { makeSfx } from './sfx.mjs';
 import { generateStoryAsync } from './ai_story.mjs';
+import { buildScultaAssetsForStory } from './sculta_models.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -95,6 +96,9 @@ if (still !== undefined) {
   console.log(`\nstill -> ${path.relative(ROOT, png)}`);
   process.exit(0);
 }
+
+log('compiling sculta 3d assets');
+story.scultaAssets = await buildScultaAssetsForStory(story);
 
 log('rendering frames');
 await renderFrames({

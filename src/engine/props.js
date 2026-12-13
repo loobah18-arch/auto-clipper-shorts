@@ -486,7 +486,59 @@ export function createBuiltinProps(RH, customModels = []) {
   radio.visible = false;
   props.walkie_talkie = radio;
 
-  // 37. Custom episode models defined in story.models
+  // 37. True-Crime Extended Props (upgraded cleanly by Sculta .glb when available)
+  const badge = new THREE.Group();
+  badge.add(rbox(0.38, 0.46, 0.08, '#facc15', 0, 0.3, 0));
+  badge.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 16), mat('#1d4ed8')));
+  badge.children[badge.children.length - 1].rotation.x = Math.PI / 2;
+  badge.children[badge.children.length - 1].position.set(0, 0.32, 0);
+  badge.visible = false;
+  props.badge = badge;
+
+  const watch = new THREE.Group();
+  watch.add(rbox(0.14, 0.58, 0.06, '#78350f', 0, 0.32, 0));
+  watch.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.09, 18), mat('#facc15')));
+  watch.children[watch.children.length - 1].rotation.x = Math.PI / 2;
+  watch.children[watch.children.length - 1].position.set(0, 0.32, 0);
+  watch.visible = false;
+  props.watch = watch;
+
+  const rope = new THREE.Group();
+  for (let ry = 0.08; ry <= 0.24; ry += 0.08) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.045, 8, 18), mat('#b45309'));
+    r.rotation.x = Math.PI / 2;
+    r.position.y = ry;
+    rope.add(r);
+  }
+  rope.visible = false;
+  props.rope = rope;
+
+  const painting = new THREE.Group();
+  painting.add(rbox(1.1, 1.3, 0.1, '#d4a72c', 0, 0.7, 0));
+  painting.add(box(0.84, 1.04, 0.12, '#1e293b', 0, 0.7, 0));
+  painting.visible = false;
+  props.painting = painting;
+
+  const spoon = new THREE.Group();
+  spoon.add(box(0.06, 0.48, 0.03, '#cbd5e1', 0, 0.26, 0));
+  spoon.add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), mat('#e2e8f0')));
+  spoon.children[spoon.children.length - 1].position.set(0, 0.52, 0);
+  spoon.visible = false;
+  props.spoon = spoon;
+
+  const note = new THREE.Group();
+  note.add(rbox(0.4, 0.52, 0.04, '#fef3c7', 0, 0.3, 0));
+  note.add(box(0.28, 0.06, 0.05, '#ef4444', 0, 0.38, 0));
+  note.visible = false;
+  props.note = note;
+
+  const uniform = new THREE.Group();
+  uniform.add(rbox(0.54, 0.42, 0.08, '#1d4ed8', 0, 0.26, 0));
+  uniform.add(box(0.18, 0.08, 0.09, '#facc15', 0, 0.32, 0));
+  uniform.visible = false;
+  props.uniform = uniform;
+
+  // 38. Custom episode models defined in story.models
   for (const spec of customModels || []) {
     if (!spec || !spec.name) continue;
     const key = String(spec.name).trim();

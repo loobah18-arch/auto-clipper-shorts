@@ -1,4 +1,4 @@
-const CLUE_KEYWORDS_RE = /\b(vault|diamond|key|clue|dna|tape|cctv|evidence|fingerprint|cipher|code|note|ransom|alcatraz|museum|guard|tunnel|stolen|missing|vanished|million|police|fbi|secret|locked|flashlight|walkie|briefcase)\b/i;
+const TANGIBLE_CLUE_RE = /\b(fingerprint|dna|swab|cipher|code|badge|tape|cctv|watch|ransom|diamond|key|tunnel|spoon|note|letter|flashlight|uniform|painting)\b/i;
 
 const PROP_LABELS = {
   vault_door: 'VAULT DOOR',
@@ -17,6 +17,13 @@ const PROP_LABELS = {
   phone: 'CALL TRACE',
   clock: 'TIMELINE',
   stopwatch: 'COUNTDOWN',
+  badge: 'POLICE BADGE',
+  watch: 'WRISTWATCH',
+  rope: 'BINDING ROPE',
+  painting: 'STOLEN CANVAS',
+  spoon: 'PRISON SPOON',
+  note: 'SECRET NOTE',
+  uniform: 'TORN UNIFORM',
 };
 
 export function formatTimecode(t = 0) {
@@ -27,7 +34,35 @@ export function formatTimecode(t = 0) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
 }
 
-export function deriveHudState(story = {}, shot = {}, activeEnv = {}, t = 0) {
+export function selectEvidenceForTimeline(shots = [], cutaways = new Map()) {
+  const notes = new Map();
+  const seen = new Set();
+  let lastT = -99;
+  for (let i = 0; i < shots.length; i++) {
+    const sh = shots[i];
+    const idx = sh.index ?? i;
+    if (idx < 2 || cutaways.has(idx)) continue;
+    if ((sh.start || 0) - lastT < 8.5) continue;
+    const props = Object.entries(sh.props || {}).filter(([, p]) => p && p.show !== false).map(([n]) => n);
+    let label = '';
+    if (props[0] && !/^custom_/i.test(props[0])) {
+      label = PROP_LABELS[props[0]] || props[0].replace(/_/g, ' ').toUpperCase();
+    }
+    if (!label) {
+      const m = String(sh.line || '').match(TANGIBLE_CLUE_RE);
+      if (m) label = m[1].toUpperCase();
+    }
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      notes.set(idx, label);
+      lastT = sh.start || 0;
+      if (notes.size >= 4) break;
+    }
+  }
+  return notes;
+}
+
+export function deriveHudState(story = {}, shot = {}, activeEnv = {}, t = 0, evidenceLabel = '') {
   const c = story.caseInfo || {};
   const year = c.year ? String(c.year) : '';
   const place = String(activeEnv.place || story.env?.place || 'plaza').toUpperCase();
@@ -37,17 +72,10 @@ export function deriveHudState(story = {}, shot = {}, activeEnv = {}, t = 0) {
   const shotIndex = Number(shot.index || 0);
   const shotAge = Math.max(0, (Number(t) || 0) - Number(shot.start || 0));
 
-  const visibleProps = Object.entries(shot.props || {})
-    .filter(([, p]) => p && p.show !== false)
-    .map(([name]) => name);
-
-  const clueProp = visibleProps.find((p) => PROP_LABELS[p]) || visibleProps[0] || '';
-  const lineMatch = String(shot.line || '').match(CLUE_KEYWORDS_RE);
-  const clueLabel = clueProp
-    ? (PROP_LABELS[clueProp] || clueProp.replace(/_/g, ' ').toUpperCase())
-    : (lineMatch ? lineMatch[1].toUpperCase() : '');
-
   const showDossier = shotIndex <= 1 && shotAge < 5.5;
+  const visibleProps = Object.entries(shot.props || {}).filter(([, p]) => p && p.show !== false).map(([name]) => name);
+  const fallbackProp = visibleProps.find((n) => PROP_LABELS[n]);
+  const clueLabel = evidenceLabel || (fallbackProp ? PROP_LABELS[fallbackProp] : '');
   const showClue = !showDossier && Boolean(clueLabel);
   const tenseCamera = lighting === 'night' || lighting === 'redalert' || lighting === 'space'
     || ['vault', 'prison', 'museum', 'precinct', 'alley'].includes(place.toLowerCase());
@@ -61,7 +89,6 @@ export function deriveHudState(story = {}, shot = {}, activeEnv = {}, t = 0) {
     dossierProgress: Math.min(1, shotAge / 0.45),
     showClue,
     clueLabel,
-    clueIcon: clueProp || (lineMatch ? lineMatch[1].toLowerCase() : 'clue'),
     tenseCamera,
     blinkOn: Math.floor((Number(t) || 0) * 2) % 2 === 0,
   };

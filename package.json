@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "puppeteer": "^26.1.0",
+    "sculta-3d": "^0.4.6",
     "three": "^0.187.0"
   }
 }

@@ -308,6 +308,13 @@ export function makeAvatar(def = {}) {
 
   const torso = addOutline(rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat }), 0.044);
   body.add(torso);
+  const ropeCoils = new THREE.Group();
+  const ropeMat = std('#c28b4e', { roughness: 0.92 });
+  for (const ry of [1.08, 1.24, 1.40]) {
+    ropeCoils.add(rbox(0.98, 0.075, 0.49, '#c28b4e', 0, ry, 0, { material: ropeMat }));
+  }
+  ropeCoils.visible = false;
+  body.add(ropeCoils);
   const neck = rbox(0.26, 0.16, 0.26, skin, 0, 1.73, 0, { material: limbMat });
   body.add(neck);
 
@@ -573,6 +580,9 @@ export function makeAvatar(def = {}) {
     setFace(name) {
       // just remember it: update() picks the right mouth and blink on top
       state.face = faces[name] ? name : 'smile';
+    },
+    setBound(on) {
+      ropeCoils.visible = !!on;
     },
   };
 }

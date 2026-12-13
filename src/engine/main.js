@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildTown } from './town.js';
 import { makeAvatar } from './avatar.js';
 import { computeCamera } from './camera.js';
@@ -142,7 +143,11 @@ window.studio = {
     });
 
     S.captions = new Captions(W, H);
-    S.hud = new DocHud(W, H, story);
+    S.hud = new DocHud(W, H, story, timeline);
+
+    if (story.scultaAssets && Object.keys(story.scultaAssets).length) {
+      await loadScultaProps(S.town.props, story.scultaAssets);
+    }
 
     if (q.dof !== false) S.post = makePost(W, H);
 
@@ -243,6 +248,10 @@ function collectBursts(tl) {
     for (const s of Object.values(shot.cast || {})) {
       const to = s.to || s.at;
       if (!to) continue;
+      if (s.anim === 'run' && s.from) {
+        out.push({ type: 'dust', t0: shot.start + shot.duration * 0.2, x: s.from[0], y: 0.08, z: s.from[1] });
+        out.push({ type: 'dust', t0: shot.start + shot.duration * 0.65, x: to[0], y: 0.08, z: to[1] });
+      }
       if (s.anim === 'cheer' || s.anim === 'clap') out.push({ type: 'confetti', t0: shot.start + 0.2, x: to[0], y: (s.y0 || 0) + 2.1, z: to[1] });
       if ((s.anim === 'cower' || s.anim === 'collapse') && shot.cam?.shake) out.push({ type: 'ring', t0: shot.start + shot.duration * 0.5, x: to[0], y: (s.y0 || 0) + 0.06, z: to[1] });
     }
@@ -354,6 +363,7 @@ function applyShot(shot, t, actors) {
     let mode = s.anim || (dist > 0.15 ? 'walk' : 'idle');
     if (s.anim === 'auto') mode = dist > 0.15 ? 'walk' : 'idle';
     if (s.face && a.setFace) a.setFace(s.face);
+    if (a.setBound) a.setBound(!!s.bound);
     a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend);
 
     a.x = x;
@@ -363,7 +373,7 @@ function applyShot(shot, t, actors) {
   }
 
   S.town.resetProps();
-  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade']);
+  const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade', 'rope', 'painting', 'uniform']);
   const spk = actors[speaker];
   if (spk) spk.holder.updateMatrixWorld(true);
   for (const [name, p] of Object.entries(shot.props || {})) {
@@ -417,6 +427,49 @@ function lerpAngle(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
+}
+
+async function loadScultaProps(propsMap, scultaAssets) {
+  const loader = new GLTFLoader();
+  const TARGET_SIZES = { vault_door: 3.1, painting: 1.3, briefcase: 0.82 };
+  for (const [name, b64] of Object.entries(scultaAssets)) {
+    try {
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const gltf = await loader.parseAsync(bin.buffer, '');
+      const model = gltf.scene;
+      model.traverse((node) => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+      });
+      const box3 = new THREE.Box3().setFromObject(model);
+      const sz = new THREE.Vector3();
+      const ctr = new THREE.Vector3();
+      box3.getSize(sz);
+      box3.getCenter(ctr);
+      const maxDim = Math.max(0.01, sz.x, sz.y, sz.z);
+      const target = TARGET_SIZES[name] || 0.65;
+      const sc = target / maxDim;
+      const wrapper = new THREE.Group();
+      model.position.set(-ctr.x * sc, -box3.min.y * sc, -ctr.z * sc);
+      model.scale.setScalar(sc);
+      wrapper.add(model);
+
+      let holder = propsMap[name];
+      if (holder) {
+        while (holder.children.length) holder.remove(holder.children[0]);
+      } else {
+        holder = new THREE.Group();
+        holder.visible = false;
+        propsMap[name] = holder;
+        S.town.root.add(holder);
+      }
+      holder.add(wrapper);
+    } catch (e) {
+      console.warn('sculta glb load failed', name, e?.message);
+    }
+  }
 }
 
 // --- depth of field post pass ------------------------------------------------

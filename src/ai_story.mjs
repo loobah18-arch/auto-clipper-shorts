@@ -251,6 +251,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\bcrowd1\b/gi, 'Maya')
       .replace(/\bcrowd2\b/gi, 'Leo')
       .replace(/\bcrowd3\b/gi, 'Sam')
+      .replace(/\bcustom[_ ]clue\s*(?:box|case|item)?\b/gi, 'hidden clue')
       .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget');
     const words = line.split(/\s+/);
     if (words.length > 16) line = words.slice(0, 16).join(' ');
@@ -284,9 +285,25 @@ export function validateAndRepairStory(raw, seed = 7) {
       shotCast[who] = { at: start[who], yaw: 0, anim: i === 0 ? 'run' : pickLiveAnim(cast[who].face, i), face: cast[who].face };
     }
     const freezeLine = /\b(froze|frozen|statue|still|never moved)\b/i.test(line);
-    for (const [name, cSpec] of Object.entries(shotCast)) {
-      if (cSpec.anim === 'idle' && !freezeLine) {
+    const runLine = /\b(ran|run|running|sprint|sprinted|sprinting|dash|dashed|rushed|bolted|fled|chased)\b/i.test(line);
+    const groupRunLine = /\b(we|they|everyone|everybody|crowd|police|guards|officers)\s+(ran|sprinted|dashed|rushed|bolted|fled)\b/i.test(line);
+    const sneakLine = !runLine && /\b(crept|tiptoed|snuck|slipped|ducked|stayed unseen)\b/i.test(line);
+    const boundLine = /\b(bound|tied|cuffed|restrained)\b/i.test(line);
+    const entriesCast = Object.entries(shotCast);
+    for (const [name, cSpec] of entriesCast) {
+      if (runLine && (name === 'hero' || groupRunLine || entriesCast.length === 1)) {
+        cSpec.anim = 'run';
+        if (!cSpec.from) {
+          cSpec.from = [clamp(cSpec.at[0] - 1.8, -6, 6), cSpec.at[1]];
+          cSpec.at = [clamp(cSpec.at[0] + 1.4, -6, 6), cSpec.at[1]];
+        }
+      } else if (sneakLine && cSpec.anim === 'idle') {
+        cSpec.anim = 'sneak';
+      } else if (cSpec.anim === 'idle' && !freezeLine) {
         cSpec.anim = pickLiveAnim(cSpec.face, i);
+      }
+      if (boundLine && (entriesCast.length === 1 || name === 'hero' || name === 'crowd1' || name === 'crowd2')) {
+        cSpec.bound = true;
       }
     }
     if (/\b(everyone|townsfolk|crowd|villagers|everybody|people|kids?|boys?|girls?|friends?|neighbors?|students?|customers?)\b/i.test(line)) {
@@ -373,10 +390,44 @@ export function validateAndRepairStory(raw, seed = 7) {
       };
     }
 
-    const shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
-    const shotEnv = (s.env && typeof s.env === 'object') || shotPlace
+    if (Object.keys(shotProps).length === 0) {
+      const SPOKEN_PROPS = [
+        [/\b(flashlight|torch)\b/i, 'flashlight', true],
+        [/\b(walkie|radio)\b/i, 'walkie_talkie', true],
+        [/\b(phone|called|dialed)\b/i, 'phone', true],
+        [/\b(badge|fake id)\b/i, 'badge', true],
+        [/\b(watch|wristwatch)\b/i, 'watch', true],
+        [/\b(spoon|carved)\b/i, 'spoon', true],
+        [/\b(note|cipher|letter|poem|scrap)\b/i, 'note', true],
+        [/\b(key|unlocked|keyhole)\b/i, 'key', true],
+        [/\b(magnifying|clue|examined)\b/i, 'magnifying_glass', true],
+        [/\b(painting|paintings|canvas|frame)\b/i, 'painting', false],
+        [/\b(money|cash|ransom|dollar|million|bills)\b/i, 'money_stack', false],
+        [/\b(diamond|gem|jewel)\b/i, 'diamond', true],
+        [/\b(briefcase|bag)\b/i, 'briefcase', true],
+        [/\b(police arrived|sirens|patrol)\b/i, 'police_car', false],
+      ];
+      for (const [re, pName, hold] of SPOKEN_PROPS) {
+        if (re.test(line)) {
+          shotProps[pName] = { at: [1.6, 0, 1.5], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
+          break;
+        }
+      }
+    }
+
+    let shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
+    let shotGround = VALID_GROUND.includes(s.env?.groundMode) ? s.env.groundMode : undefined;
+    if (/\b(water|ocean|bay|waves|raft|paddled|swam)\b/i.test(line)) {
+      shotPlace = 'park';
+      shotGround = 'water';
+    } else if (/\b(roof|rooftop|ladder to the roof)\b/i.test(line)) {
+      shotPlace = 'city';
+    } else if (/\b(back alley|dark alley)\b/i.test(line)) {
+      shotPlace = 'alley';
+    }
+    const shotEnv = (s.env && typeof s.env === 'object') || shotPlace || shotGround
       ? {
-          ...(VALID_GROUND.includes(s.env?.groundMode) ? { groundMode: s.env.groundMode } : {}),
+          ...(shotGround ? { groundMode: shotGround } : {}),
           ...(VALID_LIGHTING.includes(s.env?.lighting) ? { lighting: s.env.lighting } : {}),
           ...(shotPlace ? { place: shotPlace } : {}),
         }

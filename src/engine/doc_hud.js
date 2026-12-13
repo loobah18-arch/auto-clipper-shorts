@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { deriveHudState } from './doc_hud_state.mjs';
+import { deriveHudState, selectEvidenceForTimeline } from './doc_hud_state.mjs';
+import { selectCutawaysForTimeline, drawCutawayPanel } from './cutaway_panel.mjs';
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -7,10 +8,12 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 export class DocHud {
-  constructor(width, height, story = {}) {
+  constructor(width, height, story = {}, timeline = {}) {
     this.w = width;
     this.h = height;
     this.story = story;
+    this.cutaways = selectCutawaysForTimeline(timeline.shots || [], story);
+    this.evidenceNotes = selectEvidenceForTimeline(timeline.shots || [], this.cutaways);
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;
@@ -34,33 +37,33 @@ export class DocHud {
   }
 
   draw(t, shot, activeEnv) {
-    const hud = deriveHudState(this.story, shot, activeEnv, t);
-    // Quantize dossier slide progress cleanly so steady frames skip redrawing
+    const idx = shot?.index ?? 0;
+    const cutaway = this.cutaways.get(idx);
+    const evLabel = cutaway ? '' : (this.evidenceNotes.get(idx) || '');
+    const hud = deriveHudState(this.story, shot, activeEnv, t, evLabel);
     const slideStep = Math.round(hud.dossierProgress * 12);
-    const key = `${hud.recLabel}|${hud.timecode}|${hud.showDossier}:${slideStep}|${hud.showClue}:${hud.clueLabel}|${hud.tenseCamera}|${hud.blinkOn}`;
+    const animStep = cutaway ? Math.round((t - (shot?.start || 0)) * 15) : 0;
+    const key = `${hud.recLabel}|${hud.timecode}|${hud.showDossier}:${slideStep}|${hud.showClue}:${hud.clueLabel}|${cutaway?.kind || ''}:${animStep}|${hud.tenseCamera}|${hud.blinkOn}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const { ctx, w, h } = this;
     ctx.clearRect(0, 0, w, h);
 
+    if (cutaway) {
+      drawCutawayPanel(ctx, w, h, cutaway, shot, this.story, t);
+    }
+
     const pad = Math.round(w * 0.048);
     const unit = w / 540;
 
-    // 1. Subtle tactical / bodycam corner brackets on tense / dark crime worlds
     if (hud.tenseCamera) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
       ctx.lineWidth = Math.max(2, 2 * unit);
       const b = 22 * unit;
       const m = 18 * unit;
-      const corners = [
-        [m, m, 1, 1],
-        [w - m, m, -1, 1],
-        [m, h - m, 1, -1],
-        [w - m, h - m, -1, -1],
-      ];
-      for (const [cx, cy, sx, sy] of corners) {
+      for (const [cx, cy, sx, sy] of [[m, m, 1, 1], [w - m, m, -1, 1], [m, h - m, 1, -1], [w - m, h - m, -1, -1]]) {
         ctx.beginPath();
         ctx.moveTo(cx, cy + sy * b);
         ctx.lineTo(cx, cy);
@@ -70,7 +73,6 @@ export class DocHud {
       ctx.restore();
     }
 
-    // 2. Top-left REC + Case tag pill
     ctx.save();
     const pillH = Math.round(28 * unit);
     const pillY = Math.round(h * 0.036);
@@ -95,7 +97,6 @@ export class DocHud {
     ctx.fillText(`REC  •  ${hud.recLabel}  •  ${hud.timecode}`, pad + 26 * unit, pillY + pillH / 2 + 0.5);
     ctx.restore();
 
-    // 3. Hook Case File Dossier Banner (first 1-2 shots only, stays strictly near top)
     if (hud.showDossier) {
       ctx.save();
       const e = 1 - Math.pow(1 - hud.dossierProgress, 3);
@@ -113,7 +114,6 @@ export class DocHud {
       ctx.lineWidth = Math.max(1, 1.2 * unit);
       ctx.stroke();
 
-      // Crimson dossier spine accent
       ctx.fillStyle = '#ef4444';
       roundRect(ctx, cardX, cardY, 6 * unit, cardH, 3 * unit);
       ctx.fill();
@@ -133,15 +133,13 @@ export class DocHud {
       }
       ctx.fillText(label, cardX + 18 * unit, cardY + 49 * unit);
 
-      // Animated red highlighter underline
       ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
       ctx.fillRect(cardX + 18 * unit, cardY + cardH - 8 * unit, Math.min(maxTitleW, (cardW - 44 * unit) * e), 3 * unit);
       ctx.restore();
-    } else if (hud.showClue) {
-      // 4. Compact Evidence / Clue Tag in upper-right on relevant shots
+    } else if (hud.showClue && !cutaway) {
       ctx.save();
       ctx.font = `700 ${Math.round(12.5 * unit)}px system-ui, sans-serif`;
-      const tagText = `EVIDENCE  •  ${hud.clueLabel}`;
+      const tagText = `KEY CLUE  •  ${hud.clueLabel}`;
       const chipW = Math.min(w - pad * 2, Math.round(ctx.measureText(tagText).width + 32 * unit));
       const chipH = Math.round(28 * unit);
       const chipX = w - pad - chipW;

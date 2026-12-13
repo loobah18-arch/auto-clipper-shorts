@@ -32,6 +32,7 @@ export const BUILTIN_PROPS = [
   'crown', 'bottle', 'megaphone', 'phone', 'car', 'tv', 'trophy', 'balloon', 'portal', 'stopwatch',
   'robot', 'rocket', 'arcade', 'police_car', 'vault_door', 'evidence_file', 'flashlight', 'key',
   'briefcase', 'diamond', 'handcuffs', 'cctv', 'spotlight', 'caution_tape', 'magnifying_glass', 'walkie_talkie',
+  'badge', 'watch', 'rope', 'painting', 'spoon', 'note', 'uniform',
 ];
 const KEEPER_NAMES = ['Gold', 'Voss', 'Pike', 'Hale', 'Flint', 'Grubb', 'Sable', 'Quill', 'Buck', 'Moss', 'Dunn'];
 

@@ -169,6 +169,7 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
         anim: spec.anim,
         face: spec.face,
         jump: !!spec.jump,
+        bound: !!spec.bound,
       };
       pos[name] = to;
       yaw[name] = yawTo;
