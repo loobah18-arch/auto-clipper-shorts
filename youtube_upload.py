@@ -119,9 +119,10 @@ def check_daily_spacing(
 
 
 def build_metadata(story: Dict[str, Any]) -> Tuple[str, str, List[str]]:
-    raw_title = str(story.get("title") or "In This Town").strip()
+    raw_title = str(story.get("title") or "True Crime Case File").strip()
     shots = story.get("shots") or []
     hook = str(shots[0].get("line") if shots and isinstance(shots[0], dict) else "").strip()
+    case_info = story.get("caseInfo") if isinstance(story.get("caseInfo"), dict) else None
 
     title = raw_title if "#shorts" in raw_title.lower() else f"{raw_title} #shorts"
     if len(title) > 100:
@@ -130,11 +131,16 @@ def build_metadata(story: Dict[str, Any]) -> Tuple[str, str, List[str]]:
     desc_parts = []
     if hook:
         desc_parts.append(hook)
-    desc_parts.append("An original 3D blocky town story.")
-    desc_parts.append("#shorts #inthistown #robloxstory #storytime #animation")
+    if case_info and case_info.get("title"):
+        desc_parts.append(f"Based on the real case: {case_info['title']} ({case_info.get('pov', 'firsthand POV')}), animated in 3D.")
+        desc_parts.append("#shorts #truecrime #mystery #storytime #animation")
+        tags = ["shorts", "true crime", "mystery", "cold case", "storytime", "3d animation"]
+    else:
+        desc_parts.append("An original 3D blocky town story.")
+        desc_parts.append("#shorts #inthistown #robloxstory #storytime #animation")
+        tags = ["shorts", "in this town", "roblox story", "storytime", "3d animation", "blocktown"]
     description = "\n\n".join(desc_parts)
 
-    tags = ["shorts", "in this town", "roblox story", "storytime", "3d animation", "blocktown"]
     return title, description, tags
 
 

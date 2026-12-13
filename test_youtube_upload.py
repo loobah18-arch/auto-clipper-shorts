@@ -56,6 +56,14 @@ class TestYouTubeUpload(unittest.TestCase):
             self.assertEqual(res["status"], "dry_run")
             self.assertEqual(res["privacy"], "public")
 
+            _, crime_desc, crime_tags = build_metadata({
+                "title": "Alcatraz Break",
+                "caseInfo": {"title": "1962 Escape From Alcatraz", "pov": "inmate witness"},
+                "shots": [{"line": "In 1962, sharpened spoons carved the vents."}],
+            })
+            self.assertIn("1962 Escape From Alcatraz", crime_desc)
+            self.assertIn("true crime", crime_tags)
+
 
 if __name__ == "__main__":
     unittest.main()
