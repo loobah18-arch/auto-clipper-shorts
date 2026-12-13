@@ -1,0 +1,199 @@
+import { projectWorldPoint, compute2DCamera } from './camera2d.mjs';
+import { drawScene2D } from './scenes2d.js';
+import { drawCharacter2D } from './character2d.js';
+import { drawProp2D, FLOOR_PROPS_2D } from './props2d.js';
+import { drawDocOverlay2D } from './doc2d.js';
+import { drawCaptions2D } from './captions2d.js';
+
+const S = {};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (t) => t * t * (3 - 2 * t);
+
+function lerpAngle(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+function shotAt(t) {
+  const shots = S.tl.shots || [];
+  for (let i = shots.length - 1; i >= 0; i--) {
+    if (t >= shots[i].start) return shots[i];
+  }
+  return shots[0];
+}
+
+function captionAt(shot, t) {
+  const caps = shot.captions || [];
+  for (let i = caps.length - 1; i >= 0; i--) {
+    if (t >= caps[i].start) {
+      if (t < caps[i].end) return caps[i];
+      break;
+    }
+  }
+  return null;
+}
+
+window.studio = {
+  async init({ story, timeline }) {
+    S.story = story;
+    S.tl = timeline;
+    const W = (S.W = timeline.width);
+    const H = (S.H = timeline.height);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    document.body.appendChild(canvas);
+    S.canvas = canvas;
+    S.ctx = canvas.getContext('2d');
+
+    try {
+      const face = new FontFace('Anton', 'url(/assets/Anton-Regular.ttf)');
+      await face.load();
+      document.fonts.add(face);
+    } catch (e) {
+      console.warn('font failed', e);
+    }
+
+    this.frame(0);
+    return true;
+  },
+
+  frame(t, format = 'jpeg') {
+    const { W, H, ctx, tl, story } = S;
+    const shot = shotAt(t);
+    const k = clamp((t - shot.start) / Math.max(0.05, shot.duration), 0, 1);
+    const e = smooth(k);
+    const activeEnv = shot.env || story.env || {};
+
+    // Resolve actor positions and camera snapshot
+    const cap = captionAt(shot, t);
+    const names = Object.keys(shot.cast || {});
+    const speaker = names.includes(shot.cam?.a) ? shot.cam.a : names[0];
+    const activeWord = cap?.words.find((w) => t >= w.start - 0.05 && t <= w.end + 0.08);
+    const talkProg = activeWord ? clamp((t - activeWord.start) / Math.max(0.01, activeWord.end - activeWord.start), 0, 1) : false;
+
+    const actorSnap = {};
+    const actorStates = [];
+    for (const [name, s] of Object.entries(shot.cast || {})) {
+      const x = lerp(s.from[0], s.to[0], e);
+      const z = lerp(s.from[1], s.to[1], e);
+      const dist = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]);
+      const jump = s.jump ? Math.sin(k * Math.PI) * 0.85 : 0;
+      const y0 = lerp(s.yFrom ?? (s.y0 || 0), s.y0 || 0, e) + jump;
+      const sc = lerp(s.scaleFrom ?? 1, s.scale ?? 1, e);
+      const yaw = lerpAngle(s.yawFrom || 0, s.yawTo || 0, e);
+      const def = story.cast?.[name] || {};
+      const h = (def.height || 1) * sc * 2.9;
+
+      actorSnap[name] = { x, z, y0, h, yaw };
+      let mode = s.anim || (dist > 0.15 ? 'walk' : 'idle');
+      if (mode === 'auto') mode = dist > 0.15 ? 'walk' : 'idle';
+      let ph = 0;
+      for (const ch of name) ph = (ph * 31 + ch.charCodeAt(0)) % 997;
+
+      actorStates.push({
+        name,
+        def,
+        x,
+        z,
+        y0,
+        sc,
+        yaw,
+        anim: mode,
+        face: s.face || def.face || 'smile',
+        talking: name === speaker ? talkProg : false,
+        phase: (ph % 100) / 10,
+      });
+    }
+    // Depth-sort back to front
+    actorStates.sort((a, b) => a.z - b.z);
+
+    const cam = compute2DCamera(shot.cam, actorSnap, k, t, W, H);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(W * 0.5 + cam.shakeX, H * 0.5 + cam.shakeY);
+    if (cam.roll) ctx.rotate(cam.roll);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-cam.focusX, -cam.focusY);
+
+    // 1. Background 2D scene
+    drawScene2D(ctx, W, H, activeEnv, t);
+
+    // 2. Characters & Props
+    const speakerAnchors = {};
+    for (const a of actorStates) {
+      const pt = projectWorldPoint(a.x, a.z, a.y0, W, H);
+      const anchors = drawCharacter2D(ctx, a.def, {
+        screenX: pt.x,
+        floorY: pt.y,
+        scale: pt.scale * a.sc,
+        yaw: a.yaw,
+        anim: a.anim,
+        face: a.face,
+        talking: a.talking,
+        t,
+        phase: a.phase,
+      });
+      if (a.name === speaker) speakerAnchors.spk = anchors;
+    }
+
+    for (const [pname, p] of Object.entries(shot.props || {})) {
+      if (!p || p.show === false) continue;
+      const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
+      const spk = speakerAnchors.spk;
+      const shouldHold = !p.fall && dist < 0.25 && spk && !FLOOR_PROPS_2D.has(pname);
+      if (shouldHold) {
+        drawProp2D(ctx, pname, {
+          x: spk.handX,
+          y: spk.handY,
+          scale: spk.s * (p.scale ?? 0.9),
+          rot: Math.sin(t * 5) * 0.08,
+          facing: spk.facing,
+          t,
+        });
+      } else {
+        const tt = p.fall ? k * k : smooth(k);
+        const px = lerp(p.from[0], p.to[0], tt);
+        const py = lerp(p.from[1], p.to[1], tt);
+        const pz = lerp(p.from[2], p.to[2], tt);
+        const pt = projectWorldPoint(px, pz, py, W, H);
+        drawProp2D(ctx, pname, {
+          x: pt.x,
+          y: pt.y - 24 * pt.scale,
+          scale: pt.scale * lerp(p.scaleFrom ?? 1, p.scale ?? 1, tt),
+          rot: p.spin ? k * p.spin * 4 : 0,
+          facing: 1,
+          t,
+        });
+      }
+    }
+
+    ctx.restore();
+
+    // 3. Subtle cut shutter flash on first 0.08s of cut shots
+    if (shot.index > 0 && t - shot.start < 0.08) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.16 * (1 - (t - shot.start) / 0.08)).toFixed(2)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 4. Documentary overlays + Captions in crisp screen space
+    drawDocOverlay2D(ctx, W, H, { story, shot, env: activeEnv, t });
+
+    const pop = cap ? 1 + 0.16 * Math.exp(-(t - cap.start) * 18) : 1;
+    let words = [];
+    if (cap) {
+      let active = 0;
+      for (let i = 0; i < cap.words.length; i++) if (t >= cap.words[i].start) active = i;
+      words = cap.words.map((w, i) => ({ text: w.text, active: i === active }));
+    }
+    drawCaptions2D(ctx, W, H, words, pop);
+
+    return format === 'jpeg'
+      ? canvas.toDataURL('image/jpeg', 0.94)
+      : canvas.toDataURL('image/png');
+  },
+};
