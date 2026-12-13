@@ -193,7 +193,7 @@ window.studio = {
     drawCaptions2D(ctx, W, H, words, pop);
 
     return format === 'jpeg'
-      ? canvas.toDataURL('image/jpeg', 0.94)
-      : canvas.toDataURL('image/png');
+      ? S.canvas.toDataURL('image/jpeg', 0.94)
+      : S.canvas.toDataURL('image/png');
   },
 };
