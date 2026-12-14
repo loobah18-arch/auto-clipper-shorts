@@ -11,8 +11,16 @@ import { extractFrameLoudness } from '../src/voice.mjs';
 import { validateAndRepairStory } from '../src/ai_story.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
 import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
+import { humanizeLine, humanizeLinesSequence } from '../src/humanizer.mjs';
 
 const run = promisify(execFile);
+
+test('humanizer strips AI tells, stock words, and repeated openers while keeping direct quotes & facts', () => {
+  assert.equal(humanizeLine("Here's the thing: It was not just a heist, but a milestone — let that sink in!"), 'It was a milestone');
+  assert.equal(humanizeLine('The gallery serves as a testament to "delve deeply" quietly.'), 'The gallery is a proof to "delve deeply".');
+  const seq = humanizeLinesSequence(['He checked the lock carefully.', 'He opened the drawer fast.']);
+  assert.match(seq[1], /^Next, he /i);
+});
 
 test('depth_map builds valid geometric depth grid offline for 2.5D photo parallax', async () => {
   const g = buildFallbackDepthGrid(16, 16);

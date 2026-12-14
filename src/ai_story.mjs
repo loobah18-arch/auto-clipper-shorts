@@ -19,6 +19,7 @@ import { saveStoryHistory, loadRecentHistory } from './trends.mjs';
 import { pickRealCase } from './cases.mjs';
 import { sanitizeScultaScript } from './sculta_models.mjs';
 import { fetchCasePhotos } from './real_photos.mjs';
+import { humanizeLine, humanizeLinesSequence, HUMANIZER_PROMPT_RULES } from './humanizer.mjs';
 
 const VOICES = [
   'en-US-AndrewNeural',
@@ -283,7 +284,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     const s = rawShots[i] || {};
     let line = String(s.line || '').replace(/[{}"]/g, '').trim();
     if (!line) continue;
-    line = line
+    line = humanizeLine(line
       .replace(/\bcrowd1\b/gi, 'Maya')
       .replace(/\bcrowd2\b/gi, 'Leo')
       .replace(/\bcrowd3\b/gi, 'Sam')
@@ -299,7 +300,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\b(the|a|an)\s+(\w+)[,;\s]+\1\s+\2\b/gi, '$1 $2')
       .replace(/\s{2,}/g, ' ')
       .replace(/\s+([.,!?])/g, '$1')
-      .trim();
+      .trim());
     const words = line.split(/\s+/);
     if (words.length > 16) line = words.slice(0, 16).join(' ');
     if (i === 0 && !/^(in|on|at)\s+/i.test(line)) {
@@ -566,6 +567,9 @@ export function validateAndRepairStory(raw, seed = 7) {
 
   if (shots.length < 8) throw new Error('Too few valid shots after repair');
 
+  const humanizedLines = humanizeLinesSequence(shots.map((sh) => sh.line));
+  humanizedLines.forEach((ln, idx) => { shots[idx].line = ln; });
+
   const title = String(raw.title || `Real Case File ${seed}`).trim().slice(0, 60);
   const mood = VALID_MOODS.includes(raw.mood) ? raw.mood : (VALID_MOODS.includes(raw.env?.mood) ? raw.env.mood : 'suspense');
   return {
@@ -655,6 +659,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - STRICT FACTUAL ACCURACY: ONLY state facts present in the Verified Facts brief above. NEVER invent extra discoveries, hikers, found parachutes, or wrong timing that contradict the brief.
    - STRICTLY BAN cheesy novel/poetic filler: NEVER write "heart pounding", "shadows swallowing", "whispered", "glimmer", "roiling", "trembling", "chilling silence", "eyes haunting", "lingers", "weight of my sins", "stale and cold", "faded newspaper", or dramatic metaphors.
    - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud, and NEVER read upload dates (like "July 2016"), mashed captions (like "Coopermap"), or hyphenated archive tags (like "B-FBI") out loud — call them "the map", "the FBI sketch", "the ticket", etc.
+   - ${HUMANIZER_PROMPT_RULES}
    - Shots 1-4 MUST nail the catchy Whisper-Rule Suspense Hook:
      * Shot 1: Start directly with the real year/place + shocking crime hook (e.g. "In 1990, fake cops walked straight into our locked Boston museum." — begin with "In ..." or "On ..."!) and show immediate action (run/sneak/point, never idle).
      * Shot 2: "Everybody missed the warning signs except me at first..." (curiosity blindspot!).
