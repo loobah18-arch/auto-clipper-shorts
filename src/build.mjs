@@ -98,8 +98,13 @@ if (stitchArg) {
   const { story, timeline, voices, music, sfx, lutFile, work, slug, preview: wasPreview } = prep;
   const shardFiles = [];
   for (let i = 0; i < shardTotal; i++) {
-    const f = path.join(work, `shard-${String(i).padStart(2, '0')}.mp4`);
-    if (fs.existsSync(f) && fs.statSync(f).size > 0) shardFiles.push(f);
+    const name = `shard-${String(i).padStart(2, '0')}.mp4`;
+    const found = [
+      path.join(work, name),
+      path.join(ROOT, 'shards', name),
+      path.join(ROOT, name),
+    ].find((p) => fs.existsSync(p) && fs.statSync(p).size > 0);
+    if (found) shardFiles.push(found);
   }
   if (!shardFiles.length) throw new Error('No shard MP4 files found to stitch');
 

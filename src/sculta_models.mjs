@@ -268,6 +268,8 @@ letters = text3d("${safe}", height=${charH.toFixed(2)}, depth=0.09) | rot(90, 0,
 
 export function sanitizeScultaScript(raw = '') {
   const text = String(raw || '')
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/;\s*(?=[a-zA-Z_])/g, '\n')
     .trim()

@@ -205,7 +205,7 @@ jobs:
         with:
           pattern: hark-shard-*
           merge-multiple: true
-          path: .
+          path: shards
       - name: Stitch shards + apply LUT, vignette, grain, Lanczos upscale & ducking
         run: node src/build.mjs --stitch 10
       - name: Upload Short to YouTube (@woosclips)
