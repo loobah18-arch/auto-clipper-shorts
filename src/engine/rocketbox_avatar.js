@@ -169,6 +169,9 @@ export async function makeRocketboxAvatar(def = {}, rbEntry, clipSets, baseUrl) 
       const k = boneKey(obj.name);
       if (!bones.has(k)) bones.set(k, obj);
     }
+    if (obj.isSkinnedMesh) {
+      obj.frustumCulled = false;
+    }
     if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
       for (const [mName, idx] of Object.entries(obj.morphTargetDictionary)) {
         const list = morphs.get(mName) || [];

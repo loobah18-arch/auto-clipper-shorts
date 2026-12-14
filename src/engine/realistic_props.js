@@ -2,15 +2,26 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTexture } from './util.js';
 
-const stdMat = (color, opts = {}) => new THREE.MeshStandardMaterial({
-  color: opts.map ? 0xffffff : new THREE.Color(color),
-  map: opts.map || null,
-  roughness: opts.roughness ?? 0.5,
-  metalness: opts.metalness ?? 0.06,
-  emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
-  emissiveIntensity: opts.emissiveIntensity ?? 0,
-  side: opts.side ?? THREE.FrontSide,
-});
+const STD_CACHE = new Map();
+const stdMat = (color, opts = {}) => {
+  const canCache = !opts.map;
+  const cacheKey = canCache
+    ? `${color}|${opts.roughness ?? 0.5}|${opts.metalness ?? 0.06}|${opts.emissive || ''}|${opts.emissiveIntensity ?? 0}|${opts.side ?? THREE.FrontSide}|${opts.transparent ? 1 : 0}|${opts.opacity ?? 1}`
+    : '';
+  if (canCache && STD_CACHE.has(cacheKey)) return STD_CACHE.get(cacheKey);
+  const m = new THREE.MeshStandardMaterial({
+    color: opts.map ? 0xffffff : new THREE.Color(color),
+    map: opts.map || null,
+    roughness: opts.roughness ?? 0.5,
+    metalness: opts.metalness ?? 0.06,
+    emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
+    emissiveIntensity: opts.emissiveIntensity ?? 0,
+    side: opts.side ?? THREE.FrontSide,
+    ...(opts.transparent ? { transparent: true, opacity: opts.opacity ?? 0.55 } : {}),
+  });
+  if (canCache) STD_CACHE.set(cacheKey, m);
+  return m;
+};
 
 function leatherGrainTex(base = '#2e1c14', stitch = '#6b4730') {
   return canvasTexture(256, 256, (ctx, w, h) => {
@@ -303,12 +314,269 @@ export function buildRealisticPhone() {
   return g;
 }
 
+function ripstopCanvasTex(base = '#4b553b', stitch = '#2c3322') {
+  return canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < w; i += 16) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+    ctx.strokeStyle = stitch;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 5]);
+    ctx.strokeRect(18, 18, w - 36, h - 36);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(28, 36, w - 56, 28);
+  });
+}
+
+function ticketTex() {
+  return canvasTexture(320, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#f8f6f0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 18px Arial, sans-serif';
+    ctx.fillText('BOARDING PASS', 16, 23);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 34, w, 5);
+    // Dashed stub perforation
+    ctx.strokeStyle = '#94a3b8';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(228, 42); ctx.lineTo(228, h - 10); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('FLIGHT', 18, 72);
+    ctx.fillText('SEAT', 132, 72);
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText('GATE 14', 18, 102);
+    // Barcode lines
+    ctx.fillStyle = '#111827';
+    for (let bx = 18; bx < 210; bx += 6) {
+      ctx.fillRect(bx, 118, bx % 12 === 0 ? 3 : 2, 28);
+    }
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('STUB', 248, 76);
+  });
+}
+
+function watchDialTex() {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4; ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + Math.sin(a) * 44, h / 2 - Math.cos(a) * 44);
+      ctx.lineTo(w / 2 + Math.sin(a) * 52, h / 2 - Math.cos(a) * 52);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 - 14, h / 2 - 22); ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 + 24, h / 2 - 10); ctx.stroke();
+  });
+}
+
+export function buildRealisticParachute() {
+  const g = new THREE.Group();
+  const canvas = stdMat('#4b553b', { map: ripstopCanvasTex('#4f5c3e', '#2f3724'), roughness: 0.84, metalness: 0.02 });
+  const strap = stdMat('#2c2f28', { roughness: 0.78, metalness: 0.04 });
+  const metal = stdMat('#cbd5e1', { roughness: 0.24, metalness: 0.88 });
+  const orange = stdMat('#d97706', { roughness: 0.45, metalness: 0.06 });
+
+  // Packed ripstop nylon reserve/main parachute pack (never a cone!)
+  const pack = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.38, 0.14, 4, 0.032), canvas);
+  pack.position.set(0, -0.19, 0);
+  pack.castShadow = true;
+  pack.receiveShadow = true;
+  g.add(pack);
+
+  // Top flap and fold seam
+  const flap = new THREE.Mesh(new RoundedBoxGeometry(0.30, 0.12, 0.155, 3, 0.02), canvas);
+  flap.position.set(0, -0.05, 0.004);
+  g.add(flap);
+
+  // Twin webbing harness straps wrapping vertically
+  for (const sx of [-0.095, 0.095]) {
+    const s = new THREE.Mesh(new RoundedBoxGeometry(0.042, 0.40, 0.162, 2, 0.006), strap);
+    s.position.set(sx, -0.19, 0);
+    g.add(s);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.005, 6, 12), metal);
+    ring.position.set(sx, -0.04, 0.088);
+    g.add(ring);
+  }
+  // Chest buckle + chrome D-ring ripcord handle
+  const buckle = new THREE.Mesh(new RoundedBoxGeometry(0.085, 0.042, 0.022, 2, 0.004), metal);
+  buckle.position.set(0, -0.22, 0.082);
+  const ripTab = new THREE.Mesh(new RoundedBoxGeometry(0.072, 0.026, 0.018, 2, 0.005), orange);
+  ripTab.position.set(0, -0.11, 0.086);
+  const grip = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.007, 8, 16), metal);
+  grip.position.set(0, 0.0, 0);
+  g.add(buckle, ripTab, grip);
+  g.userData.holdMode = 'carry';
+  return g;
+}
+
+export function buildRealisticTicket() {
+  const g = new THREE.Group();
+  const paper = stdMat('#ffffff', { map: ticketTex(), roughness: 0.82, metalness: 0.0, side: THREE.DoubleSide });
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), paper);
+  card.position.set(0, 0.06, 0);
+  g.add(card);
+  g.userData.holdMode = 'paper';
+  return g;
+}
+
+export function buildRealisticKey() {
+  const g = new THREE.Group();
+  const brass = stdMat('#d4af37', { roughness: 0.22, metalness: 0.92 });
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.009, 8, 16), brass);
+  bow.position.set(0, 0.095, 0);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.11, 10), brass);
+  shaft.position.set(0, 0.02, 0);
+  const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.014, 0.008), brass);
+  tooth1.position.set(0.016, -0.022, 0);
+  const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.008), brass);
+  tooth2.position.set(0.013, -0.002, 0);
+  g.add(bow, shaft, tooth1, tooth2);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticBadge() {
+  const g = new THREE.Group();
+  const leather = stdMat('#1f242c', { roughness: 0.58, metalness: 0.06 });
+  const gold = stdMat('#d4af37', { roughness: 0.22, metalness: 0.9 });
+  const caseMesh = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.18, 0.02, 2, 0.005), leather);
+  caseMesh.position.set(0, 0.09, 0);
+  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.03, 0.014, 6), gold);
+  shield.rotation.x = Math.PI / 2;
+  shield.position.set(0, 0.095, 0.012);
+  g.add(caseMesh, shield);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticHandcuffs() {
+  const g = new THREE.Group();
+  const steel = stdMat('#cbd5e1', { roughness: 0.20, metalness: 0.94 });
+  const left = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.009, 8, 18), steel);
+  left.position.set(-0.068, 0.05, 0);
+  const right = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.009, 8, 18), steel);
+  right.position.set(0.068, 0.05, 0);
+  const link = new THREE.Mesh(new RoundedBoxGeometry(0.055, 0.014, 0.014, 2, 0.004), steel);
+  link.position.set(0, 0.05, 0);
+  g.add(left, right, link);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticFlashlight() {
+  const g = new THREE.Group();
+  const bodyMat = stdMat('#1f2937', { roughness: 0.34, metalness: 0.82 });
+  const bezelMat = stdMat('#94a3b8', { roughness: 0.22, metalness: 0.9 });
+  const lensMat = stdMat('#fef9c3', { emissive: '#fef08a', emissiveIntensity: 1.4, roughness: 0.12 });
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.20, 14), bodyMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.04, 0.04);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.06, 14), bezelMat);
+  head.rotation.x = Math.PI / 2;
+  head.position.set(0, 0.04, 0.15);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.031, 14), lensMat);
+  lens.position.set(0, 0.04, 0.181);
+  g.add(barrel, head, lens);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticWalkieTalkie() {
+  const g = new THREE.Group();
+  const shell = stdMat('#1e293b', { roughness: 0.56, metalness: 0.18 });
+  const rubber = stdMat('#0f172a', { roughness: 0.82, metalness: 0.04 });
+  const led = stdMat('#22c55e', { emissive: '#22c55e', emissiveIntensity: 1.2, roughness: 0.2 });
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.16, 0.038, 2, 0.008), shell);
+  body.position.set(0, 0.08, 0);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.008, 0.11, 8), rubber);
+  ant.position.set(0.022, 0.21, 0);
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), led);
+  light.position.set(-0.02, 0.15, 0.019);
+  g.add(body, ant, light);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticMagnifyingGlass() {
+  const g = new THREE.Group();
+  const wood = stdMat('#5c3d2e', { roughness: 0.58, metalness: 0.04 });
+  const brass = stdMat('#d4af37', { roughness: 0.22, metalness: 0.9 });
+  const glass = stdMat('#e0f2fe', { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.45 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.14, 10), wood);
+  handle.position.set(0, 0.05, 0);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.009, 10, 22), brass);
+  rim.position.set(0, 0.18, 0);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.058, 20), glass);
+  lens.position.set(0, 0.18, 0);
+  g.add(handle, rim, lens);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticDiamond() {
+  const g = new THREE.Group();
+  const gem = stdMat('#e0f2fe', { emissive: '#7dd3fc', emissiveIntensity: 0.35, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.85 });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.068, 0.036, 8), gem);
+  top.position.set(0, 0.085, 0);
+  const bot = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.072, 8), gem);
+  bot.rotation.x = Math.PI;
+  bot.position.set(0, 0.032, 0);
+  g.add(top, bot);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
+export function buildRealisticWatch() {
+  const g = new THREE.Group();
+  const strap = stdMat('#4a2f1d', { roughness: 0.65, metalness: 0.04 });
+  const steel = stdMat('#cbd5e1', { roughness: 0.2, metalness: 0.92 });
+  const dial = stdMat('#ffffff', { map: watchDialTex(), roughness: 0.25 });
+  const band = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.14, 0.012, 2, 0.003), strap);
+  band.position.set(0, 0.07, 0);
+  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.016, 18), steel);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.set(0, 0.07, 0.006);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.029, 18), dial);
+  face.position.set(0, 0.07, 0.015);
+  g.add(band, bezel, face);
+  g.userData.holdMode = 'tool';
+  return g;
+}
+
 export function buildRealisticPropsMap() {
   return {
     briefcase: buildRealisticBriefcase(),
+    parachute: buildRealisticParachute(),
     money_stack: buildRealisticMoneyStack(),
     note: buildRealisticNote(),
+    ticket: buildRealisticTicket(),
     evidence_file: buildRealisticEvidenceFile(),
     phone: buildRealisticPhone(),
+    key: buildRealisticKey(),
+    badge: buildRealisticBadge(),
+    handcuffs: buildRealisticHandcuffs(),
+    flashlight: buildRealisticFlashlight(),
+    walkie_talkie: buildRealisticWalkieTalkie(),
+    magnifying_glass: buildRealisticMagnifyingGlass(),
+    diamond: buildRealisticDiamond(),
+    watch: buildRealisticWatch(),
   };
 }

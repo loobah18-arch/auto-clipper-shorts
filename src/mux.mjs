@@ -56,8 +56,8 @@ export function mixAudio({
     filters.push(
       `${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.18,asplit=2[vmain][vsc]`
     );
-    filters.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.46[mraw]`);
-    filters.push(`[mraw][vsc]sidechaincompress=threshold=0.025:ratio=4.5:attack=15:release=240[mduck]`);
+    filters.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,equalizer=f=2800:t=q:w=1.2:g=-3,volume=0.46[mraw]`);
+    filters.push(`[mraw][vsc]sidechaincompress=threshold=0.028:ratio=4:attack=35:release=450[mduck]`);
     mixInputs.push('[vmain]', '[mduck]');
   } else {
     if (voiceLabels.length) {
@@ -98,7 +98,7 @@ export function mixAudio({
   }
 
   filters.push(
-    `${mixInputs.join('')}amix=inputs=${mixInputs.length}:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[aout]`
+    `${mixInputs.join('')}amix=inputs=${mixInputs.length}:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.0:LRA=11[aout]`
   );
   filters.push(`[0:v]${vFilters.join(',')}[vout]`);
 

@@ -5,6 +5,7 @@ import { buildTown } from './town.js';
 import { makeAvatar } from './avatar.js';
 import { loadRocketboxClipSets, makeRocketboxAvatar } from './rocketbox_avatar.js';
 import { buildRealisticPropsMap } from './realistic_props.js';
+import { resolvePropTargetSize, inferPropHoldMode, clampHeldScaleFactor } from './prop_policy.mjs';
 import { computeCamera } from './camera.js';
 import { Captions } from './captions.js';
 import { DocHud } from './doc_hud.js';
@@ -29,7 +30,7 @@ window.studio = {
     renderer.setSize(W, H, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.94;
     renderer.shadowMap.enabled = q.shadows !== false;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
@@ -74,13 +75,13 @@ window.studio = {
     scene.add(rim);
 
     const lightPresets = {
-      morning:   { sun: '#ffffff', sunI: 2.35, sunPos: [10, 16, 12], hemi: 1.45, amb: 0.52 },
-      noon:      { sun: '#ffffff', sunI: 2.45, sunPos: [6, 26, 8], hemi: 1.50, amb: 0.55 },
-      afternoon: { sun: '#fff4e6', sunI: 2.25, sunPos: [16, 18, 10], hemi: 1.40, amb: 0.50 },
-      dusk:      { sun: '#ffd6b0', sunI: 1.95, sunPos: [18, 12, 12], hemi: 1.25, amb: 0.44 },
-      night:     { sun: '#e0ecff', sunI: 1.85, sunPos: [-10, 16, 10], hemi: 1.20, amb: 0.45 },
-      space:     { sun: '#dbe8ff', sunI: 1.35, sunPos: [12, 20, 10], hemi: 0.5, amb: 0.25 },
-      redalert:  { sun: '#ff8a5b', sunI: 1.8, sunPos: [10, 14, 10], hemi: 0.7, amb: 0.3 },
+      morning:   { sun: '#fff4e0', sunI: 1.55, sunPos: [9, 14, 10], hemi: 0.56, amb: 0.16 },
+      noon:      { sun: '#ffffff', sunI: 1.65, sunPos: [6, 22, 8], hemi: 0.62, amb: 0.18 },
+      afternoon: { sun: '#ffe8c8', sunI: 1.48, sunPos: [14, 15, 10], hemi: 0.52, amb: 0.15 },
+      dusk:      { sun: '#ffbf8a', sunI: 1.32, sunPos: [16, 10, 11], hemi: 0.44, amb: 0.13 },
+      night:     { sun: '#b8d4ff', sunI: 1.12, sunPos: [-10, 14, 9], hemi: 0.34, amb: 0.12 },
+      space:     { sun: '#dbe8ff', sunI: 1.20, sunPos: [12, 18, 10], hemi: 0.28, amb: 0.10 },
+      redalert:  { sun: '#ff7a4d', sunI: 1.45, sunPos: [10, 14, 10], hemi: 0.38, amb: 0.14 },
     };
     const applyLighting = (name) => {
       const lp = lightPresets[name] || lightPresets.morning;
@@ -203,15 +204,25 @@ window.studio = {
     // Override core hero props with detailed canvas-textured PBR models (no Roblox blocky bricks)
     for (const [pName, mesh] of Object.entries(buildRealisticPropsMap())) {
       mesh.visible = false;
+      const b3 = new THREE.Box3().setFromObject(mesh);
+      const sz = new THREE.Vector3();
+      b3.getSize(sz);
+      const maxDim = Math.max(0.01, sz.x, sz.y, sz.z);
       const existing = S.town.props[pName];
       if (existing) {
         while (existing.children.length) existing.remove(existing.children[0]);
         existing.add(mesh);
         mesh.visible = true;
-        existing.userData.holdMode = mesh.userData.holdMode || '';
+        existing.userData.holdMode = mesh.userData.holdMode || inferPropHoldMode(pName);
         existing.userData.isRealistic = true;
         existing.userData.scultaTarget = 0;
+        existing.userData.rawMaxDim = maxDim;
+        existing.userData.groundOffsetY = Number.isFinite(b3.min.y) ? -b3.min.y : 0;
       } else {
+        mesh.userData.holdMode = mesh.userData.holdMode || inferPropHoldMode(pName);
+        mesh.userData.isRealistic = true;
+        mesh.userData.rawMaxDim = maxDim;
+        mesh.userData.groundOffsetY = Number.isFinite(b3.min.y) ? -b3.min.y : 0;
         S.town.props[pName] = mesh;
         S.town.root.add(mesh);
       }
@@ -524,40 +535,50 @@ function applyShot(shot, t, actors) {
   for (const [name, p] of propEntries) {
     const obj = S.town.props[name];
     if (!obj) continue;
-    obj.visible = p.show !== false;
     const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
     const shouldHold = name === holdCandidate && dist < 0.25 && Boolean(spk?.anchors?.hand);
+    // One hero prop per beat (cinematic-film rule): hide extra handheld props rather than dropping them behind feet.
+    if (holdCandidate && name !== holdCandidate && !FLOOR_PROPS.has(name) && !FLOOR_NAME_RE.test(name)) {
+      obj.visible = false;
+      continue;
+    }
+    obj.visible = p.show !== false;
     if (shouldHold) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);
       obj.position.copy(hp);
-      const hm = obj.userData?.holdMode || '';
+      const hm = obj.userData?.holdMode || inferPropHoldMode(name) || 'tool';
+      const rawDim = obj.userData?.rawMaxDim || obj.userData?.scultaTarget || 0.34;
+      const reqScale = lerp(p.scaleFrom ?? 1.0, p.scale ?? 1.0, smooth(k));
+      const safeScale = clampHeldScaleFactor(rawDim, hm, reqScale);
       if (hm === 'carry') {
-        // Briefcase hangs cleanly from the grip handle at the character's side
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
+        // Briefcase / parachute pack hangs cleanly from grip handle at side
+        obj.scale.multiplyScalar(safeScale);
         obj.rotation.set(0, (spk.yaw || 0) + Math.PI * 0.5, Math.sin(t * 2.4) * 0.04);
       } else if (hm === 'paper') {
-        // Note/folder/phone/cash held cleanly readable at lower-chest height without blocking face
+        // Note/ticket/folder/phone/cash held cleanly readable at lower-chest height without blocking face
         obj.position.x += Math.sin(spk.yaw || 0) * 0.14;
         obj.position.y += 0.10;
         obj.position.z += Math.cos(spk.yaw || 0) * 0.14;
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
+        obj.scale.multiplyScalar(safeScale);
         obj.rotation.set(-0.18, (spk.yaw || 0) + 0.18, Math.sin(t * 3) * 0.03);
       } else if (name === 'flashlight') {
-        obj.position.y -= 0.05;
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.55, p.scale ?? 0.55, smooth(k)));
-        obj.rotation.set(-0.35, spk.yaw || 0, Math.sin(t * 4) * 0.08);
+        obj.position.y -= 0.02;
+        obj.scale.multiplyScalar(safeScale);
+        obj.rotation.set(-0.25, spk.yaw || 0, Math.sin(t * 4) * 0.06);
       } else {
-        obj.position.x += Math.cos(spk.yaw || 0) * 0.12;
-        obj.position.z += Math.sin(spk.yaw || 0) * 0.12;
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.72, p.scale ?? 0.72, smooth(k)));
-        obj.rotation.set(-0.18, (spk.yaw || 0) + 0.3, Math.sin(t * 4) * 0.06);
+        obj.position.x += Math.sin(spk.yaw || 0) * 0.12;
+        obj.position.y += 0.06;
+        obj.position.z += Math.cos(spk.yaw || 0) * 0.12;
+        obj.scale.multiplyScalar(safeScale);
+        obj.rotation.set(-0.15, (spk.yaw || 0) + 0.25, Math.sin(t * 4) * 0.05);
       }
     } else {
       const tt = p.fall ? k * k : smooth(k);
+      const groundLift = p.from[1] <= 0.02 && p.to[1] <= 0.02 ? (obj.userData?.groundOffsetY || 0) : 0;
       obj.position.set(
         lerp(p.from[0], p.to[0], tt),
-        lerp(p.from[1], p.to[1], tt),
+        lerp(p.from[1], p.to[1], tt) + groundLift,
         lerp(p.from[2], p.to[2], tt)
       );
       const ps = lerp(p.scaleFrom ?? 1, p.scale ?? 1, tt);
@@ -725,47 +746,18 @@ async function loadRealPhotoImages(realPhotos = {}) {
 async function loadScultaProps(town, scultaAssets) {
   const propsMap = town.props;
   const loader = new GLTFLoader();
-  const TARGET_SIZES = {
-    police_car: 4.0,
-    car: 3.8,
-    van: 4.2,
-    mansion: 4.6,
-    tower_block: 3.6,
-    vault_door: 3.4,
-    cage: 2.8,
-    rocket: 2.7,
-    portal: 2.5,
-    arcade: 2.2,
-    robot: 2.2,
-    caution_tape: 2.2,
-    spotlight: 2.1,
-    tv: 2.1,
-    shack: 2.0,
-    balloon: 1.8,
-    painting: 1.3,
-    bottle: 1.3,
-    chest: 1.2,
-    clock: 1.2,
-    stopwatch: 1.2,
-    money_stack: 0.42,
-    briefcase: 0.54,
-    evidence_file: 0.34,
-    note: 0.30,
-    badge: 0.24,
-    phone: 0.24,
-    key: 0.22,
-    watch: 0.20,
-    cctv: 0.72,
-    __arch_sign: 7.4,
-  };
   for (const [name, b64] of Object.entries(scultaAssets)) {
     try {
+      // Never let a Sculta fallback overwrite a built-in realistic PBR prop.
+      if (propsMap[name]?.userData?.isRealistic) continue;
       const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const gltf = await loader.parseAsync(bin.buffer, '');
       const model = gltf.scene;
+      const target = resolvePropTargetSize(name, 1);
+      const castShadows = target >= 0.25;
       model.traverse((node) => {
         if (node.isMesh) {
-          node.castShadow = true;
+          node.castShadow = castShadows;
           node.receiveShadow = true;
         }
       });
@@ -777,7 +769,7 @@ async function loadScultaProps(town, scultaAssets) {
       const maxDim = Math.max(0.01, sz.x, sz.y, sz.z);
 
       if (name === '__arch_sign' && town.archBoard && town.archBoard.parent) {
-        const sc = TARGET_SIZES.__arch_sign / maxDim;
+        const sc = resolvePropTargetSize('__arch_sign', maxDim) / maxDim;
         model.position.set(-ctr.x * sc, -ctr.y * sc, -ctr.z * sc);
         model.scale.setScalar(sc);
         const plaqueWrap = new THREE.Group();
@@ -806,8 +798,8 @@ async function loadScultaProps(town, scultaAssets) {
         continue;
       }
 
-      const target = TARGET_SIZES[name] || (Math.min(4.2, Math.max(0.85, maxDim > 2.0 ? maxDim : 0.85)));
-      const sc = target / maxDim;
+      const sizedTarget = resolvePropTargetSize(name, maxDim);
+      const sc = sizedTarget / maxDim;
       const wrapper = new THREE.Group();
       model.position.set(-ctr.x * sc, -box3.min.y * sc, -ctr.z * sc);
       model.scale.setScalar(sc);
@@ -822,7 +814,10 @@ async function loadScultaProps(town, scultaAssets) {
         propsMap[name] = holder;
         town.root.add(holder);
       }
-      holder.userData.scultaTarget = target;
+      holder.userData.scultaTarget = sizedTarget;
+      holder.userData.rawMaxDim = sizedTarget;
+      holder.userData.holdMode = inferPropHoldMode(name);
+      holder.userData.groundOffsetY = 0;
       holder.add(wrapper);
     } catch (e) {
       console.warn('sculta glb load failed', name, e?.message);

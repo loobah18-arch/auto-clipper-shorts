@@ -69,7 +69,7 @@ export class Captions {
     }
 
     const lineH = size * 1.15;
-    const y0 = h * 0.72 - ((lines.length - 1) * lineH) / 2;
+    const y0 = h * 0.69 - ((lines.length - 1) * lineH) / 2;
 
     ctx.save();
     if (pop !== 1) {
@@ -86,7 +86,7 @@ export class Captions {
         ctx.translate(x + word.w / 2, y);
         ctx.lineJoin = 'round';
         ctx.lineWidth = size * 0.14;
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
         ctx.shadowBlur = size * 0.35;

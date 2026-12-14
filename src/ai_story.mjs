@@ -20,6 +20,8 @@ import { pickRealCase } from './cases.mjs';
 import { sanitizeScultaScript } from './sculta_models.mjs';
 import { fetchCasePhotos } from './real_photos.mjs';
 import { humanizeLine, humanizeLinesSequence, HUMANIZER_PROMPT_RULES, buildHumanizerEditorPrompt } from './humanizer.mjs';
+import { RETENTION_PROMPT_RULES, isAbstractOpeningMention } from './retention_rules.mjs';
+import { isBlockedPlaceholderScript } from './engine/prop_policy.mjs';
 import { resolvePovGender } from './rocketbox_assets.mjs';
 
 const VOICES = [
@@ -55,6 +57,7 @@ function sanitizeModels(models) {
     if (!rawName || BUILTIN_PROPS.includes(rawName) || BUILTIN_PROPS.includes(baseBuiltin) || rawName === 'case_specific_prop' || rawName === 'custom_clue') continue;
     const name = rawName;
     const scultaScript = sanitizeScultaScript(m.scultaScript || '');
+    if (isBlockedPlaceholderScript(name, scultaScript)) continue;
     const parts = [];
     for (const p of (Array.isArray(m.parts) ? m.parts : []).slice(0, 16)) {
       if (!p || typeof p !== 'object') continue;
@@ -542,6 +545,8 @@ export function validateAndRepairStory(raw, seed = 7) {
       [/\b(watch|wristwatch)\b/i, 'watch', true],
       [/\b(spoon|carved)\b/i, 'spoon', true],
       [/\b(note|cipher|letter|poem|scrap)\b/i, 'note', true],
+      [/\b(boarding pass|flight ticket|ticket)\b/i, 'ticket', true],
+      [/\b(parachutes?|chute)\b/i, 'parachute', true],
       [/\b(key|unlocked|keyhole)\b/i, 'key', true],
       [/\b(magnifying|examined)\b/i, 'magnifying_glass', true],
       [/\b(painting|paintings|canvas|frame)\b/i, 'painting', false],
@@ -562,9 +567,11 @@ export function validateAndRepairStory(raw, seed = 7) {
       [/\b(getaway car|parked car|sedan)\b/i, 'car', false],
     ];
     for (const [re, pName, hold] of SPOKEN_PROPS) {
-      if (Object.keys(shotProps).length >= 2) break;
+      // One hero prop per beat (cinematic-film rule): stop once a prop is already assigned to this shot.
+      if (Object.keys(shotProps).length >= 1) break;
       if (!shotProps[pName] && re.test(line)) {
-        const altAt = Object.keys(shotProps).length ? [-defaultPropAt[0], 0, 0.8] : defaultPropAt.slice();
+        if (isAbstractOpeningMention(i, line, pName)) continue;
+        const altAt = defaultPropAt.slice();
         const shouldHold = pName === 'money_stack'
           ? /\b(grab|grabbed|demanded|took|handed|held|carried|carry|packed)\b/i.test(line)
           : hold;
@@ -660,12 +667,7 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
     "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "bun|bob|short|spiky|curly", "face": "shock|smile", "height": 1.0 },
     "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bob|bun|beanie", "face": "smile", "height": 0.95 }
   },
-  "models": [
-    {
-      "name": "case_specific_prop",
-      "scultaScript": "base = box(0.45,0.34,0.24,at=(0,0,0.12)) | bevel(\"all\",0.025) | mat(\"p_body\",color=(0.22,0.28,0.36),metallic=0.35,roughness=0.55)\ndetail = cyl(0.08,0.36,axis=y,at=(0,0.08,0.22)) | mat(\"p_trim\",color=(0.86,0.68,0.24),metallic=0.8)\ncap = cone(0.09,0.02,0.16,segs=16) | rot(-90,0,0) | move(0,0.28,0.22) | mat(\"p_accent\",color=(0.82,0.20,0.20),roughness=0.4)"
-    }
-  ],
+  "models": [],
   "shots": [
     {
       "line": "Spoken line (7-11 words) in natural 1st-person POV.",
@@ -695,6 +697,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - STRICTLY BAN cheesy novel/poetic filler: NEVER write "heart pounding", "shadows swallowing", "whispered", "glimmer", "roiling", "trembling", "chilling silence", "eyes haunting", "lingers", "weight of my sins", "stale and cold", "faded newspaper", or dramatic metaphors.
    - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud, and NEVER read upload dates (like "July 2016"), mashed captions (like "Coopermap"), or hyphenated archive tags (like "B-FBI") out loud — call them "the map", "the FBI sketch", "the ticket", etc.
    - ${HUMANIZER_PROMPT_RULES}
+   - ${RETENTION_PROMPT_RULES}
    - Shots 1-4 MUST nail the catchy Whisper-Rule Suspense Hook:
      * Shot 1: Start directly with the real year/place + shocking crime hook (e.g. "In 1990, fake cops walked straight into our locked Boston museum." — begin with "In ..." or "On ..."!) and show immediate action (run/sneak/point, never idle).
      * Shot 2: "Everybody missed the warning signs except me at first..." (curiosity blindspot!).
@@ -704,7 +707,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
    - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
 2. Shot List, Camera Variety & Prop Whitelist: Include explicit "framing" (wide|medium|close|insert|over|whip), "subject", and "prop" per shot — NEVER place two "medium" shots of the same character back-to-back! Use "over" (with cam.b listener), "whip" transitions, and "insert" close-ups on held props, and keep scenes inside realistic modern indoor worlds (plane, precinct, room, diner, courtroom, museum, vault) rather than cartoon outdoor houses. Choose "prop" STRICTLY from builtin props [${BUILTIN_PROPS.join(', ')}] or your invented model names; if no prop fits cleanly, omit "prop" and set a short "evidenceCard" instead. Vary "side" angles (-35 to +35) and keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Role Looks: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model in at least 1 shot! Give every role ("detective", "guard", "thief", "witness", "crowd1") vivid non-skin outfit/hair colors (e.g. navy #1e3a8a, white #f8fafc, crimson #b91c1c, teal #0f766e, espresso hair #2a1d17, chestnut #7c2d12) and warm skin hexes. Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
+3. Sculta 3D Custom Models & Role Looks: Leave "models": [] whenever built-in PBR props [${BUILTIN_PROPS.join(', ')}] already fit! ONLY invent a custom model inside "models" if NO built-in prop covers it — NEVER duplicate a built-in (no note_prop, parachute_prop, money_prop) and NEVER use red cone placeholders or single-primitive shapes! Give every role ("detective", "guard", "thief", "witness", "crowd1") vivid non-skin outfit/hair colors (e.g. navy #1e3a8a, white #f8fafc, crimson #b91c1c, teal #0f766e, espresso hair #2a1d17, chestnut #7c2d12) and warm skin hexes. If inventing a custom Sculta-Pipe "scultaScript", build AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
 }
 
 export function extractJson(text) {

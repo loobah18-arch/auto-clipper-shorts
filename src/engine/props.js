@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { box, rbox, prism, signTexture } from './util.js';
 
+const MAT_CACHE = new Map();
 function mat(color, glow = false) {
-  const c = new THREE.Color(color || '#ffffff');
-  if (glow) {
-    return new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.75 });
-  }
-  return new THREE.MeshLambertMaterial({ color: c });
+  const hex = String(color || '#ffffff').toLowerCase();
+  const key = `${hex}|${glow ? 1 : 0}`;
+  if (MAT_CACHE.has(key)) return MAT_CACHE.get(key);
+  const c = new THREE.Color(hex);
+  const isMetallic = ['#cbd5e1', '#e2e8f0', '#94a3b8', '#64748b', '#475569', '#facc15', '#d4a72c', '#fbbf24', '#d4af37'].includes(hex);
+  const m = glow
+    ? new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.08 })
+    : new THREE.MeshStandardMaterial({ color: c, roughness: isMetallic ? 0.28 : 0.62, metalness: isMetallic ? 0.72 : 0.05 });
+  MAT_CACHE.set(key, m);
+  return m;
 }
 
 export function buildCustomModel(spec = {}) {
@@ -531,6 +537,15 @@ export function createBuiltinProps(RH, customModels = []) {
   uniform.add(box(0.18, 0.08, 0.09, '#facc15', 0, 0.32, 0));
   uniform.visible = false;
   props.uniform = uniform;
+
+  // Placeholder slots replaced by PBR models in realistic_props.js
+  const parachute = new THREE.Group();
+  parachute.visible = false;
+  props.parachute = parachute;
+
+  const ticket = new THREE.Group();
+  ticket.visible = false;
+  props.ticket = ticket;
 
   // 38. Custom episode models defined in story.models
   for (const spec of customModels || []) {

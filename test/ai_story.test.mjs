@@ -132,9 +132,9 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
   assert.equal(tl.shots[1].buildingScale.to, 0.28);
 });
 
-test('pickRealCase, 16 worlds, 43 assets, and suspense BGM work offline cleanly', async () => {
+test('pickRealCase, 16 worlds, 45 assets, and suspense BGM work offline cleanly', async () => {
   assert.equal(VALID_PLACES.length, 16);
-  assert.equal(BUILTIN_PROPS.length, 43);
+  assert.equal(BUILTIN_PROPS.length, 45);
   const c1 = await pickRealCase(3, { allowNetwork: false });
   assert.ok(c1.title && c1.facts && c1.world);
   assert.equal(c1.mode, 'real-case-bank');

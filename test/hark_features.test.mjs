@@ -13,6 +13,8 @@ import { buildTimeline } from '../src/timeline.mjs';
 import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
 import { humanizeLine, humanizeLinesSequence, buildHumanizerEditorPrompt } from '../src/humanizer.mjs';
 import { resolvePovGender, pickRocketboxIdForRole, resolveCastRocketboxMap, ensureRocketboxAssets } from '../src/rocketbox_assets.mjs';
+import { resolvePropTargetSize, inferPropHoldMode, clampHeldScaleFactor, isBlockedPlaceholderScript } from '../src/engine/prop_policy.mjs';
+import { isAbstractOpeningMention } from '../src/retention_rules.mjs';
 import { computeCamera } from '../src/engine/camera.js';
 
 const run = promisify(execFile);
@@ -193,4 +195,40 @@ test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0
   assert.equal(sanitized.models.length, 0, 'drops note_prop duplicating built-in realistic note');
   assert.ok(sanitized.shots[0].props.note && !sanitized.shots[0].props.note_prop, 'normalizes note_prop to realistic note');
   assert.ok(Math.abs(sanitized.shots[1].props.money_stack.at[0]) <= 0.35, 'keeps plane floor props inside visible aisle');
+});
+
+test('prop policy enforces realistic scales, blocks cone placeholders, and guards Shot 0 abstract props', () => {
+  assert.equal(inferPropHoldMode('parachute'), 'carry');
+  assert.equal(inferPropHoldMode('ticket'), 'paper');
+  assert.equal(inferPropHoldMode('badge'), 'tool');
+  assert.equal(inferPropHoldMode('police_car'), '');
+  assert.ok(resolvePropTargetSize('unknown_gadget', 1.2) <= 0.62, 'unknown custom prop never inflates to >=0.85m slab');
+  assert.ok(resolvePropTargetSize('ticket', 2.0) <= 0.28, 'ticket stays pocket-sized');
+  assert.ok(clampHeldScaleFactor(1.0, 'paper', 1.0) <= 0.35, 'clamps oversized handheld paper prop');
+  assert.equal(isBlockedPlaceholderScript('parachute_prop', 'can=cone(0.12,0.02,0.3)|mat("p",color=(0.8,0.1,0.1))'), true);
+  assert.equal(isBlockedPlaceholderScript('traffic_cone', 'base=cone(0.3,0.02,0.5)'), true);
+  assert.equal(isBlockedPlaceholderScript('safe_dial', 'b=box(0.4,0.4,0.3)\nd=cyl(0.1,0.05)\nh=box(0.2,0.05,0.06)'), false);
+  assert.equal(isAbstractOpeningMention(0, 'In 1971 a man boarded demanding ransom.', 'money_stack'), true);
+  assert.equal(isAbstractOpeningMention(0, 'In 1971 a man slipped me a note.', 'note'), false);
+  assert.equal(isAbstractOpeningMention(3, 'Then he demanded cash.', 'money_stack'), false);
+
+  const cleaned = validateAndRepairStory({
+    title: 'Flight 305',
+    env: { theme: 'plane', place: 'plane', groundMode: 'paving', lighting: 'morning' },
+    models: [{ name: 'mystery_chute', scultaScript: 'can=cone(0.2,0.02,0.4)|mat("p",color=(0.8,0.1,0.1))', parts: [] }],
+    shots: [
+      { line: 'In November 1971 a man boarded demanding ransom.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'He showed his torn flight ticket.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+      { line: 'He grabbed the parachutes.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'close', a: 'keeper' } },
+      { line: 'We landed in Seattle.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'He flew south.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+      { line: 'He lowered the rear stairs.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'close', a: 'keeper' } },
+      { line: 'Rain blew inside.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'The case remains unsolved.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+    ],
+  });
+  assert.equal(cleaned.models.length, 0, 'blocked single-cone Sculta placeholder');
+  assert.ok(!cleaned.shots[0].props?.money_stack, 'no premature money_stack dropped on floor in Shot 0 hook');
+  assert.ok(cleaned.shots[1].props?.ticket, 'boarding pass/flight ticket uses realistic ticket prop');
+  assert.ok(cleaned.shots[2].props?.parachute, 'parachute line uses realistic parachute pack prop');
 });
