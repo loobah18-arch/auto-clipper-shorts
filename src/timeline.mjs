@@ -101,10 +101,11 @@ function planParts(words, start, end, cutAt) {
 export function buildTimeline(story, voices, { preview = false } = {}) {
   const fps = story.fps || 30;
   const size = story.size || {};
-  const [width, height] = preview ? size.preview || [540, 960] : size.final || [1080, 1920];
+  const [width, height] = preview ? size.preview || [540, 960] : size.final || [720, 1280];
+  const outputSize = preview ? [width, height] : (size.output || [1080, 1920]);
   const lead = story.voice?.lead ?? DEFAULT_LEAD;
   const tail = story.voice?.tail ?? DEFAULT_TAIL;
-  const cutAt = story.cutAt ?? 2.6;
+  const cutAt = story.cutAt ?? 2.5;
 
   const pos = {};
   const yaw = {};
@@ -253,15 +254,22 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
     }
   });
 
+  const voiceLoudness = {};
+  voices.forEach((v, idx) => {
+    if (Array.isArray(v?.loudness) && v.loudness.length) voiceLoudness[idx] = v.loudness;
+  });
+
   return {
     fps,
     width,
     height,
+    outputSize,
     lead,
     duration: clock,
     frames: Math.round(clock * fps),
     shots,
     sfx,
+    voiceLoudness,
   };
 }
 

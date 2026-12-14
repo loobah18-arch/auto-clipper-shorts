@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { canvasTexture, fabricTexture, addOutline, box, rbox, lerp, clamp } from './util.js';
 
-const std = (c, opts = {}) => new THREE.MeshStandardMaterial({
+// Fast Lambert shading for CPU headless WebGL (SwiftShader / llvmpipe) — keeps outlines crisp at ~2x speed.
+const std = (c, opts = {}) => new THREE.MeshLambertMaterial({
   color: opts.map ? 0xffffff : new THREE.Color(c),
   map: opts.map || null,
-  roughness: opts.roughness ?? 0.82,
-  metalness: opts.metalness ?? 0,
 });
 
 const SKIN_DEFAULT = '#f3c9a4';
@@ -293,17 +292,22 @@ export function makeAvatar(def = {}) {
 
   const shoeColor = def.shoeColor || (def.shirt || '#2563eb');
   const legs = [];
+  const knees = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.19, 0.8, 0);
-    const l = addOutline(rbox(0.32, 0.72, 0.34, pants, 0, -0.36, 0, { material: pantsMat }), 0.036);
-    pivot.add(l);
-    const shoeUpper = addOutline(rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.71, 0.03, { material: std(shoeColor, { roughness: 0.55 }) }), 0.032);
-    const shoeSole = rbox(0.36, 0.06, 0.45, '#f8fafc', 0, -0.78, 0.03);
-    const shoeToe = rbox(0.31, 0.07, 0.1, '#f8fafc', 0, -0.74, 0.22);
-    pivot.add(shoeUpper, shoeSole, shoeToe);
+    const thigh = addOutline(rbox(0.32, 0.36, 0.34, pants, 0, -0.18, 0, { material: pantsMat }), 0.032);
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.36, 0);
+    const shin = addOutline(rbox(0.31, 0.36, 0.33, pants, 0, -0.18, 0, { material: pantsMat }), 0.032);
+    const shoeUpper = addOutline(rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.35, 0.03, { material: std(shoeColor) }), 0.032);
+    const shoeSole = rbox(0.36, 0.06, 0.45, '#f8fafc', 0, -0.42, 0.03);
+    const shoeToe = rbox(0.31, 0.07, 0.1, '#f8fafc', 0, -0.38, 0.22);
+    knee.add(shin, shoeUpper, shoeSole, shoeToe);
+    pivot.add(thigh, knee);
     body.add(pivot);
     legs.push(pivot);
+    knees.push(knee);
   }
 
   const torso = addOutline(rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat }), 0.044);
@@ -360,21 +364,26 @@ export function makeAvatar(def = {}) {
   }
 
   const arms = [];
+  const elbows = [];
   let handMount = null;
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.58, 1.66, 0);
-    const upper = addOutline(rbox(0.27, 0.5, 0.31, shirt, 0, -0.25, 0, { material: shirtMat }), 0.034);
-    const cuff = rbox(0.29, 0.07, 0.33, '#f3f4f6', 0, -0.48, 0);
-    const lower = addOutline(rbox(0.24, 0.42, 0.28, skin, 0, -0.7, 0, { material: limbMat }), 0.03);
-    pivot.add(upper, cuff, lower);
+    const upper = addOutline(rbox(0.27, 0.44, 0.31, shirt, 0, -0.22, 0, { material: shirtMat }), 0.032);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.44, 0);
+    const cuff = rbox(0.29, 0.07, 0.33, '#f3f4f6', 0, -0.02, 0);
+    const lower = addOutline(rbox(0.24, 0.42, 0.28, skin, 0, -0.24, 0, { material: limbMat }), 0.03);
+    elbow.add(cuff, lower);
     if (side === 1) {
       handMount = new THREE.Group();
-      handMount.position.set(0, -0.84, 0.16);
-      pivot.add(handMount);
+      handMount.position.set(0, -0.40, 0.16);
+      elbow.add(handMount);
     }
+    pivot.add(upper, elbow);
     body.add(pivot);
     arms.push(pivot);
+    elbows.push(elbow);
   }
 
   const headPivot = new THREE.Group();
@@ -391,7 +400,7 @@ export function makeAvatar(def = {}) {
   for (const e of exprList) {
     faces[e] = drawFace(e);
     blinks[e] = drawFace(e, true);
-    talks[e] = [faces[e], drawFace(e, false, 0.5), drawFace(e, false, 1)];
+    talks[e] = [faces[e], drawFace(e, false, 0.3), drawFace(e, false, 0.65), drawFace(e, false, 1.0)];
   }
   const faceMat = new THREE.MeshLambertMaterial({
     map: faces[def.face || 'smile'],
@@ -432,8 +441,34 @@ export function makeAvatar(def = {}) {
   };
   anchors.head.position.set(0, 0.33, 0);
   headPivot.add(anchors.head);
-  anchors.handR.position.set(0, -0.9, 0);
-  arms[1].add(anchors.handR);
+  anchors.handR.position.set(0, -0.44, 0);
+  elbows[1].add(anchors.handR);
+
+  // Two-bone analytic IK helper for natural shoulder+elbow reach toward held/aimed target
+  const _ikTmp = new THREE.Vector3();
+  function solveArmIK(shoulder, elbow, targetWorld, upperLen = 0.44, lowerLen = 0.44) {
+    if (!targetWorld || !group.parent) return;
+    _ikTmp.copy(targetWorld);
+    body.worldToLocal(_ikTmp);
+    const rel = _ikTmp.sub(shoulder.position);
+    const dist = clamp(rel.length(), 0.18, upperLen + lowerLen - 0.02);
+    const cosElbow = clamp((upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen), -1, 1);
+    const elbowBend = -(Math.PI - Math.acos(cosElbow));
+    const pitchToTarget = -Math.atan2(rel.z, -rel.y) - (Math.acos(clamp((upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist), -1, 1)));
+    shoulder.rotation.x = clamp(pitchToTarget, -2.5, 0.8);
+    elbow.rotation.x = clamp(elbowBend, -2.1, -0.15);
+  }
+
+  // AnimationMixer pose tracks with crossFadeTo support for smooth multi-clip transitions
+  const mixer = new THREE.AnimationMixer(body);
+  const mixerState = { curMode: 'idle', curAction: null, lastTime: 0 };
+  const poseClips = {};
+  for (const mName of ['idle', 'walk', 'run', 'point', 'shrug', 'cower', 'wave', 'sneak', 'sit', 'cheer', 'clap', 'collapse', 'laugh', 'cry', 'eat', 'climb', 'float']) {
+    const kTrack = new THREE.NumberKeyframeTrack('.userData.poseWeight', [0, 0.35], [0, 1]);
+    poseClips[mName] = mixer.clipAction(new THREE.AnimationClip(mName, 0.35, [kTrack]));
+  }
+  mixerState.curAction = poseClips.idle;
+  mixerState.curAction.play();
 
   group.scale.setScalar(s);
   const bounds = new THREE.Box3().setFromObject(group);
@@ -445,19 +480,33 @@ export function makeAvatar(def = {}) {
   for (const ch of String(def.skin || def.shirt || '')) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
   const blinkPeriod = 2.4 + (seed % 120) / 100;
 
-  function update(t, mode = 'idle', phase = 0, talking = false, blend = 1) {
+  function update(t, mode = 'idle', phase = 0, talking = false, blend = 1, extras = {}) {
     const p = phase + t;
+    if (poseClips[mode] && mixerState.curMode !== mode) {
+      const nextAct = poseClips[mode];
+      nextAct.reset().play();
+      if (mixerState.curAction && mixerState.curAction !== nextAct) {
+        mixerState.curAction.crossFadeTo(nextAct, 0.18, true);
+      }
+      mixerState.curMode = mode;
+      mixerState.curAction = nextAct;
+    }
+    const dt = Math.max(0, Math.min(0.25, t - mixerState.lastTime));
+    mixerState.lastTime = t;
+    mixer.update(dt);
+
     const rawB = clamp(blend, 0, 1);
     const gaitModes = mode === 'walk' || mode === 'run' || mode === 'sneak' || mode === 'collapse' || mode === 'float';
     // Roblox/Potemer spring overshoot on snappy character poses
     const b = gaitModes ? rawB : (rawB < 1 ? 1 + Math.sin(rawB * Math.PI * 1.35) * 0.14 * (1 - rawB) - (1 - rawB) * (1 - rawB) : 1);
     const blinking = (t + (seed % 200) / 100) % blinkPeriod > blinkPeriod - 0.12;
     let map = blinking ? blinks[state.face] : faces[state.face];
-    // talking may be a 0..1 progress through the current word, so the mouth
-    // opens and closes with the speech instead of on a fixed metronome
+    // Drive mouth openness directly from 30Hz audio RMS loudness (fallback to word progress)
+    const loud = typeof extras.loudness === 'number' ? extras.loudness : null;
     const talkProg = typeof talking === 'number' ? talking : null;
-    if (talking && !blinking) {
-      const idx = talkProg !== null ? Math.min(2, Math.floor(talkProg * 2.99)) : Math.floor(p * 9) % 3;
+    if ((talking || (loud !== null && loud > 0.08)) && !blinking) {
+      const amp = loud !== null ? loud : (talkProg !== null ? Math.sin(talkProg * Math.PI) : ((Math.floor(p * 9) % 3) / 2));
+      const idx = Math.min(3, Math.max(0, Math.round(clamp(amp, 0, 1) * 3)));
       map = talks[state.face][idx];
     }
     if (faceMat.map !== map) faceMat.map = map;
@@ -548,22 +597,37 @@ export function makeAvatar(def = {}) {
 
     legs[0].rotation.x = swing;
     legs[1].rotation.x = mode === 'sit' ? swing : -swing;
+    // Articulated knee & elbow flexion for natural silhouettes
+    knees[0].rotation.x = mode === 'sit' ? 1.35 : Math.max(0, -swing * 0.65);
+    knees[1].rotation.x = mode === 'sit' ? 1.35 : Math.max(0, swing * 0.65);
     arms[0].rotation.x = armSwing + armLift[0];
     arms[1].rotation.x = -armSwing + armLift[1];
     arms[0].rotation.z = armOut[0];
     arms[1].rotation.z = armOut[1];
+    const baseElbowL = mode === 'cower' ? -1.4 : (mode === 'run' ? -0.95 : -0.35);
+    const baseElbowR = (mode === 'point' || mode === 'wave') ? -0.22 : (mode === 'cower' ? -1.4 : (mode === 'run' ? -0.95 : -0.35));
+    elbows[0].rotation.x = lerp(-0.2, baseElbowL, b);
+    elbows[1].rotation.x = lerp(-0.2, baseElbowR, b);
+    if (extras.ikTarget) {
+      solveArmIK(arms[1], elbows[1], extras.ikTarget);
+    }
+
+    // Subtle chest breathing (±1.2%) + body pose + head look-at speaker/prop
+    const breath = 1 + Math.sin(p * 2.3) * 0.012;
+    torso.scale.set(1, breath, 1 + Math.sin(p * 2.3 + Math.PI) * 0.008);
     body.position.y = bounce;
     body.rotation.x = bodyPitch;
     torso.rotation.x = lean;
     torso.rotation.y = twist;
     headPivot.rotation.x = -lean * 0.5 + headPitch;
-    headPivot.rotation.y = Math.sin(p * 0.9) * 0.06 - twist * 0.55;
+    const lookYaw = typeof extras.lookYaw === 'number' ? clamp(extras.lookYaw, -0.45, 0.45) : 0;
+    headPivot.rotation.y = Math.sin(p * 0.9) * 0.05 - twist * 0.55 + lookYaw;
     // hair/hat trails the body's motion a beat behind (secondary motion)
     hairGroup.rotation.x = hairLag * b;
     hairGroup.rotation.z = Math.sin(p * 0.9 + 0.6) * 0.03;
-    if (talking) {
-      // a small nod on every word, so the line feels performed
-      const pulse = talkProg !== null ? Math.sin(talkProg * Math.PI) : Math.sin(p * 9);
+    if (talking || (loud !== null && loud > 0.08)) {
+      // a small nod matching speech intensity
+      const pulse = loud !== null ? loud * 0.85 : (talkProg !== null ? Math.sin(talkProg * Math.PI) : Math.sin(p * 9));
       body.position.y += pulse * 0.02;
       headPivot.rotation.x += pulse * 0.05;
       hairGroup.rotation.x += pulse * 0.03 * b;
@@ -574,7 +638,7 @@ export function makeAvatar(def = {}) {
   return {
     group,
     height: bounds.max.y - bounds.min.y,
-    parts: { body, torso, headPivot, arms, legs, hairGroup, handMount },
+    parts: { body, torso, headPivot, arms, elbows, legs, knees, hairGroup, handMount },
     anchors: { ...anchors, hand: handMount },
     update,
     setFace(name) {

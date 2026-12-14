@@ -12,11 +12,28 @@ const MIME = {
   '.ttf': 'font/ttf',
   '.png': 'image/png',
   '.css': 'text/css',
+  '.glb': 'model/gltf-binary',
 };
 
-export function startServer(root, payload) {
+export function startServer(root, payload, onRawFrame = null) {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url.split('?')[0]);
+    if (req.method === 'POST' && url === '/frame') {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', async () => {
+        try {
+          const buf = Buffer.concat(chunks);
+          if (onRawFrame) await onRawFrame(buf);
+          res.writeHead(200);
+          res.end('ok');
+        } catch (err) {
+          res.writeHead(500);
+          res.end(err?.message || 'frame error');
+        }
+      });
+      return;
+    }
     if (url === '/payload.js') {
       res.writeHead(200, { 'content-type': MIME['.js'] });
       res.end(`window.__PAYLOAD__ = ${JSON.stringify(payload)};`);
@@ -37,26 +54,51 @@ export function startServer(root, payload) {
   });
 }
 
-const FLAGS = [
-  '--no-sandbox',
-  '--disable-setuid-sandbox',
-  '--disable-dev-shm-usage',
-  '--enable-unsafe-swiftshader',
-  '--use-gl=angle',
-  '--use-angle=swiftshader',
-  '--hide-scrollbars',
-  '--mute-audio',
-];
+function getGlFlags() {
+  const backend = String(process.env.GL_BACKEND || 'swiftshader').toLowerCase();
+  const base = [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--hide-scrollbars',
+    '--mute-audio',
+  ];
+  if (backend === 'llvmpipe') {
+    return [...base, '--use-gl=angle', '--use-angle=gl'];
+  }
+  return [...base, '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'];
+}
 
-export async function renderFrames({ story, timeline, outFile, root, limit, from = 0, onProgress, stills }) {
-  const { server, port } = await startServer(root, { story, timeline });
+export async function renderFrames({
+  story,
+  timeline,
+  outFile,
+  root,
+  limit,
+  from = 0,
+  startFrame: startFrameArg,
+  frameCount: frameCountArg,
+  onProgress,
+  stills,
+}) {
+  let ff = null;
+  const expectedBytes = timeline.width * timeline.height * 4;
+  const writeRawFrame = async (buf) => {
+    if (!ff || buf.length !== expectedBytes) {
+      throw new Error(`raw frame size mismatch: got ${buf.length}, expected ${expectedBytes}`);
+    }
+    if (!ff.stdin.write(buf)) {
+      await new Promise((r) => ff.stdin.once('drain', r));
+    }
+  };
+
+  const { server, port } = await startServer(root, { story, timeline }, stills ? null : writeRawFrame);
   const browser = await puppeteer.launch({
     headless: true,
-    args: FLAGS,
+    args: getGlFlags(),
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
   });
 
-  let ff = null;
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: timeline.width, height: timeline.height, deviceScaleFactor: 1 });
@@ -67,7 +109,7 @@ export async function renderFrames({ story, timeline, outFile, root, limit, from
     await page.goto(`http://127.0.0.1:${port}/src/page.html`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.studioReady === true', { timeout: 60000 });
     await page.evaluate((p) => window.studio.init(p), { story, timeline });
-    console.log(`  renderer up at ${timeline.width}x${timeline.height}`);
+    console.log(`  renderer up at ${timeline.width}x${timeline.height} (${process.env.GL_BACKEND || 'swiftshader'})`);
 
     if (stills && stills.length) {
       const written = [];
@@ -82,31 +124,34 @@ export async function renderFrames({ story, timeline, outFile, root, limit, from
       return { stills: written };
     }
 
+    // Stream raw uncompressed RGBA frames straight from WebGL readPixels -> ffmpeg (zero PNG encode/decode)
     ff = spawn('ffmpeg', [
       '-y', '-v', 'error',
-      '-f', 'image2pipe', '-framerate', String(timeline.fps), '-c:v', 'mjpeg', '-i', 'pipe:0',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p',
+      '-f', 'rawvideo',
+      '-pixel_format', 'rgba',
+      '-video_size', `${timeline.width}x${timeline.height}`,
+      '-framerate', String(timeline.fps),
+      '-i', 'pipe:0',
+      '-vf', 'vflip',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
       '-movflags', '+faststart', outFile,
     ], { stdio: ['pipe', 'inherit', 'inherit'] });
 
-    const frames = Math.min(timeline.frames, limit || Infinity);
-    const startFrame = Math.round(from * timeline.fps);
+    const startFrame = Number.isFinite(startFrameArg) ? startFrameArg : Math.round(from * timeline.fps);
+    const remaining = Math.max(0, timeline.frames - startFrame);
+    const frames = Math.min(remaining, Number.isFinite(frameCountArg) ? frameCountArg : (limit || Infinity));
     let written = 0;
     for (let i = startFrame; i < startFrame + frames; i++) {
       const t = i / timeline.fps;
-      const dataUrl = await page.evaluate((tt) => window.studio.frame(tt, 'jpeg'), t);
-      const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      const buf = Buffer.from(b64, 'base64');
-      if (!buf.length) throw new Error(`empty frame ${i}`);
-      if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
+      await page.evaluate((tt) => window.studio.streamFrame(tt), t);
       written++;
-      if (written % 15 === 0 || written === frames) onProgress?.(written, frames);
+      if (written % 30 === 0 || written === frames) onProgress?.(written, frames);
     }
     ff.stdin.end();
     await new Promise((resolve, reject) => {
       ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))));
     });
-    return { frames: written, file: outFile };
+    return { frames: written, file: outFile, startFrame };
   } finally {
     if (ff && !ff.killed) ff.kill('SIGKILL');
     await browser.close().catch(() => {});

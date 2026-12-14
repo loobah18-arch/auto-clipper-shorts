@@ -12,6 +12,40 @@ export function ffprobeDuration(file) {
     .catch(() => 0);
 }
 
+// Compute normalized per-frame (30Hz) RMS vocal loudness from an audio file for real lip-sync.
+export async function extractFrameLoudness(file, fps = 30) {
+  if (!file || !fs.existsSync(file)) return [];
+  try {
+    const sampleRate = 3000;
+    const perFrame = Math.max(1, Math.round(sampleRate / fps));
+    const { stdout } = await run('ffmpeg', [
+      '-v', 'error', '-i', file,
+      '-f', 's16le', '-ac', '1', '-ar', String(sampleRate), 'pipe:1',
+    ], { encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 });
+    const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout || '');
+    const sampleCount = Math.floor(buf.length / 2);
+    const rawRms = [];
+    let peak = 1e-4;
+    for (let off = 0; off + perFrame <= sampleCount; off += perFrame) {
+      let sumSq = 0;
+      for (let i = 0; i < perFrame; i++) {
+        const s = buf.readInt16LE((off + i) * 2) / 32768;
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / perFrame);
+      if (rms > peak) peak = rms;
+      rawRms.push(rms);
+    }
+    const normPeak = Math.max(0.06, peak);
+    return rawRms.map((v) => {
+      const n = Math.max(0, Math.min(1, (v / normPeak - 0.08) / 0.72));
+      return Math.round(n * 100) / 100;
+    });
+  } catch {
+    return [];
+  }
+}
+
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
 
 // Synthesises one mp3 per line and measures word timings.
@@ -82,10 +116,12 @@ export async function synthesize(story, dir) {
       await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(estimate), it.mp3]).catch(() => {});
       duration = estimate;
     }
+    const loudness = isSilent ? [] : await extractFrameLoudness(it.mp3, Number(voice.fps) || 30);
     voices.push({
       mp3: fs.existsSync(it.mp3) ? it.mp3 : null,
       duration,
       words,
+      loudness,
       text: it.text,
       failed: isSilent || failed.has(it.i),
     });

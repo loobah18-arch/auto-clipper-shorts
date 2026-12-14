@@ -38,15 +38,16 @@ export function computeCamera(cam, actors, k, t, place = '') {
   const head = base + H * HEAD;
   const facingYaw = (a.yaw || 0) + rad(c.side || 0);
   const [fx, fz] = dirFromYaw(facingYaw);
+  const ek = k * k * (3 - 2 * k);
   const drift = (n) => Math.sin(t * 0.7 + n) * 0.03 + Math.sin(t * 1.9 + n * 2) * 0.01;
-  const push = 1 - 0.06 * k;
+  const push = 1 - 0.06 * ek;
 
   let pos, target, fov = c.fov;
 
   switch (c.type) {
     case 'wide': {
       const at = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
-      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.4 * k];
+      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.4 * ek];
       target = c.target || [ax * 0.85, head, az - 2.2];
       fov = c.fov || 52;
       break;
@@ -111,7 +112,7 @@ export function computeCamera(cam, actors, k, t, place = '') {
       const d = (c.dist || H * 2.0) * push;
       const from = rad(c.from ?? -38);
       const to = rad(c.to ?? 28);
-      const ang = (a.yaw || 0) + from + (to - from) * k;
+      const ang = (a.yaw || 0) + from + (to - from) * ek;
       pos = [ax + Math.sin(ang) * d, base + (c.height ?? H * 0.58) + drift(9) * 0.02, az + Math.cos(ang) * d];
       target = [ax, head, az];
       fov = c.fov || 44;
@@ -120,7 +121,7 @@ export function computeCamera(cam, actors, k, t, place = '') {
     case 'pan': {
       const d = c.dist || H * 2.5;
       const span = c.span || 2.8;
-      const s = (k - 0.5) * span * (c.side < 0 ? -1 : 1);
+      const s = (ek - 0.5) * span * (c.side < 0 ? -1 : 1);
       pos = [ax + s, base + (c.height ?? H * 0.65), az + d];
       target = [ax + s * 0.55, head, az];
       fov = c.fov || 45;

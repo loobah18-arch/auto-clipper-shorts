@@ -2,9 +2,6 @@ name: Daily Blocktown Render & YouTube Upload
 
 on:
   schedule:
-    # Daily automatic Short at 19:00 UTC (2 PM EST / 3 PM EDT), plus a 20:00 UTC backup
-    # in case GitHub delays/drops the first cron. The 20h / 1-per-ET-day spacing check
-    # ensures the backup run exits in seconds if the first run already uploaded.
     - cron: '0 19 * * *'
     - cron: '0 20 * * *'
 
@@ -31,13 +28,20 @@ on:
         default: false
         type: boolean
       preview:
-        description: Fast half-size render (for quick tests)
+        description: Fast half-size render (540x960 instead of 720p->1080p)
         default: false
         type: boolean
       dry_run:
         description: Simulate YouTube upload without publishing
         default: false
         type: boolean
+      gl_backend:
+        description: Headless WebGL CPU backend (swiftshader or llvmpipe under xvfb)
+        default: swiftshader
+        type: choice
+        options:
+          - swiftshader
+          - llvmpipe
 
 permissions:
   contents: write
@@ -73,49 +77,39 @@ jobs:
             echo "proceed=false" >> "$GITHUB_OUTPUT"
           fi
 
-  render_and_upload:
-    name: Render & Publish Short
+  prepare:
+    name: Prepare story, TTS loudness, Depth Maps & Sculta 3D
     needs: spacing_check
     if: needs.spacing_check.outputs.proceed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == false)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Cache chrome
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/puppeteer
-          key: puppeteer-${{ hashFiles('package-lock.json') }}
-
       - name: Install Node dependencies
         run: npm ci
-
-      - name: Install headless chrome
-        run: npx puppeteer browsers install chrome
-
-      - name: Install Python dependencies
-        run: pip install -q -r requirements.txt
-
-      - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-
+      - name: Install optional Depth Anything V2 (CPU)
+        run: npm install --no-save @huggingface/transformers || true
+      - name: Cache HuggingFace Depth Anything model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-depth-v2
+      - name: Install Python dependencies & ffmpeg
+        run: |
+          pip install -q -r requirements.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Run tests
         run: |
           node --test test/*.test.mjs
           python3 -m unittest test_youtube_upload.py
-
-      - name: Invent & Render Blocktown Short
+      - name: Prepare episode bundle
         env:
           TOPIC: ${{ inputs.topic }}
           PREVIEW: ${{ inputs.preview }}
@@ -123,10 +117,97 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -e
-          ARGS=""
+          ARGS="--prepare-only"
           if [ "$PREVIEW" = "true" ]; then ARGS="$ARGS --preview"; fi
           node src/build.mjs auto $ARGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-prep
+          path: |
+            work/**
+            state/story_history.json
+          if-no-files-found: error
+          retention-days: 1
 
+  render_shards:
+    name: Render 3D Shard (${{ matrix.shard }}/10)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cache chrome
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ hashFiles('package-lock.json') }}
+      - name: Install Node deps & Chrome & ffmpeg
+        env:
+          GL_BACKEND: ${{ inputs.gl_backend || 'swiftshader' }}
+        run: |
+          npm ci
+          npx puppeteer browsers install chrome
+          EXTRA_GL=""
+          if [ "$GL_BACKEND" = "llvmpipe" ]; then EXTRA_GL="xvfb libgl1-mesa-dri"; fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg $EXTRA_GL
+      - uses: actions/download-artifact@v4
+        with:
+          name: hark-prep
+          path: .
+      - name: Render shard via raw RGBA stream
+        env:
+          GL_BACKEND: ${{ inputs.gl_backend || 'swiftshader' }}
+        run: |
+          set -e
+          if [ "$GL_BACKEND" = "llvmpipe" ]; then
+            xvfb-run -a node src/build.mjs --shard "${{ matrix.shard }}/10"
+          else
+            node src/build.mjs --shard "${{ matrix.shard }}/10"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-shard-${{ matrix.shard }}
+          path: work/*/shard-*.mp4
+          retention-days: 1
+
+  stitch_and_publish:
+    name: Stitch, Grade (LUT/Lanczos) & Publish
+    needs: [prepare, render_shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Node, Python & ffmpeg
+        run: |
+          npm ci
+          pip install -q -r requirements.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          name: hark-prep
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hark-shard-*
+          merge-multiple: true
+          path: .
+      - name: Stitch shards + apply LUT, vignette, grain, Lanczos upscale & ducking
+        run: node src/build.mjs --stitch 10
       - name: Upload Short to YouTube (@woosclips)
         if: (github.event_name == 'schedule' && vars.AUTO_UPLOAD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == true)
         env:
@@ -144,9 +225,8 @@ jobs:
           if [ "$FORCE" = "true" ]; then FLAGS="$FLAGS --force"; fi
           if [ "$DRY_RUN" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
           python3 youtube_upload.py $FLAGS
-
       - name: Save updated history
-        if: inputs.dry_run != true
+        if: inputs.dry_run != true && inputs.upload_to_youtube == true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -159,7 +239,6 @@ jobs:
             done
             exit 1
           fi
-
       - uses: actions/upload-artifact@v4
         with:
           name: blocktown-short

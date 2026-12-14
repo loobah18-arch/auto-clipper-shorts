@@ -18,19 +18,19 @@ window.studio = {
     const q = story.quality || {};
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: q.msaa !== false,
+      antialias: false,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = q.shadows !== false;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
     document.body.appendChild(renderer.domElement);
     S.renderer = renderer;
+    S._rawBuf = new Uint8Array(W * H * 4);
 
     const scene = new THREE.Scene();
     S.scene = scene;
@@ -159,7 +159,25 @@ window.studio = {
       await loadScultaProps(S.town, story.scultaAssets);
     }
 
-    if (q.dof !== false) S.post = makePost(W, H);
+    // Fast Lambert shading across all worlds + Sculta GLBs + props (cuts CPU SwiftShader/llvmpipe cost in half)
+    scene.traverse((node) => {
+      if (!node.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      const converted = mats.map((m) => {
+        if (!m || m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isShaderMaterial) return m;
+        return new THREE.MeshLambertMaterial({
+          color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+          map: m.map || null,
+          emissive: m.emissive ? m.emissive.clone() : new THREE.Color('#000000'),
+          emissiveIntensity: m.emissiveIntensity ?? 1,
+          transparent: Boolean(m.transparent),
+          opacity: m.opacity ?? 1,
+          side: m.side,
+        });
+      });
+      node.material = Array.isArray(node.material) ? converted : converted[0];
+    });
+    scene.fog = new THREE.FogExp2('#101726', 0.011);
 
     // wait for the caption font
     try {
@@ -175,8 +193,8 @@ window.studio = {
     return true;
   },
 
-  frame(t, format = 'png') {
-    const { tl, actors, scene, camera, renderer, captions } = S;
+  renderComposite(t) {
+    const { actors, scene, camera, renderer, captions, W, H } = S;
     const shot = shotAt(t);
     const baseEnv = S.story.env || {};
     const shotEnv = shot.env || {};
@@ -193,6 +211,7 @@ window.studio = {
       : (activeEnv.buildingScale ?? 1);
     S.town.setEnv({ ...activeEnv, buildingScale: bScale });
     S.applyLighting(activeEnv.lighting || S.story.env?.lighting || 'morning');
+    if (scene.fog) scene.fog.color.copy(scene.background instanceof THREE.Color ? scene.background : new THREE.Color('#101726'));
     applyShot(shot, t, actors);
     S.town.update(t);
     updateFX(t);
@@ -203,6 +222,21 @@ window.studio = {
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
     if (cam.roll) camera.rotateZ(cam.roll);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+
+    // Project every visible actor's head to normalized screen coordinates so HUD pills/props never cover faces.
+    const faceZones = [];
+    const projV = new THREE.Vector3();
+    for (const [aName, sDef] of Object.entries(shot.cast || {})) {
+      const act = actors[aName];
+      if (!act?.anchors?.head) continue;
+      act.holder.updateMatrixWorld(true);
+      act.anchors.head.getWorldPosition(projV);
+      projV.project(camera);
+      if (projV.z >= -1 && projV.z <= 1) {
+        faceZones.push({ name: aName, nx: (projV.x + 1) * 0.5, ny: (1 - projV.y) * 0.5, sDef });
+      }
+    }
 
     const cap = captionAt(shot, t);
     const pop = cap ? 1 + 0.16 * Math.exp(-(t - cap.start) * 18) : 1;
@@ -213,34 +247,34 @@ window.studio = {
       words = cap.words.map((w, i) => ({ text: w.text, active: i === active }));
     }
 
-    if (S.post) {
-      S.post.focus = cam.focus;
-      S.post.near = camera.near;
-      S.post.far = camera.far;
-      S.post.time = t;
-      renderer.setRenderTarget(S.post.rt);
-      renderer.clear();
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.clear();
-      renderer.render(S.post.scene, S.post.camera);
-    } else {
-      renderer.setRenderTarget(null);
-      renderer.clear();
-      renderer.render(scene, camera);
-    }
+    renderer.setRenderTarget(null);
+    renderer.clear();
+    renderer.render(scene, camera);
 
     captions.draw(words, pop);
-    S.hud?.draw(t, shot, activeEnv);
+    S.hud?.draw(t, shot, activeEnv, faceZones);
     renderer.autoClear = false;
     if (S.hud) renderer.render(S.hud.scene, S.hud.camera);
     renderer.render(captions.scene, captions.camera);
     renderer.autoClear = true;
+    void W;
+    void H;
+  },
 
-    void tl;
+  async streamFrame(t) {
+    this.renderComposite(t);
+    const gl = S.renderer.getContext();
+    gl.readPixels(0, 0, S.W, S.H, gl.RGBA, gl.UNSIGNED_BYTE, S._rawBuf);
+    const res = await fetch('/frame', { method: 'POST', body: S._rawBuf });
+    if (!res.ok) throw new Error(`frame post failed: ${res.status}`);
+    return true;
+  },
+
+  frame(t, format = 'png') {
+    this.renderComposite(t);
     return format === 'jpeg'
-      ? renderer.domElement.toDataURL('image/jpeg', 0.94)
-      : renderer.domElement.toDataURL('image/png');
+      ? S.renderer.domElement.toDataURL('image/jpeg', 0.94)
+      : S.renderer.domElement.toDataURL('image/png');
   },
 };
 
@@ -383,7 +417,21 @@ function applyShot(shot, t, actors) {
     if (s.anim === 'auto') mode = dist > 0.15 ? 'walk' : 'idle';
     if (s.face && a.setFace) a.setFace(s.face);
     if (a.setBound) a.setBound(!!s.bound);
-    a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend);
+    const voiceIdx = shot.voice ?? shot.index;
+    const loudArr = S.tl?.voiceLoudness?.[voiceIdx];
+    const relFrame = Math.max(0, Math.round((t - ((shot.lineStart ?? shot.start) + (S.tl?.lead || 0))) * (S.tl?.fps || 30)));
+    const frameLoudness = Array.isArray(loudArr) && relFrame < loudArr.length ? loudArr[relFrame] : null;
+    let lookYaw = 0;
+    const firstProp = Object.values(shot.props || {}).find((p) => p && p.show !== false);
+    if (firstProp?.to && name === speaker) {
+      lookYaw = clamp(Math.atan2(firstProp.to[0] - x, Math.max(0.4, firstProp.to[2] - z)) * 0.45, -0.4, 0.4);
+    } else if (name !== speaker && actors[speaker]) {
+      lookYaw = clamp(Math.atan2(actors[speaker].x - x, Math.max(0.4, actors[speaker].z - z)) * 0.4, -0.4, 0.4);
+    }
+    a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend, {
+      ...(frameLoudness !== null && name === speaker ? { loudness: frameLoudness } : {}),
+      lookYaw,
+    });
 
     a.x = x;
     a.z = z;
@@ -554,6 +602,14 @@ async function loadRealPhotoImages(realPhotos = {}) {
           img.onerror = reject;
           img.src = meta.dataUrl;
         });
+        if (meta.depthGrid?.data && meta.depthGrid?.w && meta.depthGrid?.h) {
+          const bin = atob(meta.depthGrid.data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          img._depthBytes = bytes;
+          img._depthW = meta.depthGrid.w;
+          img._depthH = meta.depthGrid.h;
+        }
         out[id] = img;
       } catch (err) {
         console.warn(`[photos] image load failed for ${id}: ${err?.message || err}`);

@@ -98,6 +98,15 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
       used.add(kind);
       lastCutIdx = idx;
       if (used.size >= 6) used.clear();
+    } else if (sh.evidenceCard && idx % 3 === 0) {
+      plan.set(idx, {
+        kind: 'text_evidence',
+        title: String(sh.evidenceCard.title || 'CASE FACT').toUpperCase(),
+        body: String(sh.evidenceCard.body || line),
+        label: String(sh.env?.place || story.env?.place || 'CASE').toUpperCase(),
+        line,
+      });
+      lastCutIdx = idx;
     }
   }
   return plan;
@@ -176,12 +185,37 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     // Use full-frame fit (contain) for maps, tickets, sketches, and documents so edges/labels never get cropped.
     const ratio = iw / Math.max(1, ih);
     const useContain = Boolean(cutaway.isMapOrDoc) || ratio > 1.75 || ratio < 0.72;
+    const depthGrid = realImg._depthBytes && realImg._depthW && realImg._depthH ? realImg : null;
     if (useContain) {
       const capBand = 48 * unit;
       const fitH = Math.max(80, innerH - capBand);
       const fitScale = Math.min(innerW / Math.max(1, iw), fitH / Math.max(1, ih)) * (1.0 + zoomP * 0.03);
       const dw = iw * fitScale, dh = ih * fitScale;
       ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5, innerY + (fitH - dh) * 0.5, dw, dh);
+    } else if (depthGrid) {
+      // 2.5D Depth-displaced mesh grid (Depth Anything V2 / geometric map) for documentary camera drift
+      const cols = 10, rows = 10;
+      const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.03 + zoomP * 0.08);
+      const baseX = innerX + (innerW - iw * coverScale) * 0.5;
+      const baseY = innerY + (innerH - ih * coverScale) * 0.5;
+      const panX = (zoomP - 0.5) * 18 * unit;
+      const panY = (zoomP - 0.5) * 8 * unit;
+      const swTile = iw / cols, shTile = ih / rows;
+      const dwTile = (iw * coverScale) / cols, dhTile = (ih * coverScale) / rows;
+      for (let ry = 0; ry < rows; ry++) {
+        for (let cxTile = 0; cxTile < cols; cxTile++) {
+          const dxIdx = Math.min(depthGrid._depthW - 1, Math.floor(((cxTile + 0.5) / cols) * depthGrid._depthW));
+          const dyIdx = Math.min(depthGrid._depthH - 1, Math.floor(((ry + 0.5) / rows) * depthGrid._depthH));
+          const dVal = (depthGrid._depthBytes[dyIdx * depthGrid._depthW + dxIdx] || 128) / 255 - 0.5;
+          const offX = panX * (0.55 + dVal * 1.15);
+          const offY = panY * (0.45 + dVal * 0.95);
+          ctx.drawImage(
+            realImg,
+            cxTile * swTile, ry * shTile, swTile + 0.6, shTile + 0.6,
+            baseX + cxTile * dwTile + offX - 0.8, baseY + ry * dhTile + offY - 0.8, dwTile + 2.0, dhTile + 2.0
+          );
+        }
+      }
     } else {
       const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.0 + zoomP * 0.085);
       const dw = iw * coverScale, dh = ih * coverScale;
@@ -386,6 +420,17 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     ctx.beginPath(); ctx.moveTo(boxX + 34 * unit, scanY); ctx.lineTo(boxX + boxW - 34 * unit, scanY); ctx.stroke();
     ctx.fillStyle = '#38bdf8'; ctx.font = `700 ${Math.round(14 * unit)}px monospace`; ctx.textAlign = 'center';
     ctx.fillText('FORENSICS TRACE MATCH', cx, boxY + 28 * unit);
+  } else if (kind === 'text_evidence') {
+    ctx.fillStyle = 'rgba(13, 18, 32, 0.94)';
+    ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 14 * unit); ctx.fill();
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3 * unit; ctx.stroke();
+    ctx.fillStyle = '#fde047'; ctx.font = `700 ${Math.round(13.5 * unit)}px monospace`; ctx.textAlign = 'left';
+    ctx.fillText(`EVIDENCE LOG • ${year}`, boxX + 22 * unit, boxY + 32 * unit);
+    ctx.fillStyle = '#f8fafc'; ctx.font = `800 ${Math.round(18 * unit)}px system-ui, sans-serif`;
+    const bodyLines = wrapTextLines(ctx, String(cutaway.body || cutaway.line || ''), boxW - 44 * unit, 4);
+    bodyLines.forEach((ln, li) => {
+      ctx.fillText(ln, boxX + 22 * unit, boxY + 86 * unit + li * 26 * unit);
+    });
   } else {
     ctx.restore();
     return;

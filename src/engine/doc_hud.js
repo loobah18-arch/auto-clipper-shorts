@@ -48,7 +48,7 @@ export class DocHud {
     this.lastKey = '';
   }
 
-  draw(t, shot, activeEnv) {
+  draw(t, shot, activeEnv, faceZones = []) {
     const idx = shot?.index ?? 0;
     const cutaway = this.cutaways.get(idx);
     const evLabel = cutaway ? '' : (this.evidenceNotes.get(idx) || '');
@@ -154,8 +154,12 @@ export class DocHud {
       const tagText = `KEY CLUE  •  ${hud.clueLabel}`;
       const chipW = Math.min(w - pad * 2, Math.round(ctx.measureText(tagText).width + 32 * unit));
       const chipH = Math.round(28 * unit);
-      const chipX = w - pad - chipW;
-      const chipY = Math.round(h * 0.082);
+      let chipX = w - pad - chipW;
+      let chipY = Math.round(h * 0.082);
+      // Avoid overlapping any visible projected actor face zone
+      if (Array.isArray(faceZones) && faceZones.some((fz) => fz.nx * w > chipX - 28 * unit && fz.ny * h < chipY + chipH + 45 * unit && fz.ny * h > chipY - 35 * unit)) {
+        chipX = pad;
+      }
 
       ctx.fillStyle = 'rgba(127, 29, 29, 0.80)';
       roundRect(ctx, chipX, chipY, chipW, chipH, 7 * unit);

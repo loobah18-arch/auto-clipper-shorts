@@ -4,15 +4,9 @@ import { box, rbox, prism, signTexture } from './util.js';
 function mat(color, glow = false) {
   const c = new THREE.Color(color || '#ffffff');
   if (glow) {
-    return new THREE.MeshStandardMaterial({
-      color: c,
-      emissive: c,
-      emissiveIntensity: 0.75,
-      roughness: 0.45,
-      metalness: 0.1,
-    });
+    return new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.75 });
   }
-  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.05 });
+  return new THREE.MeshLambertMaterial({ color: c });
 }
 
 export function buildCustomModel(spec = {}) {

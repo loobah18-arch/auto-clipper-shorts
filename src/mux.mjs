@@ -1,8 +1,18 @@
 import { spawn } from 'node:child_process';
 
-// Lay the narration lines at their exact timeline offsets, add the effects,
-// bed it all under the music, and mux with the silent picture.
-export function mixAudio({ timeline, voices, video, music, sfx = [], out }) {
+// Lay the narration lines at their exact timeline offsets, duck music under voice
+// with sidechaincompress, apply free FFmpeg grade (720p->1080p Lanczos, LUT, vignette,
+// subtle film grain, motion blend, and unsharp), and mux the finished Short.
+export function mixAudio({
+  timeline,
+  voices,
+  video,
+  music,
+  sfx = [],
+  lutFile = '',
+  grade = true,
+  out,
+}) {
   const input = ['-y', '-v', 'error', '-i', video];
   const dubs = [];
   const voiceLabels = [];
@@ -40,31 +50,65 @@ export function mixAudio({ timeline, voices, video, music, sfx = [], out }) {
       `[${d.idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${d.gain},adelay=${ms}|${ms}[${d.label}]`
     );
   }
+
   const mixInputs = [];
-  if (voiceLabels.length) {
+  if (voiceLabels.length && music) {
     filters.push(
-      `${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.18[vbus]`
+      `${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.18,asplit=2[vmain][vsc]`
     );
-    mixInputs.push('[vbus]');
+    filters.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.46[mraw]`);
+    filters.push(`[mraw][vsc]sidechaincompress=threshold=0.025:ratio=4.5:attack=15:release=240[mduck]`);
+    mixInputs.push('[vmain]', '[mduck]');
+  } else {
+    if (voiceLabels.length) {
+      filters.push(
+        `${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.18[vbus]`
+      );
+      mixInputs.push('[vbus]');
+    }
+    if (music) {
+      filters.push(`[${idx}:a]aresample=48000,volume=0.44[m]`);
+      mixInputs.push('[m]');
+    }
   }
   mixInputs.push(...otherLabels);
-  if (music) {
-    filters.push(`[${idx}:a]aresample=48000,volume=0.44[m]`);
-    mixInputs.push('[m]');
+
+  const outW = timeline.outputSize?.[0] || timeline.width || 1080;
+  const outH = timeline.outputSize?.[1] || timeline.height || 1920;
+  const vFilters = [];
+  if (grade) {
+    if (outW !== timeline.width || outH !== timeline.height) {
+      vFilters.push(`scale=${outW}:${outH}:flags=lanczos`);
+    }
+    vFilters.push(`tmix=frames=2:weights='3 1'`);
+    if (lutFile) {
+      const safeLut = String(lutFile).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+      vFilters.push(`lut3d='${safeLut}'`);
+    }
+    vFilters.push('vignette=PI/5', 'noise=alls=5:allf=t', 'unsharp=5:5:0.45:5:5:0.0');
   }
+  vFilters.push('format=yuv420p');
 
   if (!mixInputs.length) {
-    return run(['-y', '-v', 'error', '-i', video, '-c', 'copy', out]);
+    return run([
+      ...input,
+      '-vf', vFilters.join(','),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+      '-movflags', '+faststart', out,
+    ]);
   }
 
   filters.push(
     `${mixInputs.join('')}amix=inputs=${mixInputs.length}:normalize=0:duration=longest,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[aout]`
   );
+  filters.push(`[0:v]${vFilters.join(',')}[vout]`);
+
   return run([
     ...input,
     '-filter_complex', filters.join(';'),
-    '-map', '0:v', '-map', '[aout]',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000',
+    '-map', '[vout]', '-map', '[aout]',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000',
     '-t', timeline.duration.toFixed(3),
     '-movflags', '+faststart',
     out,

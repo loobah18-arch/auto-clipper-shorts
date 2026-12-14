@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { attachDepthMapsToPhotos, buildFallbackDepthGrid } from '../src/depth_map.mjs';
+import { writeDocWarmCube } from '../src/lut.mjs';
+import { extractFrameLoudness } from '../src/voice.mjs';
+import { validateAndRepairStory } from '../src/ai_story.mjs';
+import { buildTimeline } from '../src/timeline.mjs';
+import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
+
+const run = promisify(execFile);
+
+test('depth_map builds valid geometric depth grid offline for 2.5D photo parallax', async () => {
+  const g = buildFallbackDepthGrid(16, 16);
+  assert.equal(g.w, 16);
+  assert.equal(g.h, 16);
+  assert.equal(Buffer.from(g.data, 'base64').length, 256);
+
+  const photos = {
+    rp_1: { dataUrl: 'data:image/jpeg;base64,/9j/4AAQ', caption: 'Test Photo' },
+  };
+  await attachDepthMapsToPhotos(photos, { allowModel: false });
+  assert.equal(photos.rp_1.depthGrid.w, 48);
+  assert.equal(photos.rp_1.depthGrid.mode, 'geometric');
+});
+
+test('writeDocWarmCube produces a valid 17x17x17 3D .cube LUT file', () => {
+  const tmpDir = process.env.TMPDIR || os.tmpdir();
+  const lutPath = path.join(tmpDir, 'test_doc_warm.cube');
+  writeDocWarmCube(lutPath, 17);
+  const txt = fs.readFileSync(lutPath, 'utf8');
+  assert.match(txt, /LUT_3D_SIZE 17/);
+  const dataLines = txt.trim().split('\n').filter((l) => /^[01]\./.test(l));
+  assert.equal(dataLines.length, 17 * 17 * 17);
+  fs.rmSync(lutPath, { force: true });
+});
+
+test('extractFrameLoudness measures per-frame 30Hz RMS audio loudness from WAV/MP3', async () => {
+  const tmpDir = process.env.TMPDIR || os.tmpdir();
+  const wav = path.join(tmpDir, 'test_loudness.wav');
+  await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', wav]);
+  const env = await extractFrameLoudness(wav, 30);
+  assert.ok(env.length >= 28 && env.length <= 31, `expected ~30 frames, got ${env.length}`);
+  assert.ok(env.some((v) => v > 0.7), 'loud tone produces high normalized RMS');
+  fs.rmSync(wav, { force: true });
+});
+
+test('hark story validation enforces distinct role styles, prop whitelist, framing anti-repeat, and 720p->1080p scaling', () => {
+  const raw = {
+    title: 'Hark Shot Director Test',
+    cast: {
+      detective: {},
+      guard: {},
+      thief: {},
+    },
+    shots: [
+      { line: 'In 1971 detectives arrived at the bank vault.', framing: 'medium', subject: 'detective', prop: 'invalid_hallucinated_prop', evidenceCard: { title: 'VAULT LOG', body: 'Door opened without alarm.' }, cast: { detective: { at: [0, 0] } } },
+      { line: 'Guard checked the hallway.', framing: 'medium', subject: 'detective', prop: 'flashlight', cast: { guard: { at: [1, 0] } } },
+      { line: 'A key clue appeared in the record.', framing: 'insert', subject: 'hero', cast: { hero: { at: [0, 0] } } },
+      { line: 'Four', framing: 'wide', subject: 'hero', cast: { hero: { at: [0, 0] } } },
+      { line: 'Five', framing: 'close', subject: 'thief', cast: { thief: { at: [0, 0] } } },
+      { line: 'Six', framing: 'over', subject: 'witness', cast: { witness: { at: [0, 0] } } },
+      { line: 'Seven', framing: 'wide', subject: 'hero', cast: { hero: { at: [0, 0] } } },
+      { line: 'Eight.', framing: 'close', subject: 'hero', cast: { hero: { at: [0, 0] } } },
+    ],
+  };
+  const repaired = validateAndRepairStory(raw, 42);
+  assert.deepEqual(repaired.size.final, [720, 1280]);
+  assert.deepEqual(repaired.size.output, [1080, 1920]);
+  assert.notEqual(repaired.cast.detective.hairStyle, repaired.cast.guard.hairStyle);
+  assert.equal(repaired.shots[0].props?.invalid_hallucinated_prop, undefined, 'unlisted prop rejected');
+  assert.equal(repaired.shots[0].evidenceCard?.title, 'VAULT LOG');
+  assert.ok(!(repaired.shots[1].cam.type === 'medium' && repaired.shots[1].cam.a === 'detective'), 'no 2 consecutive medium shots of same character');
+  assert.equal(repaired.shots[1].props?.flashlight?.show, true);
+
+  const tl = buildTimeline(repaired, repaired.shots.map(() => ({ duration: 1.5, words: [], loudness: [0.2, 0.8] })));
+  assert.deepEqual([tl.width, tl.height], [720, 1280]);
+  assert.deepEqual(tl.outputSize, [1080, 1920]);
+  assert.ok(Array.isArray(tl.voiceLoudness[0]));
+
+  const cuts = selectCutawaysForTimeline(tl.shots, repaired);
+  assert.equal(cuts.get(0), undefined);
+  const grad = { addColorStop() {} };
+  const mockCtx = new Proxy({ fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '16px sans-serif', textAlign: 'left', measureText: (s) => ({ width: String(s).length * 8 }), createLinearGradient: () => grad }, { get: (t, p) => (p in t ? t[p] : () => {}) });
+  drawCutawayPanel(mockCtx, 720, 1280, { kind: 'text_evidence', title: 'VAULT LOG', body: 'Door opened without alarm.' }, { start: 0, duration: 2 }, repaired, 0.5, {}, {});
+});

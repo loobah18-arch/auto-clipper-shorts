@@ -189,6 +189,17 @@ function separateActors(shotCast, primary = 'hero', place = '') {
   }
 }
 
+const ROLE_STYLES = {
+  detective: { skin: '#e0a97c', shirt: '#1e293b', topKind: 'suit', pants: '#0f172a', hair: '#2a1d17', hairStyle: 'beanie', accessory: 'glasses', height: 1.06 },
+  guard:     { skin: '#b98159', shirt: '#1d4ed8', topKind: 'vest', pants: '#1e293b', hair: '#1f1a17', hairStyle: 'cap', accessory: 'backpack', height: 1.05 },
+  thief:     { skin: '#8d5a3b', shirt: '#111827', topKind: 'hoodie', pants: '#1f2937', hair: '#1f1a17', hairStyle: 'hood', height: 1.04 },
+  witness:   { skin: '#f6c9a0', shirt: '#d97706', topKind: 'tee', pants: '#334155', hair: '#4b3832', hairStyle: 'bob', height: 0.96 },
+  pilot:     { skin: '#e0a97c', shirt: '#0f172a', topKind: 'suit', pants: '#1e293b', hair: '#3b2f2f', hairStyle: 'cap', accessory: 'glasses', height: 1.04 },
+  keeper:    { skin: '#f1c27d', shirt: '#374151', topKind: 'suit', pants: '#1f2937', hair: '#2a1d17', hairStyle: 'tophat', accessory: 'monocle', height: 1.08 },
+  crowd1:    { skin: '#b98159', shirt: '#0d9488', topKind: 'vest', pants: '#1e293b', hair: '#2a1d17', hairStyle: 'spiky', height: 0.98 },
+  crowd2:    { skin: '#8d5a3b', shirt: '#be123c', topKind: 'tee', pants: '#1f2937', hair: '#1f1a17', hairStyle: 'curly', height: 0.94 },
+};
+
 export function validateAndRepairStory(raw, seed = 7) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shots) || raw.shots.length < 8) {
     throw new Error('AI story missing enough shots');
@@ -207,18 +218,19 @@ export function validateAndRepairStory(raw, seed = 7) {
     const name = String(key).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
     if (!name || name === 'hero' || !def || typeof def !== 'object') continue;
     if (Object.keys(cast).length >= 6) break;
+    const rolePreset = ROLE_STYLES[name] || ROLE_STYLES[Object.keys(ROLE_STYLES)[(Math.abs(seed) + Object.keys(cast).length) % 8]];
     cast[name] = {
-      skin: cleanSkin(def.skin, name, Object.keys(cast).length),
-      shirt: cleanColor(def.shirt, '#c0392b'),
-      topKind: VALID_TOP_KINDS.includes(def.topKind) ? def.topKind : (name === 'keeper' ? 'suit' : 'hoodie'),
-      pants: cleanColor(def.pants, '#2b2f3a'),
-      hair: cleanColor(def.hair, '#1f1a17'),
-      hairStyle: VALID_HAIR.includes(def.hairStyle) ? def.hairStyle : 'short',
+      skin: cleanSkin(def.skin || rolePreset.skin, name, Object.keys(cast).length),
+      shirt: cleanColor(def.shirt, rolePreset.shirt || '#c0392b'),
+      topKind: VALID_TOP_KINDS.includes(def.topKind) ? def.topKind : (rolePreset.topKind || 'hoodie'),
+      pants: cleanColor(def.pants, rolePreset.pants || '#2b2f3a'),
+      hair: cleanColor(def.hair, rolePreset.hair || '#1f1a17'),
+      hairStyle: VALID_HAIR.includes(def.hairStyle) ? def.hairStyle : (rolePreset.hairStyle || 'short'),
       face: VALID_FACES.includes(def.face) ? def.face : 'smile',
-      height: clamp(def.height ?? 1.0, 0.45, 3.2),
+      height: clamp(def.height ?? rolePreset.height ?? 1.0, 0.45, 3.2),
       ...(def.jacket ? { jacket: cleanColor(def.jacket, '#ffcf3f') } : {}),
       ...(def.undershirt ? { undershirt: cleanColor(def.undershirt, '#f7f3e8') } : {}),
-      ...(VALID_ACCESSORIES.includes(def.accessory) ? { accessory: def.accessory } : {}),
+      ...(VALID_ACCESSORIES.includes(def.accessory) ? { accessory: def.accessory } : (rolePreset.accessory ? { accessory: rolePreset.accessory } : {})),
     };
   }
   if (!cast.keeper && Object.keys(cast).length < 2) {
@@ -371,12 +383,20 @@ export function validateAndRepairStory(raw, seed = 7) {
       shotCast.keeper = { at: start.keeper.slice(), yaw: 0, anim: 'point', face: 'smug' };
     }
 
+    const FRAMING_MAP = { wide: 'wide', medium: 'medium', close: 'close', 'close-up': 'close', insert: 'top', over: 'over', 'over-the-shoulder': 'over' };
     const rawCam = s.cam && typeof s.cam === 'object' ? s.cam : {};
-    let camType = VALID_CAMS.includes(rawCam.type) ? rawCam.type : 'medium';
+    const mappedFraming = FRAMING_MAP[String(s.framing || '').toLowerCase()];
+    let camType = VALID_CAMS.includes(rawCam.type) ? rawCam.type : (mappedFraming || 'medium');
     const visibleActors = Object.keys(shotCast);
-    let camA = rawCam.a && cast[rawCam.a] ? rawCam.a : visibleActors[0];
+    const subjKey = String(s.subject || rawCam.a || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    let camA = cast[subjKey] ? subjKey : visibleActors[0];
     if (!shotCast[camA]) {
       shotCast[camA] = { at: start[camA], yaw: 0, anim: pickLiveAnim(cast[camA].face, i), face: cast[camA].face };
+    }
+    const prevShot = shots[shots.length - 1];
+    // Never allow two medium shots of the same character in a row
+    if (prevShot && camType === 'medium' && prevShot.cam?.type === 'medium' && prevShot.cam?.a === camA) {
+      camType = i % 2 === 0 ? 'close' : 'orbit';
     }
     let camB = rawCam.b && cast[rawCam.b] ? rawCam.b : undefined;
     if (camB && !shotCast[camB] && ['two', 'wide', 'pan', 'pullback'].includes(camType)) {
@@ -452,7 +472,12 @@ export function validateAndRepairStory(raw, seed = 7) {
     const shotProps = {};
     const propXLim = effectivePlace === 'plane' ? 1.15 : 1.55;
     const actorPts = Object.values(shotCast).map((c) => c.at || [0, 0]);
-    for (const [pName, pSpec] of Object.entries(s.props || {})) {
+    const requestedSingle = typeof s.prop === 'string' ? String(s.prop).toLowerCase().replace(/[^a-z0-9_]+/g, '_') : '';
+    const rawPropsObj = (s.props && typeof s.props === 'object') ? { ...s.props } : {};
+    if (requestedSingle && validProp(requestedSingle) && !rawPropsObj[requestedSingle]) {
+      rawPropsObj[requestedSingle] = { at: [1.05, 0, 0.8], hold: true, show: true };
+    }
+    for (const [pName, pSpec] of Object.entries(rawPropsObj)) {
       const cleanProp = String(pName).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
       if (!validProp(cleanProp) || !pSpec || typeof pSpec !== 'object') continue;
       let at = vec3(pSpec.at, [1.05, 0, 0.8]);
@@ -521,12 +546,20 @@ export function validateAndRepairStory(raw, seed = 7) {
       ? clamp(rawBs, 0.1, 2.5)
       : (/\b(buildings?|houses?|towers?|town)\b.*\b(shrink|shrank|tiny|collapse)\b/i.test(line) ? 0.28 : undefined);
 
+    const rawCard = s.evidenceCard && typeof s.evidenceCard === 'object' ? s.evidenceCard : null;
+    const evidenceCard = rawCard && String(rawCard.body || '').trim()
+      ? { title: String(rawCard.title || 'CASE FACT').slice(0, 32), body: String(rawCard.body || line).slice(0, 120) }
+      : (!Object.keys(shotProps).length && /\b(clue|fact|record|serial|report|dna|log|number|year|million|dollars)\b/i.test(line)
+          ? { title: 'EVIDENCE LOG', body: line }
+          : undefined);
+
     shots.push({
       line,
       cam,
       cast: shotCast,
       ...(buildingScale !== undefined ? { buildingScale } : {}),
       ...(Object.keys(shotProps).length ? { props: shotProps } : {}),
+      ...(evidenceCard ? { evidenceCard } : {}),
       ...(shotEnv && Object.keys(shotEnv).length ? { env: shotEnv } : {}),
     });
   }
@@ -551,8 +584,8 @@ export function validateAndRepairStory(raw, seed = 7) {
       lead: 0.06,
       tail: 0.08,
     },
-    size: { final: [1080, 1920], preview: [540, 960] },
-    quality: { dof: true, shadows: true, msaa: true },
+    size: { final: [720, 1280], preview: [540, 960], output: [1080, 1920] },
+    quality: { dof: false, shadows: true, msaa: false },
     cast,
     start,
     shots,
@@ -596,10 +629,14 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   ],
   "shots": [
     {
-      "line": "Spoken line (7-13 words) in natural 1st-person POV.",
+      "line": "Spoken line (7-11 words) in natural 1st-person POV.",
+      "framing": "wide|medium|close|insert|over",
+      "subject": "hero|detective|guard|thief|witness",
+      "prop": "exact whitelist prop name or empty string",
+      "evidenceCard": { "title": "optional 2-3 word label if no prop fits", "body": "concise fact note" },
       "place": "${VALID_PLACES.join('|')}",
       "buildingScale": 1.0,
-      "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|keeper|...", "b": "optional second char", "side": -30, "roll": 0 },
+      "cam": { "type": "wide|medium|close|low|top|orbit|two|pan|whip|dolly|crashzoom|pullback", "a": "hero|detective|...", "b": "optional second char", "side": -30, "roll": 0 },
       "env": { "lighting": "optional change" },
       "cast": {
         "hero": { "at": [x,z], "from": [optional walk start x,z], "anim": "run|walk|sneak|point|shrug|cheer|cower|wave|laugh|cry|climb|sit|collapse|clap", "face": "shock" },
@@ -626,8 +663,8 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 5-9 (Crime Scene Setup): Travel cleanly across 2-4 fitting worlds (vault, precinct, museum, prison, cabin, courtroom, diner, alley, city, suburb, school, room) using crime props!
    - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
    - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
-2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Props: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model you invent in at least 1 shot! Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06, never a paper-thin flat sheet!) and contrasting colors/materials (Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent= or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat) alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
+2. Shot List, Camera Variety & Prop Whitelist: Include explicit "framing" (wide|medium|close|insert|over), "subject", and "prop" per shot — NEVER place two "medium" shots of the same character back-to-back! Choose "prop" STRICTLY from builtin props [${BUILTIN_PROPS.join(', ')}] or your invented model names; if no prop fits cleanly, omit "prop" and set a short "evidenceCard" instead. Vary "side" angles (-35 to +35) and keep actors >=1.8m apart inside [-3.4, 3.4].
+3. Sculta 3D Custom Models & Role Looks: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model in at least 1 shot! Give every role ("detective", "guard", "thief", "witness", "crowd1") its own distinct outfit, hat, hair, and realistic warm skin hex (#f1c27d, #e0a97c, #b98159, #8d5a3b). Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
 }
 
 export function extractJson(text) {
