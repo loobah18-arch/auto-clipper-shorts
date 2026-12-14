@@ -19,27 +19,35 @@ const STOPWORDS = new Set([
   'wikipedia', 'here', 'does', 'didn', 'wasn', 'couldn', 'wouldn', 'once', 'unsolved', 'reward',
   'police', 'remains', 'mystery', 'thieves', 'suspect', 'witness', 'night', 'hours', 'years',
   'still', 'behind', 'grabbed', 'inside', 'outside', 'single', 'dark', 'cold', 'real', 'fake',
-  'never', 'moved', 'empty', 'boston', 'isabella', 'stewart', 'gardner', 'crime', 'heist', 'theft',
+  'never', 'moved', 'boston', 'isabella', 'stewart', 'gardner', 'crime', 'heist', 'theft',
   'said', 'told', 'knew', 'seen', 'saw', 'look', 'looked', 'room', 'hall', 'wing', 'door', 'wall',
+  'july', 'june', 'march', 'april', 'january', 'february', 'august', 'september', 'october', 'november', 'december',
 ]);
 
 const TOPIC_SYNONYMS = [
   [/\b(empty frames?|blank frames?|cut .* out|missing paintings?|where .* hung)\b/i, ['empty', 'frames']],
   [/\bvermeer\b/i, ['vermeer', 'concert']],
   [/\brembrandt\b/i, ['rembrandt', 'galilee', 'gentleman']],
-  [/\bdegas\b/i, ['degas', 'jockeys', 'sortie']],
+  [/\bdegas\b/i, ['degas', 'jockeys', 'sortie', 'soiree', 'cortege']],
   [/\bmona lisa\b/i, ['mona', 'lisa']],
-  [/\b(boston museum|museum building|museum exterior|locked museum|gardner museum|louvre)\b/i, ['building', 'fenway', 'court', 'interior', 'museum']],
-  [/\b(alcatraz|cellblock|island prison)\b/i, ['alcatraz', 'cellblock', 'island', 'prison']],
-  [/\b(dummy head|fake head|papier)\b/i, ['dummy', 'head', 'heads']],
-  [/\b(boeing|727|airliner|plane|flight 305|airstairs)\b/i, ['boeing', '727', 'plane', 'aircraft', 'airstairs']],
-  [/\b(composite sketch|fbi sketch|sketch of)\b/i, ['sketch', 'composite']],
-  [/\b(tena bar|ransom bills|buried bills|cash bills)\b/i, ['bills', 'money', 'tena', 'ransom']],
-  [/\b(taman shud|rubaiyat|poetry scrap|secret code|cipher|cryptogram)\b/i, ['taman', 'shud', 'rubaiyat', 'cipher', 'cryptogram', 'zodiac']],
-  [/\b(somerton beach|beach)\b/i, ['somerton', 'beach']],
+  [/\b(flinck|obelisk)\b/i, ['flinck', 'obelisk', 'landscape']],
+  [/\b(boston museum|museum building|museum exterior|locked museum|gardner museum|louvre|fenway|courtyard)\b/i, ['building', 'fenway', 'court', 'interior', 'museum']],
+  [/\b(alcatraz|cellblock|island prison|san francisco bay)\b/i, ['alcatraz', 'cellblock', 'island', 'prison']],
+  [/\b(dummy head|fake head|papier|soap head)\b/i, ['dummy', 'head', 'heads']],
+  [/\b(vent|grille|grate|tunnel|utility corridor|utility shaft|shaft)\b/i, ['vent', 'corridor', 'utility', 'tunnel', 'grille']],
+  [/\b(wanted|poster|fugitive|anglin|brothers)\b/i, ['wanted', 'anglin', 'clarence', 'john']],
+  [/\b(boeing|727|airliner|plane|aircraft|flight 305|airstairs|rear stairs)\b/i, ['boeing', '727', 'plane', 'aircraft', 'airstair', 'airstairs', 'ticket', 'flight']],
+  [/\b(stewardess|crew|passengers|flight crew)\b/i, ['crew', 'northwest', 'flight']],
+  [/\b(composite sketch|fbi sketch|sketch of|artist sketch)\b/i, ['sketch', 'composite']],
+  [/\b(tena bar|ransom bills|buried bills|cash bills|money|ransom)\b/i, ['bills', 'money', 'tena', 'ransom']],
+  [/\b(ticket|boarding pass)\b/i, ['ticket', 'plane']],
+  [/\b(taman shud|rubaiyat|poetry scrap|secret code|cipher|cryptogram|scrambled)\b/i, ['taman', 'shud', 'rubaiyat', 'cipher', 'cryptogram', 'zodiac', 'code']],
+  [/\b(somerton beach|beach|death site)\b/i, ['somerton', 'beach', 'death', 'site']],
   [/\b(lighthouse|flannan)\b/i, ['lighthouse', 'flannan']],
   [/\b(eiffel tower)\b/i, ['eiffel', 'tower']],
-  [/\b(mail train|royal mail|locomotive)\b/i, ['train', 'locomotive', 'railway']],
+  [/\b(mail train|royal mail|locomotive|railway)\b/i, ['train', 'locomotive', 'railway']],
+  [/\b(vault|safe|bank|deposit|diamond|antwerp|hatton|baker street)\b/i, ['vault', 'bank', 'safe', 'diamond', 'antwerp', 'hatton', 'baker']],
+  [/\b(burial|grave|cemetery)\b/i, ['burial', 'grave']],
 ];
 
 function stripHtml(s = '') {
@@ -61,11 +69,16 @@ export function cleanPhotoCaption(fileTitle = '') {
     .replace(/^File:/i, '')
     .replace(/\.[a-z0-9]+$/i, '')
     .replace(/\s*\(cropped\)\s*/gi, '')
+    .replace(/\s*\(\d{6,}\)\s*/g, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/[_"]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (base.length <= 52) return base;
-  return `${base.slice(0, 49).trim()}...`;
+  if (base.length <= 74) return base;
+  const cut = base.slice(0, 71);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trim()}...`;
 }
 
 export function isOpenLicense(licenseText = '') {
@@ -75,72 +88,106 @@ export function isOpenLicense(licenseText = '') {
   return SAFE_LICENSE_RE.test(txt);
 }
 
-export async function fetchCasePhotos(caseInfo = {}, { maxPhotos = 10, allowNetwork = true } = {}) {
+function parseCommonsPages(pages = {}, existingTitles = new Set(), maxPhotos = 16, startIdx = 0, leadFile = '') {
+  const out = [];
+  for (const p of Object.values(pages || {})) {
+    const rawTitle = String(p?.title || '');
+    if (!rawTitle || existingTitles.has(rawTitle.toLowerCase()) || BAD_FILE_RE.test(rawTitle)) continue;
+    const info = p?.imageinfo?.[0];
+    if (!info) continue;
+    if (!/^image\/(jpeg|png)$/i.test(info.mime || '')) continue;
+    const w = Number(info.width) || 0;
+    const h = Number(info.height) || 0;
+    if (w < 400 || h < 300) continue;
+    const ratio = w / h;
+    if (ratio < 0.45 || ratio > 2.3) continue;
+
+    const license = stripHtml(info.extmetadata?.LicenseShortName?.value || '');
+    if (!isOpenLicense(license)) continue;
+
+    const desc = stripHtml(info.extmetadata?.ImageDescription?.value || '');
+    const caption = cleanPhotoCaption(rawTitle);
+    const url = info.thumburl || info.url;
+    if (!url) continue;
+
+    existingTitles.add(rawTitle.toLowerCase());
+    const isLead = Boolean(leadFile && rawTitle.toLowerCase().includes(leadFile.replace(/_/g, ' ')));
+    out.push({
+      id: `rp_${startIdx + out.length + 1}`,
+      title: rawTitle,
+      caption,
+      credit: `Wikimedia Commons • ${license}`,
+      license,
+      url,
+      width: w,
+      height: h,
+      isLead,
+      titleKeywords: tokenize(caption),
+      keywords: tokenize(`${caption} ${desc}`),
+    });
+    if (startIdx + out.length >= maxPhotos) break;
+  }
+  return out;
+}
+
+export async function fetchCasePhotos(caseInfo = {}, { maxPhotos = 16, allowNetwork = true } = {}) {
   if (!allowNetwork) return [];
   const wikiTitle = String(caseInfo.wikiTitle || '').trim();
-  if (!wikiTitle) return [];
+  const fallbackQuery = String(caseInfo.title || wikiTitle.replace(/_/g, ' ')).trim();
+  if (!wikiTitle && !fallbackQuery) return [];
+
+  const photos = [];
+  const seenTitles = new Set();
 
   try {
-    const wpUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(wikiTitle)}&prop=images|pageimages&imlimit=30&pithumbsize=900&format=json`;
-    const wpRes = await fetch(wpUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
-    if (!wpRes.ok) return [];
-    const wpJson = await wpRes.json();
-    const page = Object.values(wpJson?.query?.pages || {})[0];
-    if (!page) return [];
-
-    const leadFile = String(page.pageimage || '').toLowerCase();
-    const titles = (page.images || [])
-      .map((x) => String(x?.title || ''))
-      .filter((t) => /\.(jpg|jpeg|png)$/i.test(t) && !BAD_FILE_RE.test(t))
-      .slice(0, 20);
-    if (!titles.length) return [];
-
-    const cmUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(titles.join('|'))}&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=800&format=json`;
-    const cmRes = await fetch(cmUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
-    if (!cmRes.ok) return [];
-    const cmJson = await cmRes.json();
-
-    const photos = [];
-    for (const p of Object.values(cmJson?.query?.pages || {})) {
-      const info = p?.imageinfo?.[0];
-      if (!info) continue;
-      if (!/^image\/(jpeg|png)$/i.test(info.mime || '')) continue;
-      const w = Number(info.width) || 0;
-      const h = Number(info.height) || 0;
-      if (w < 400 || h < 300) continue;
-      const ratio = w / h;
-      if (ratio < 0.45 || ratio > 2.3) continue;
-
-      const license = stripHtml(info.extmetadata?.LicenseShortName?.value || '');
-      if (!isOpenLicense(license)) continue;
-
-      const rawTitle = String(p.title || '');
-      const desc = stripHtml(info.extmetadata?.ImageDescription?.value || '');
-      const caption = cleanPhotoCaption(rawTitle);
-      const url = info.thumburl || info.url;
-      if (!url) continue;
-
-      const isLead = Boolean(leadFile && rawTitle.toLowerCase().includes(leadFile.replace(/_/g, ' ')));
-      const id = `rp_${photos.length + 1}`;
-      photos.push({
-        id,
-        title: rawTitle,
-        caption,
-        credit: `Wikimedia Commons • ${license}`,
-        license,
-        url,
-        width: w,
-        height: h,
-        isLead,
-        titleKeywords: tokenize(caption),
-        keywords: tokenize(`${caption} ${desc}`),
-      });
-      if (photos.length >= maxPhotos) break;
+    // 1. Primary: images embedded directly inside the Wikipedia article for this real case
+    if (wikiTitle) {
+      const wpUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(wikiTitle)}&prop=images|pageimages&imlimit=50&pithumbsize=900&format=json`;
+      const wpRes = await fetch(wpUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      if (wpRes.ok) {
+        const wpJson = await wpRes.json();
+        const page = Object.values(wpJson?.query?.pages || {})[0];
+        const leadFile = String(page?.pageimage || '').toLowerCase();
+        const titles = (page?.images || [])
+          .map((x) => String(x?.title || ''))
+          .filter((t) => /\.(jpg|jpeg|png)$/i.test(t) && !BAD_FILE_RE.test(t))
+          .slice(0, 35);
+        if (titles.length) {
+          const cmUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(titles.join('|'))}&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=800&format=json`;
+          const cmRes = await fetch(cmUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+          if (cmRes.ok) {
+            const cmJson = await cmRes.json();
+            photos.push(...parseCommonsPages(cmJson?.query?.pages, seenTitles, maxPhotos, photos.length, leadFile));
+          }
+        }
+      }
     }
-    return photos;
+
+    // 2. Secondary expansion: direct Wikimedia Commons search when article yielded fewer than 8 photos
+    if (photos.length < 8 && fallbackQuery) {
+      const q = wikiTitle ? wikiTitle.replace(/_/g, ' ') : fallbackQuery;
+      const srUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=18&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=800&format=json`;
+      const srRes = await fetch(srUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      if (srRes.ok) {
+        const srJson = await srRes.json();
+        const extra = parseCommonsPages(srJson?.query?.pages, seenTitles, maxPhotos, photos.length);
+        const queryTokens = new Set([...tokenize(q), ...tokenize(fallbackQuery), ...(caseInfo.year ? [String(caseInfo.year)] : [])]);
+        // Guard against unrelated same-name towns/people in broad Commons search results
+        const filtered = extra.filter((p) => {
+          const allWords = new Set([...p.keywords, ...(caseInfo.year && String(p.caption).includes(String(caseInfo.year)) ? [String(caseInfo.year)] : [])]);
+          let hits = 0;
+          for (const qt of queryTokens) {
+            if (allWords.has(qt)) hits++;
+          }
+          return hits >= 2;
+        });
+        photos.push(...filtered.slice(0, maxPhotos - photos.length));
+      }
+    }
   } catch {
-    return [];
+    return photos;
   }
+  return photos;
 }
 
 export function scorePhotoForLine(line = '', photo = {}) {
@@ -156,9 +203,9 @@ export function scorePhotoForLine(line = '', photo = {}) {
     else if (descKw.has(tok)) score += 1;
   }
 
+  const capLower = String(photo.caption || '').toLowerCase();
   for (const [lineRe, synWords] of TOPIC_SYNONYMS) {
     if (lineRe.test(lowerLine)) {
-      const capLower = String(photo.caption || '').toLowerCase();
       const titleHits = synWords.filter((w) => titleKw.has(w) || capLower.includes(w));
       if (titleHits.length) score += 5 + Math.min(4, titleHits.length * 2);
     }
@@ -186,14 +233,14 @@ export function matchPhotosToShots(shots = [], photos = []) {
     for (const p of photos) {
       if (usedIds.has(p.id)) continue;
       const sc = scorePhotoForLine(line, p);
-      if (sc > bestScore) {
+      if (sc > bestScore || (sc === bestScore && sc >= 4 && p.isLead && !bestPhoto?.isLead)) {
         bestScore = sc;
         bestPhoto = p;
       }
     }
 
     // Strict threshold: show ONLY when narration literally names what's pictured in the photo title.
-    if (bestPhoto && bestScore >= 5) {
+    if (bestPhoto && bestScore >= 4) {
       assigned.set(idx, bestPhoto);
       usedIds.add(bestPhoto.id);
       lastShotIdx = idx;

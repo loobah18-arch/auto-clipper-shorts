@@ -18,6 +18,7 @@ import {
 import { saveStoryHistory, loadRecentHistory } from './trends.mjs';
 import { pickRealCase } from './cases.mjs';
 import { sanitizeScultaScript } from './sculta_models.mjs';
+import { fetchCasePhotos } from './real_photos.mjs';
 
 const VOICES = [
   'en-US-AndrewNeural',
@@ -487,9 +488,12 @@ export function validateAndRepairStory(raw, seed = 7) {
   };
 }
 
-function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [] }) {
+function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], availablePhotos = [] }) {
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
   const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
+  const photoHint = availablePhotos.length
+    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (weave 4-6 of these EXACT subjects naturally into separate narration lines, 1 subject per shot, NEVER all in shot 1 or sprint/bound shots, so the real photo pops up strictly when spoken):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${p.caption}`).join('\n')}\n`
+    : '';
 
   return `Direct a PROPER 60-80 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
 
@@ -498,7 +502,7 @@ VERIFIED REAL CASE BRIEF:
 - Recommended Narrator POV ("hero"): ${caseInfo?.pov || 'firsthand witness or detective'}
 - Primary World Setting: "${worldPlace}" | Music Mood: "${caseInfo?.mood || 'suspense'}"
 - Verified Facts: ${caseInfo?.facts || ''}
-${avoid}
+${avoid}${photoHint}
 
 YOUTUBE SAFETY (STRICT): No graphic gore, blood, or gloating as a killer. Tell it strictly from a gripping survivor, witness, security guard, or detective investigation POV!
 
@@ -550,7 +554,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / False Lead / Escalation): Suspect ("keeper") pulls off the real scheme while witnesses/detectives search with flashlights, evidence files, CCTV, police cars, or magnifying glasses.
    - Shots 15-20 (Real Clue, Twist & Aftermath): Show the real historical clue or outcome accurately (solved catch or chilling unsolved ending!).
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" with AT LEAST 3 distinct connected parts and contrasting colors/materials (never a single flat box!; Z-up, newline separated, unique mat("name",...) per part, primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat; NEVER call pivot()) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
+3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" with AT LEAST 3 distinct connected parts and contrasting colors/materials (never a single flat box!; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent= or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }
 
 export function extractJson(text) {
@@ -715,7 +719,8 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
   const recent = loadRecentHistory(stateFile);
   const avoidTitles = recent.map((r) => r.title).filter(Boolean);
   const caseInfo = await pickRealCase(seed, { topic, stateFile, allowNetwork: true });
-  const prompt = buildDirectorPrompt(seed, { caseInfo, avoidTitles });
+  const candidatePhotos = await fetchCasePhotos(caseInfo, { maxPhotos: 16, allowNetwork: true });
+  const prompt = buildDirectorPrompt(seed, { caseInfo, avoidTitles, availablePhotos: candidatePhotos });
 
   const attempts = [];
   if (process.env.GEMINI_API_KEY) {
@@ -744,6 +749,7 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
         pov: caseInfo.pov,
         ...(caseInfo.wikiTitle ? { wikiTitle: caseInfo.wikiTitle } : {}),
       };
+      if (candidatePhotos.length) story.candidatePhotos = candidatePhotos;
       saveStoryHistory(stateFile, { title: story.title, trend: story.trend, via: provider, seed });
       return story;
     } catch (err) {
@@ -752,6 +758,7 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
   }
 
   const fallback = buildOfflineCrimeStory(caseInfo, seed);
+  if (candidatePhotos.length) fallback.candidatePhotos = candidatePhotos;
   saveStoryHistory(stateFile, { title: fallback.title, trend: fallback.trend, via: 'real-case-fallback', seed });
   return fallback;
 }

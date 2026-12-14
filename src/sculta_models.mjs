@@ -277,6 +277,14 @@ export function sanitizeScultaScript(raw = '') {
   for (const rawLine of text.split(/\r?\n/)) {
     const cleaned = rawLine
       .replace(/\|\s*pivot\([^)]*\)/gi, '')
+      .replace(/\btransparent\s*=/gi, 'alpha=')
+      .replace(/\bmetal\s*=/gi, 'metallic=')
+      .replace(/\brough\s*=/gi, 'roughness=')
+      .replace(/\bglow\s*=/gi, 'emissive_strength=')
+      .replace(/text3d\(\s*"([^"]*)"/gi, (_, s) => {
+        const safeTxt = String(s || '').toUpperCase().replace(/[^A-Z0-9 ._:-]/g, '').trim().slice(0, 14) || 'CASE';
+        return `text3d("${safeTxt}"`;
+      })
       .replace(/\bsegs\s*=\s*(\d+)/gi, (_, n) => `segs=${Math.min(48, Math.max(4, Number(n) || 16))}`)
       .trim();
     if (!cleaned || /^pivot\s*\(/i.test(cleaned)) continue;

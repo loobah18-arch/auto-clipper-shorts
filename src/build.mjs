@@ -99,7 +99,9 @@ if (still !== undefined) {
 }
 
 log('fetching real-life case photos');
-const candidatePhotos = await fetchCasePhotos(story.caseInfo || {}, { maxPhotos: 12, allowNetwork: true });
+const candidatePhotos = Array.isArray(story.candidatePhotos) && story.candidatePhotos.length
+  ? story.candidatePhotos
+  : await fetchCasePhotos(story.caseInfo || {}, { maxPhotos: 16, allowNetwork: true });
 const matchedPhotos = matchPhotosToShots(timeline.shots, candidatePhotos);
 const { realPhotos, realPhotoByShot } = await downloadMatchedPhotos(matchedPhotos);
 story.realPhotos = realPhotos;

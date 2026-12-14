@@ -99,6 +99,29 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
   return plan;
 }
 
+function wrapTextLines(ctx, text = '', maxW = 300, maxLines = 2) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = '';
+  for (const word of words) {
+    const test = cur ? `${cur} ${word}` : word;
+    if (!cur || ctx.measureText(test).width <= maxW) {
+      cur = test;
+    } else {
+      lines.push(cur);
+      if (lines.length >= maxLines) {
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] = last.length > 3 ? `${last.slice(0, -1).replace(/[.,;:]+$/, '')}...` : last;
+        return lines;
+      }
+      cur = word;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+
 export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, scultaImages = {}, realPhotoImages = {}) {
   const age = Math.max(0, t - (shot.start || 0));
   const dur = Math.max(0.5, shot.duration || 2);
@@ -138,12 +161,15 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     const driftX = (zoomP - 0.5) * 14 * unit;
     ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5 + driftX, innerY + (innerH - dh) * 0.5, dw, dh);
 
-    // Subtle bottom readability gradient inside the photo frame
-    const grad = ctx.createLinearGradient(0, innerY + innerH * 0.62, 0, innerY + innerH);
+    // Subtle bottom readability gradient inside the photo frame (adapts to 1-2 line caption)
+    ctx.font = `800 ${Math.round(13.5 * unit)}px system-ui, sans-serif`;
+    const capLines = wrapTextLines(ctx, String(cutaway.caption || ''), innerW - 28 * unit, 2);
+    const barH = (capLines.length > 1 ? 0.42 : 0.34) * innerH;
+    const grad = ctx.createLinearGradient(0, innerY + innerH - barH, 0, innerY + innerH);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(5,8,16,0.88)');
+    grad.addColorStop(1, 'rgba(5,8,16,0.92)');
     ctx.fillStyle = grad;
-    ctx.fillRect(innerX, innerY + innerH * 0.62, innerW, innerH * 0.38);
+    ctx.fillRect(innerX, innerY + innerH - barH, innerW, barH);
 
     // Top archival badge
     const badgeW = 190 * unit, badgeH = 26 * unit;
@@ -155,15 +181,20 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     ctx.textBaseline = 'middle';
     ctx.fillText(`ARCHIVE PHOTO • ${year}`, innerX + 20 * unit, innerY + 23 * unit);
 
-    // Bottom caption + open-license source credit
+    // Bottom wrapped caption + open-license source credit (never slices mid-word)
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${Math.round(14.5 * unit)}px system-ui, sans-serif`;
+    ctx.font = `800 ${Math.round(13.5 * unit)}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(String(cutaway.caption || '').slice(0, 44), innerX + 14 * unit, innerY + innerH - 26 * unit);
+    const creditY = innerY + innerH - 10 * unit;
+    const lineH = 16.5 * unit;
+    capLines.forEach((ln, li) => {
+      const yPos = creditY - 15 * unit - (capLines.length - 1 - li) * lineH;
+      ctx.fillText(ln, innerX + 14 * unit, yPos);
+    });
     ctx.fillStyle = '#cbd5e1';
     ctx.font = `600 ${Math.round(10.5 * unit)}px monospace`;
-    ctx.fillText(String(cutaway.credit || 'Wikimedia Commons').slice(0, 56), innerX + 14 * unit, innerY + innerH - 10 * unit);
+    ctx.fillText(String(cutaway.credit || 'Wikimedia Commons').slice(0, 60), innerX + 14 * unit, creditY);
 
     ctx.restore();
     ctx.restore();

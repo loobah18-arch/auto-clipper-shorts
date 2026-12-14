@@ -14,6 +14,7 @@ function makeMockCtx() {
     lineWidth: 1,
     font: '16px sans-serif',
     textAlign: 'left',
+    measureText: (s) => ({ width: String(s || '').length * 8 }),
     createLinearGradient: () => grad,
     createRadialGradient: () => grad,
   }, {
@@ -50,6 +51,10 @@ test('Sculta prop resolver maps crime props cleanly and compiles all recipes + c
   assert.equal(resolveScultaPropKey('custom_watch', 'My partner watch stopped'), 'watch');
   assert.equal(resolveScultaPropKey('laser_cutter', 'He cut the lock', new Set(['laser_cutter'])), 'laser_cutter');
   assert.equal(sanitizeScultaScript('a = box(1,1,1) | pivot("base"); b = cyl(0.2,1)'), 'a = box(1,1,1)\nb = cyl(0.2,1)');
+  assert.equal(
+    sanitizeScultaScript('a = box(1,1,1) | mat("m", color=(1,0,0), transparent=0.5, metal=0.8)\nt = text3d("CASH $100!")'),
+    'a = box(1,1,1) | mat("m", color=(1,0,0), alpha=0.5, metallic=0.8)\nt = text3d("CASH 100")'
+  );
 
   const sampleProps = Object.fromEntries(Object.keys(SCULTA_PROP_RECIPES).map((k) => [k, { at: [0, 0, 0] }]));
   sampleProps.laser_cutter = { at: [1, 0, 1] };

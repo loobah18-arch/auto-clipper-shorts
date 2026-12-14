@@ -12,6 +12,7 @@ function makeMockCtx() {
     lineWidth: 1,
     font: '16px sans-serif',
     textAlign: 'left',
+    measureText: (s) => ({ width: String(s || '').length * 8 }),
     createLinearGradient: () => grad,
     createRadialGradient: () => grad,
   }, {
@@ -35,6 +36,12 @@ test('cleanPhotoCaption cleans Wikimedia filenames cleanly', () => {
   assert.equal(
     cleanPhotoCaption('File:Empty_Frames_at_Isabella_Stewart_Gardner_Museum_(cropped).jpg'),
     'Empty Frames at Isabella Stewart Gardner Museum'
+  );
+  assert.equal(cleanPhotoCaption('File:WantedJohnAnglin.jpg'), 'Wanted John Anglin');
+  assert.equal(cleanPhotoCaption('File:SomertonManCode.jpg'), 'Somerton Man Code');
+  assert.equal(
+    cleanPhotoCaption('File:July_2016_D.B._Cooper_Plane_Ticket_(28379315406).jpg'),
+    'July 2016 D.B. Cooper Plane Ticket'
   );
 });
 
