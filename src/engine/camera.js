@@ -95,7 +95,8 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'over': {
-      const who = b || a;
+      if (!b || b === a) return computeCamera({ ...c, type: 'medium' }, actors, k, t, place);
+      const who = b;
       const [bx, bz] = dirFromYaw(who.yaw || 0);
       const h = Math.hypot(who.x - ax, who.z - az) || 1;
       const ux = (ax - who.x) / h, uz = (az - who.z) / h;

@@ -193,26 +193,30 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
       const dw = iw * fitScale, dh = ih * fitScale;
       ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5, innerY + (fitH - dh) * 0.5, dw, dh);
     } else if (depthGrid) {
-      // 2.5D Depth-displaced mesh grid (Depth Anything V2 / geometric map) for documentary camera drift
-      const cols = 10, rows = 10;
+      // 2.5D Depth-displaced mesh grid (Depth Anything V2 / geometric map) over base fill so foreground/background
+      // boundaries never show thin black seam lines during differential parallax drift.
+      const cols = 12, rows = 12;
       const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.03 + zoomP * 0.08);
       const baseX = innerX + (innerW - iw * coverScale) * 0.5;
       const baseY = innerY + (innerH - ih * coverScale) * 0.5;
-      const panX = (zoomP - 0.5) * 18 * unit;
-      const panY = (zoomP - 0.5) * 8 * unit;
+      const panX = (zoomP - 0.5) * 16 * unit;
+      const panY = (zoomP - 0.5) * 7 * unit;
+      ctx.drawImage(realImg, baseX + panX * 0.35, baseY + panY * 0.35, iw * coverScale, ih * coverScale);
       const swTile = iw / cols, shTile = ih / rows;
       const dwTile = (iw * coverScale) / cols, dhTile = (ih * coverScale) / rows;
+      const padTile = 4 * unit;
       for (let ry = 0; ry < rows; ry++) {
         for (let cxTile = 0; cxTile < cols; cxTile++) {
           const dxIdx = Math.min(depthGrid._depthW - 1, Math.floor(((cxTile + 0.5) / cols) * depthGrid._depthW));
           const dyIdx = Math.min(depthGrid._depthH - 1, Math.floor(((ry + 0.5) / rows) * depthGrid._depthH));
           const dVal = (depthGrid._depthBytes[dyIdx * depthGrid._depthW + dxIdx] || 128) / 255 - 0.5;
-          const offX = panX * (0.55 + dVal * 1.15);
-          const offY = panY * (0.45 + dVal * 0.95);
+          const offX = panX * (0.5 + dVal * 0.95);
+          const offY = panY * (0.4 + dVal * 0.8);
           ctx.drawImage(
             realImg,
-            cxTile * swTile, ry * shTile, swTile + 0.6, shTile + 0.6,
-            baseX + cxTile * dwTile + offX - 0.8, baseY + ry * dhTile + offY - 0.8, dwTile + 2.0, dhTile + 2.0
+            cxTile * swTile, ry * shTile, swTile + 1, shTile + 1,
+            baseX + cxTile * dwTile + offX - padTile * 0.5, baseY + ry * dhTile + offY - padTile * 0.5,
+            dwTile + padTile, dhTile + padTile
           );
         }
       }

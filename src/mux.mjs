@@ -80,12 +80,11 @@ export function mixAudio({
     if (outW !== timeline.width || outH !== timeline.height) {
       vFilters.push(`scale=${outW}:${outH}:flags=lanczos`);
     }
-    vFilters.push(`tmix=frames=2:weights='3 1'`);
     if (lutFile) {
       const safeLut = String(lutFile).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
       vFilters.push(`lut3d='${safeLut}'`);
     }
-    vFilters.push('vignette=PI/5', 'noise=alls=5:allf=t', 'unsharp=5:5:0.45:5:5:0.0');
+    vFilters.push('vignette=PI/5', 'noise=alls=2:allf=t', 'unsharp=5:5:0.4:5:5:0.0');
   }
   vFilters.push('format=yuv420p');
 
@@ -93,7 +92,7 @@ export function mixAudio({
     return run([
       ...input,
       '-vf', vFilters.join(','),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22',
       '-movflags', '+faststart', out,
     ]);
   }

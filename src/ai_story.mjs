@@ -292,7 +292,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\b(?:the\s+)?keeper\s+(smirked|snatched|grabbed|ran|bolted|vanished|laughed|pointed|slipped|pulled)\b/gi, 'the suspect $1')
       .replace(/\bcustom[_ ]clue\s*(?:box|case|item)?\b/gi, 'hidden clue')
       .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget')
-      .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|shadows? swallowing me|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays|its airstair humming low|my eyes widened|the distant wind|waiting for clues|case never truly ends|fuels podcasts|endless speculation)\b/gi, '')
+      .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|(?:shadows?|darkness)\s+swallowing(?:\s+me)?|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays|its airstair humming low|my eyes widened|the distant wind|waiting for clues|case never truly ends|fuels podcasts|endless speculation)\b/gi, '')
       .replace(/\b(?:aviacionavion|july 2016)\s*/gi, '')
       .replace(/\b(?:b-fbi|b fbi)\b/gi, 'FBI')
       .replace(/\b[a-z]{4,}map\b/gi, (m) => (/^(?:road|mind|heat|site|home|star|sub|re)map$/i.test(m) ? m : 'map'))
@@ -650,7 +650,7 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 }
 
 Story, Audio Hook & Cinematography Rules (STRICT):
-1. PLAIN, CONVERSATIONAL 1ST-PERSON POV + CATCHY HOOK (15-17 short shots, ~50-62s total):
+1. PLAIN, CONVERSATIONAL 1ST-PERSON POV + CATCHY HOOK (REQUIRED 14-17 shots, ~45-62s total):
    - Talk like a curious teenager telling a wild real story to a friend — short, blunt, everyday words (7-11 words per line), contractions ("didn't", "wasn't", "couldn't"). Focus ONLY on real actions, clues, and what actually happened!
    - STRICT FACTUAL ACCURACY: ONLY state facts present in the Verified Facts brief above. NEVER invent extra discoveries, hikers, found parachutes, or wrong timing that contradict the brief.
    - STRICTLY BAN cheesy novel/poetic filler: NEVER write "heart pounding", "shadows swallowing", "whispered", "glimmer", "roiling", "trembling", "chilling silence", "eyes haunting", "lingers", "weight of my sins", "stale and cold", "faded newspaper", or dramatic metaphors.
