@@ -50,8 +50,10 @@ function sanitizeModels(models) {
   const out = [];
   for (const m of models.slice(0, 4)) {
     if (!m || typeof m.name !== 'string') continue;
-    const name = m.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '');
-    if (!name || BUILTIN_PROPS.includes(name) || name === 'case_specific_prop' || name === 'custom_clue') continue;
+    const rawName = m.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '');
+    const baseBuiltin = rawName.replace(/_(?:prop|model|item|object)$/i, '');
+    if (!rawName || BUILTIN_PROPS.includes(rawName) || BUILTIN_PROPS.includes(baseBuiltin) || rawName === 'case_specific_prop' || rawName === 'custom_clue') continue;
+    const name = rawName;
     const scultaScript = sanitizeScultaScript(m.scultaScript || '');
     const parts = [];
     for (const p of (Array.isArray(m.parts) ? m.parts : []).slice(0, 16)) {
@@ -491,22 +493,33 @@ export function validateAndRepairStory(raw, seed = 7) {
       }
     }
     const shotProps = {};
-    const propXLim = effectivePlace === 'plane' ? 1.15 : 1.55;
+    const propXLim = effectivePlace === 'plane' ? 0.35 : 1.55;
+    const defaultPropAt = effectivePlace === 'plane' ? [0.22, 0, 0.8] : [1.05, 0, 0.8];
     const actorPts = Object.values(shotCast).map((c) => c.at || [0, 0]);
-    const requestedSingle = typeof s.prop === 'string' ? String(s.prop).toLowerCase().replace(/[^a-z0-9_]+/g, '_') : '';
-    const rawPropsObj = (s.props && typeof s.props === 'object') ? { ...s.props } : {};
+    const normalizePropKey = (k) => {
+      const cleaned = String(k || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '');
+      const stripped = cleaned.replace(/_(?:prop|model|item|object)$/i, '');
+      return BUILTIN_PROPS.includes(stripped) ? stripped : cleaned;
+    };
+    const requestedSingle = typeof s.prop === 'string' ? normalizePropKey(s.prop) : '';
+    const rawPropsObj = {};
+    for (const [k, v] of Object.entries((s.props && typeof s.props === 'object') ? s.props : {})) {
+      const nk = normalizePropKey(k);
+      if (nk && (!rawPropsObj[nk] || BUILTIN_PROPS.includes(nk))) rawPropsObj[nk] = v;
+    }
     if (requestedSingle && validProp(requestedSingle) && !rawPropsObj[requestedSingle]) {
-      rawPropsObj[requestedSingle] = { at: [1.05, 0, 0.8], hold: true, show: true };
+      rawPropsObj[requestedSingle] = { at: defaultPropAt.slice(), hold: true, show: true };
     }
     for (const [pName, pSpec] of Object.entries(rawPropsObj)) {
-      const cleanProp = String(pName).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+      const cleanProp = normalizePropKey(pName);
       if (!validProp(cleanProp) || !pSpec || typeof pSpec !== 'object') continue;
-      let at = vec3(pSpec.at, [1.05, 0, 0.8]);
+      let at = vec3(pSpec.at, defaultPropAt);
       at[0] = clamp(at[0], -propXLim, propXLim);
       // Prevent props from spawning directly inside a standing character while keeping them inside narrow 9:16 frame.
       for (const [ax, az] of actorPts) {
         if (Math.hypot(at[0] - ax, at[2] - az) < 1.1 && at[1] < 2.2) {
-          at = [clamp(ax + (at[0] >= ax ? 1.05 : -1.05), -propXLim, propXLim), at[1], clamp(az - 0.75, -3.5, 2.5)];
+          const offset = effectivePlace === 'plane' ? 0.32 : 1.05;
+          at = [clamp(ax + (at[0] >= ax ? offset : -offset), -propXLim, propXLim), at[1], clamp(az - 0.75, -3.5, 2.5)];
         }
       }
       shotProps[cleanProp] = {
@@ -551,7 +564,8 @@ export function validateAndRepairStory(raw, seed = 7) {
     for (const [re, pName, hold] of SPOKEN_PROPS) {
       if (Object.keys(shotProps).length >= 2) break;
       if (!shotProps[pName] && re.test(line)) {
-        shotProps[pName] = { at: Object.keys(shotProps).length ? [-1.05, 0, 0.8] : [1.05, 0, 0.8], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
+        const altAt = Object.keys(shotProps).length ? [-defaultPropAt[0], 0, 0.8] : defaultPropAt.slice();
+        shotProps[pName] = { at: altAt, scale: 1, show: true, ...(hold ? { hold: true } : {}) };
       }
     }
 

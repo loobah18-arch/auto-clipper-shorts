@@ -48,7 +48,7 @@ TASK:
 2. Rewrite ONLY lines that sound robotic, poetic, overly dramatic, grammatically broken, or factually inconsistent with the brief.
 3. Check across all lines so no two lines contradict each other (e.g., never say ransom/parachutes were recovered in one line and never found in the next).
 4. Keep the EXACT SAME number of lines (${lines.length}), each 6-12 plain conversational words, matching the ${povGender} narrator's voice.
-5. End the final line with a plain factual closing — NO cheesy tagline like "the sky kept the secret forever" or "the mystery still haunts fans".
+5. End the final line with a plain factual closing — NO cheesy tagline, poetic sign-off, or melodrama ("the sky kept the secret forever", "puzzling enthusiasts everywhere", "I still hear the rain...", "shadows swallowing...").
 6. Return ONLY JSON: {"lines": ["line 1", "line 2", ...]}
 
 DRAFT LINES:
@@ -70,6 +70,11 @@ const AI_WORD_REPLACEMENTS = [
   [/\b(?:the )?mystery (?:still )?haunts(?: every)?(?: [a-z]+)?(?: fans?)?\b/gi, 'the case is still unsolved'],
   [/\b(?:the )?cabin filled with tension\b/gi, 'everyone got nervous'],
   [/\brain poured into(?: the)? dark cabin\b/gi, 'rain blew inside the open door'],
+  [/\b(?:dark )?clouds swallowing (?:the )?open door\b/gi, 'heavy clouds outside the open door'],
+  [/\b(?:shadows?|darkness)\s+swallowing(?:\s+me)?\b/gi, 'darkness closing in'],
+  [/,?\s*\bpuzzling (?:[a-z]+ )?(?:enthusiasts|fans|experts)(?: everywhere)?\b/gi, ', and nobody solved it'],
+  [/\bI still hear the rain on (?:those|the) empty stairs(?: sometimes)?\b/gi, 'To this day, nobody knows what happened next'],
+  [/\bthe mystery stays open\b/gi, 'The case is still open'],
   [/^even after decades,?\s*/i, 'Decades later, '],
   [/\bnot just\s+([^,]+),\s*but\s+/gi, ''],
   [/\b(?:pivotal|crucial)\b/gi, 'key'],

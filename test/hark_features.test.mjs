@@ -156,7 +156,29 @@ test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0
   assert.equal(humanizeLine('That night, the sky kept the secret forever.'), 'That night, nobody knows where he went.');
   assert.equal(humanizeLine('Even after decades, the mystery haunts every aviation fan.'), 'Decades later, the case is still unsolved.');
   assert.equal(humanizeLine('Passengers panicked, cabin filled with tension.'), 'Passengers panicked, everyone got nervous.');
+  assert.equal(humanizeLine('The plane dropped lower, dark clouds swallowing the open door.'), 'The plane dropped lower, heavy clouds outside the open door.');
+  assert.equal(humanizeLine('The mystery stays open, puzzling flight enthusiasts everywhere.'), 'The case is still open, and nobody solved it.');
+  assert.equal(humanizeLine('I still hear the rain on those empty stairs sometimes.'), 'To this day, nobody knows what happened next.');
   const ed = buildHumanizerEditorPrompt(['Line one.', 'Line two.'], { caseFacts: '1971.', pov: 'stewardess', povGender: 'female' });
   assert.match(ed, /blader\/humanizer/);
   assert.match(ed, /\(female\)/);
+
+  const sanitized = validateAndRepairStory({
+    title: 'Flight 305',
+    env: { theme: 'plane', place: 'plane', groundMode: 'paving', lighting: 'morning' },
+    models: [{ name: 'note_prop', scultaScript: 'base=box(0.22,0.12,0.01)', parts: [] }],
+    shots: [
+      { line: 'On Flight 305, a passenger handed me a note.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' }, props: { note_prop: { at: [1.05, 0, 0.8], hold: true, show: true } } },
+      { line: 'Bills sat on the floor.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'wide', a: 'keeper' }, props: { money_stack: { at: [1.05, 0, 0.8], show: true } } },
+      { line: 'We landed in Seattle.', cast: { hero: { at: [0, 0] } }, cam: { type: 'close', a: 'hero' } },
+      { line: 'He grabbed the bag.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'medium', a: 'keeper' } },
+      { line: 'We flew south.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'He opened the rear door.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'over', a: 'keeper', b: 'hero' } },
+      { line: 'He jumped out.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'close', a: 'keeper' } },
+      { line: 'FBI agents searched the woods.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+    ],
+  });
+  assert.equal(sanitized.models.length, 0, 'drops note_prop duplicating built-in realistic note');
+  assert.ok(sanitized.shots[0].props.note && !sanitized.shots[0].props.note_prop, 'normalizes note_prop to realistic note');
+  assert.ok(Math.abs(sanitized.shots[1].props.money_stack.at[0]) <= 0.35, 'keeps plane floor props inside visible aisle');
 });

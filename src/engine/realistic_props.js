@@ -237,6 +237,7 @@ export function buildRealisticMoneyStack() {
     unit.rotation.y = ry;
     g.add(unit);
   }
+  g.userData.holdMode = 'paper';
   return g;
 }
 

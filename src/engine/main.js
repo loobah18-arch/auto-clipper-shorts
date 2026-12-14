@@ -537,8 +537,9 @@ function applyShot(shot, t, actors) {
         obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
         obj.rotation.set(0, (spk.yaw || 0) + Math.PI * 0.5, Math.sin(t * 2.4) * 0.04);
       } else if (hm === 'paper') {
-        // Note/folder/phone held cleanly readable at hand height without piercing blazer
+        // Note/folder/phone/cash held cleanly readable at lower-chest height without blocking face
         obj.position.x += Math.sin(spk.yaw || 0) * 0.14;
+        obj.position.y += 0.10;
         obj.position.z += Math.cos(spk.yaw || 0) * 0.14;
         obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
         obj.rotation.set(-0.18, (spk.yaw || 0) + 0.18, Math.sin(t * 3) * 0.03);
