@@ -111,7 +111,7 @@ window.studio = {
     // one-shot particle bursts (dust / confetti / shock rings), pixelfx-style
     // patterns rebuilt as deterministic 3D points: every particle is a pure
     // function of time, seeded per burst, so frames stay reproducible
-    S.bursts = collectBursts(timeline);
+    S.bursts = collectBursts(timeline, story);
     S.fxPos = new Float32Array(FX_MAX * 3).fill(-50);
     S.fxCol = new Float32Array(FX_MAX * 3);
     const fxGeo = new THREE.BufferGeometry();
@@ -178,7 +178,15 @@ window.studio = {
   frame(t, format = 'png') {
     const { tl, actors, scene, camera, renderer, captions } = S;
     const shot = shotAt(t);
-    const activeEnv = shot.env || S.story.env || {};
+    const baseEnv = S.story.env || {};
+    const shotEnv = shot.env || {};
+    const nextPlace = shotEnv.place || baseEnv.place || 'plaza';
+    const activeEnv = {
+      ...baseEnv,
+      ...shotEnv,
+      place: nextPlace,
+      groundMode: shotEnv.groundMode || (nextPlace === baseEnv.place ? (baseEnv.groundMode || 'paving') : 'paving'),
+    };
     const k = shotK(shot, t);
     const bScale = shot.buildingScale
       ? lerp(shot.buildingScale.from, shot.buildingScale.to, smooth(k))
@@ -242,15 +250,16 @@ const FX_TAU = Math.PI * 2;
 const hash01 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const CONFETTI_COLS = [[0.95, 0.29, 0.35], [1.0, 0.62, 0.16], [1.0, 0.88, 0.24], [0.35, 0.85, 0.29], [0.24, 0.78, 1.0], [0.49, 0.48, 1.0], [0.96, 0.33, 0.82]];
 
-function collectBursts(tl) {
+function collectBursts(tl, story = {}) {
   const out = [];
+  const seriousCase = Boolean(story.caseInfo) || story.mood === 'suspense' || story.mood === 'sneaky';
   for (const shot of tl.shots || []) {
     const names = Object.keys(shot.cast || {});
     const primary = shot.cast?.[shot.cam?.a] || shot.cast?.[names[0]];
     for (const p of Object.values(shot.props || {})) {
       if (p.fall && p.at) out.push({ type: 'dust', t0: shot.start + shot.duration * 0.72, x: p.at[0], y: Math.max(0.12, (p.at[1] || 0) + 0.1), z: p.at[2] });
     }
-    if (/\b(glow|pulse|flash|magic|power|revers|portal|blast|light)\b/i.test(shot.line || '') && primary) {
+    if (!seriousCase && /\b(glow|pulse|flash|magic|power|revers|portal|blast|light)\b/i.test(shot.line || '') && primary) {
       const to = primary.to || primary.at || [0, 0];
       out.push({ type: 'beam', t0: shot.start + 0.12, x: to[0], y: (primary.y0 || 0) + 0.1, z: to[1], col: '#60a5fa' });
       out.push({ type: 'confetti', t0: shot.start + 0.15, x: to[0], y: (primary.y0 || 0) + 1.8, z: to[1] });
@@ -262,7 +271,7 @@ function collectBursts(tl) {
         out.push({ type: 'dust', t0: shot.start + shot.duration * 0.2, x: s.from[0], y: 0.08, z: s.from[1] });
         out.push({ type: 'dust', t0: shot.start + shot.duration * 0.65, x: to[0], y: 0.08, z: to[1] });
       }
-      if (s.anim === 'cheer' || s.anim === 'clap') out.push({ type: 'confetti', t0: shot.start + 0.2, x: to[0], y: (s.y0 || 0) + 2.1, z: to[1] });
+      if (!seriousCase && (s.anim === 'cheer' || s.anim === 'clap')) out.push({ type: 'confetti', t0: shot.start + 0.2, x: to[0], y: (s.y0 || 0) + 2.1, z: to[1] });
       if ((s.anim === 'cower' || s.anim === 'collapse') && shot.cam?.shake) out.push({ type: 'ring', t0: shot.start + shot.duration * 0.5, x: to[0], y: (s.y0 || 0) + 0.06, z: to[1] });
     }
   }
@@ -525,7 +534,9 @@ async function loadScultaCutawayImages(cutawaysMap = {}) {
           img.src = `data:image/png;base64,${b64}`;
         });
         out[name] = stripStudioWhiteBg(img);
-      } catch {}
+      } catch (err) {
+        console.warn(`[sculta] cutaway image failed for ${name}: ${err?.message || err}`);
+      }
     })
   );
   return out;
@@ -544,7 +555,9 @@ async function loadRealPhotoImages(realPhotos = {}) {
           img.src = meta.dataUrl;
         });
         out[id] = img;
-      } catch {}
+      } catch (err) {
+        console.warn(`[photos] image load failed for ${id}: ${err?.message || err}`);
+      }
     })
   );
   return out;

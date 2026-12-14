@@ -301,7 +301,7 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   room.add(box(2.8, 0.16, 1.4, '#8b5e3c', 4.2, 1.12, -4.4));
   room.add(rbox(1.5, 0.95, 0.12, '#1f2937', 4.2, 1.72, -4.8));
   room.add(box(1.32, 0.78, 0.05, '#38bdf8', 4.2, 1.72, -4.72, { material: winBlue }));
-  const poster = signTexture(['LEVEL UP'], { width: 512, height: 512, font: '92px Anton', bg: '#f59e0b', fg: '#1f2937' });
+  const poster = signTexture(['NOTES'], { width: 512, height: 512, font: '82px Anton', bg: '#334155', fg: '#e2e8f0' });
   room.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.1, 0.08), new THREE.MeshLambertMaterial({ map: poster })));
   room.children[room.children.length - 1].position.set(0.6, 3.4, -5.98);
   room.add(box(14, 0.35, 13, '#f3e7d3', 0, 6.8, -0.5)); // room ceiling

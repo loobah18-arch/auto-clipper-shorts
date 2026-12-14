@@ -73,9 +73,6 @@ function sanitizeModels(models) {
         { type: 'sphere', size: [0.22, 0.22, 0.22], at: [0, p0.at[1] + p0.size[1] + 0.18, 0], color: '#38bdf8', glow: true }
       );
     }
-    if (scultaScript && !parts.length) {
-      parts.push({ type: 'box', size: [0.6, 0.6, 0.6], at: [0, 0.3, 0], color: '#f2b632', glow: false });
-    }
     if (parts.length || scultaScript) {
       out.push({ name, ...(scultaScript ? { scultaScript } : {}), parts });
     }
@@ -160,7 +157,7 @@ function pickLiveAnim(face, idx) {
 
 function separateActors(shotCast, primary = 'hero', place = '') {
   const keys = Object.keys(shotCast);
-  const xLim = place === 'plane' ? 1.35 : 4.8;
+  const xLim = place === 'plane' ? 0.92 : 4.2;
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const a = shotCast[keys[i]];
@@ -174,12 +171,12 @@ function separateActors(shotCast, primary = 'hero', place = '') {
         const secondary = keys[i] === primary ? b : a;
         const other = secondary === b ? a : b;
         if (place === 'plane') {
-          secondary.at[0] = clamp(other.at[0] >= 0 ? -0.95 : 0.95, -xLim, xLim);
-          secondary.at[1] = clamp(other.at[1] - 2.3, -4.4, 3.6);
+          secondary.at[0] = clamp(other.at[0] >= 0 ? -0.82 : 0.82, -xLim, xLim);
+          secondary.at[1] = clamp(other.at[1] - 2.6, -4.6, 3.6);
         } else {
           const dirX = secondary.at[0] >= other.at[0] ? 1 : -1;
-          secondary.at[0] = clamp(other.at[0] + dirX * 2.1, -xLim, xLim);
-          secondary.at[1] = clamp(Math.min(secondary.at[1], other.at[1] - 0.5), -3.8, 3.8);
+          secondary.at[0] = clamp(other.at[0] + dirX * 2.0, -xLim, xLim);
+          secondary.at[1] = clamp(Math.min(secondary.at[1], other.at[1] - 0.6), -3.8, 3.8);
         }
       }
     }
@@ -251,10 +248,13 @@ export function validateAndRepairStory(raw, seed = 7) {
     start[n] = vec2(raw.start?.[n], defaultSpots[n] || [(idx - 1) * 1.8, 1.4]);
   });
 
+  const rawLighting = VALID_LIGHTING.includes(raw.env?.lighting) ? raw.env.lighting : 'morning';
+  const rawGround = VALID_GROUND.includes(raw.env?.groundMode) ? raw.env.groundMode : 'paving';
   const env = {
     theme: VALID_THEMES.includes(raw.env?.theme) ? raw.env.theme : 'plaza',
-    lighting: VALID_LIGHTING.includes(raw.env?.lighting) ? raw.env.lighting : 'morning',
-    groundMode: VALID_GROUND.includes(raw.env?.groundMode) ? raw.env.groundMode : 'paving',
+    lighting: rawLighting,
+    // Never default real-world ground to floating black "void" outside explicit space scenes
+    groundMode: rawGround === 'void' && rawLighting !== 'space' ? 'paving' : rawGround,
     place: VALID_PLACES.includes(raw.env?.place) ? raw.env.place : 'city',
     ...(VALID_PALETTES.includes(raw.env?.palette) ? { palette: raw.env.palette } : {}),
     ...(raw.env?.buildingScale !== undefined ? { buildingScale: clamp(raw.env.buildingScale, 0.1, 2.5) } : {}),
@@ -283,6 +283,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\b(?:aviacionavion|july 2016)\s*/gi, '')
       .replace(/\b(?:b-fbi|b fbi)\b/gi, 'FBI')
       .replace(/\b[a-z]{4,}map\b/gi, (m) => (/^(?:road|mind|heat|site|home|star|sub|re)map$/i.test(m) ? m : 'map'))
+      .replace(/\b(the|a|an)\s+(\w+)[,;\s]+\1\s+\2\b/gi, '$1 $2')
       .replace(/\s{2,}/g, ' ')
       .replace(/\s+([.,!?])/g, '$1')
       .trim();
@@ -393,8 +394,8 @@ export function validateAndRepairStory(raw, seed = 7) {
     const SCENE_MATCHERS = [
       [/\b(water|ocean|bay|waves|raft|paddled|swam|river)\b/i, 'park', 'water'],
       [/\b(woods|forest|trees|cabin|lighthouse|mountain|snow|camp)\b/i, 'cabin'],
-      [/\b(plane|flight|boeing|727|jet|aircraft|airliner|stewardess|cockpit|airstairs|parachute)\b/i, 'plane'],
-      [/\b(museum|gallery|paintings?|vermeer|rembrandt|degas|empty frames?|louvre)\b/i, 'museum'],
+      [/\b(plane|flight|boeing|727|jet|aircraft|airliner|stewardess|cockpit|airstairs?|parachutes?)\b/i, 'plane'],
+      [/\b(museum|gallery|paintings?|vermeer|rembrandt|degas|empty frames?|louvre|statues?)\b/i, 'museum'],
       [/\b(vault|safe deposit|bank vault|strongroom|gold bars)\b/i, 'vault'],
       [/\b(prison|cellblock|cell vent|inmate|bunk|dummy head|alcatraz|jail)\b/i, 'prison'],
       [/\b(courtroom|judge|trial|jury|verdict|gavel)\b/i, 'courtroom'],
@@ -441,16 +442,24 @@ export function validateAndRepairStory(raw, seed = 7) {
       cam.side = -1 * (cam.side || 24);
     }
 
+    const effectivePlace = shotPlace || env.place;
+    for (const cSpec of Object.values(shotCast)) {
+      if (cSpec.anim === 'sit' && ['room', 'plane', 'precinct', 'vault', 'museum', 'courtroom'].includes(effectivePlace)) {
+        cSpec.anim = 'point';
+      }
+    }
     const shotProps = {};
+    const propXLim = effectivePlace === 'plane' ? 1.15 : 1.55;
     const actorPts = Object.values(shotCast).map((c) => c.at || [0, 0]);
     for (const [pName, pSpec] of Object.entries(s.props || {})) {
       const cleanProp = String(pName).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
       if (!validProp(cleanProp) || !pSpec || typeof pSpec !== 'object') continue;
-      let at = vec3(pSpec.at, [2.1, 0, 1.5]);
-      // Prevent props from spawning directly inside a standing character.
+      let at = vec3(pSpec.at, [1.05, 0, 0.8]);
+      at[0] = clamp(at[0], -propXLim, propXLim);
+      // Prevent props from spawning directly inside a standing character while keeping them inside narrow 9:16 frame.
       for (const [ax, az] of actorPts) {
-        if (Math.hypot(at[0] - ax, at[2] - az) < 1.5 && at[1] < 2.2) {
-          at = [clamp(ax + (at[0] >= ax ? 2.1 : -2.1), -5, 5), at[1], at[2]];
+        if (Math.hypot(at[0] - ax, at[2] - az) < 1.1 && at[1] < 2.2) {
+          at = [clamp(ax + (at[0] >= ax ? 1.05 : -1.05), -propXLim, propXLim), at[1], clamp(az - 0.75, -3.5, 2.5)];
         }
       }
       shotProps[cleanProp] = {
@@ -495,7 +504,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     for (const [re, pName, hold] of SPOKEN_PROPS) {
       if (Object.keys(shotProps).length >= 2) break;
       if (!shotProps[pName] && re.test(line)) {
-        shotProps[pName] = { at: Object.keys(shotProps).length ? [-1.8, 0, 1.5] : [1.6, 0, 1.5], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
+        shotProps[pName] = { at: Object.keys(shotProps).length ? [-1.05, 0, 0.8] : [1.05, 0, 0.8], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
       }
     }
 
@@ -553,7 +562,7 @@ function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], availablePhotos
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
   const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
   const photoHint = availablePhotos.length
-    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (naturally mention 4-6 of these real places/objects/people in separate narration lines, 1 per shot, NEVER all in shot 1 or sprint/bound shots, and NEVER read upload dates or weird filenames out loud):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${p.caption}`).join('\n')}\n`
+    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (mention 4-6 of these subjects naturally in separate lines using plain English — never copy raw archive tags or codes word-for-word):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${String(p.caption || '').replace(/\b\d{4}\b/g, '').replace(/\s+/g, ' ').trim()}`).join('\n')}\n`
     : '';
 
   return `Direct a TIGHT 50-65 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
@@ -580,8 +589,8 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   },
   "models": [
     {
-      "name": "laser_cutter",
-      "scultaScript": "body = box(0.42,0.32,0.28,at=(0,0,0.14)) | bevel(\"all\",0.025) | mat(\"lc_steel\",color=(0.18,0.22,0.28),metallic=0.8,roughness=0.3)\ntip = cone(0.09,0.02,0.26,segs=16) | rot(-90,0,0) | move(0,0.28,0.14) | mat(\"lc_brass\",color=(0.92,0.72,0.20),metallic=0.9)\nbeam = cyl(0.02,0.45,axis=y,at=(0,0.52,0.14)) | mat(\"lc_glow\",color=(1,0.18,0.18),emissive=(1,0.1,0.1),emissive_strength=1.6)"
+      "name": "case_specific_prop",
+      "scultaScript": "base = box(0.45,0.34,0.24,at=(0,0,0.12)) | bevel(\"all\",0.025) | mat(\"p_body\",color=(0.22,0.28,0.36),metallic=0.35,roughness=0.55)\ndetail = cyl(0.08,0.36,axis=y,at=(0,0.08,0.22)) | mat(\"p_trim\",color=(0.86,0.68,0.24),metallic=0.8)\ncap = cone(0.09,0.02,0.16,segs=16) | rot(-90,0,0) | move(0,0.28,0.22) | mat(\"p_accent\",color=(0.82,0.20,0.20),roughness=0.4)"
     }
   ],
   "shots": [
@@ -617,7 +626,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
    - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" with AT LEAST 3 distinct connected parts and contrasting colors/materials (never a single flat box!; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent= or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
+3. Sculta 3D Custom Models & Props: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model you invent in at least 1 shot! Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06, never a paper-thin flat sheet!) and contrasting colors/materials (Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent= or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat) alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }
 
 export function extractJson(text) {

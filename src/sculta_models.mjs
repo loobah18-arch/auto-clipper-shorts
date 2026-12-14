@@ -388,7 +388,9 @@ function compileWithSession(session, name, script, { renderCutaway = false } = {
     const lint = session.lint();
     lintClean = Boolean(lint?.clean);
     warningCount = (lint?.findings || []).length;
-  } catch {}
+  } catch (err) {
+    console.warn(`[sculta] lint unavailable for ${name}: ${err?.message || err}`);
+  }
 
   let cutawayPng = '';
   if (renderCutaway) {
@@ -401,7 +403,9 @@ function compileWithSession(session, name, script, { renderCutaway = false } = {
         labels: false,
       });
       cutawayPng = Buffer.from(pngBytes).toString('base64');
-    } catch {}
+    } catch (err) {
+      console.warn(`[sculta] cutaway PNG render failed for ${name}: ${err?.message || err}`);
+    }
   }
 
   return {
@@ -432,9 +436,16 @@ export async function buildScultaBundleForStory(story = {}, { withCutaways = tru
     const customModelNames = new Set((story.models || []).map((m) => m?.name).filter(Boolean));
     const compileQueue = new Map();
 
-    // 1. Custom story-specific models (try AI Sculta-Pipe first, else convert parts -> beveled Sculta)
+    // 1. Custom story-specific models (skip unused inventions; try AI Sculta-Pipe first, else convert parts)
+    const usedProps = new Set();
+    for (const sh of story.shots || []) {
+      for (const [rawName, p] of Object.entries(sh.props || {})) {
+        if (p && p.show !== false) usedProps.add(rawName);
+      }
+    }
     for (const m of story.models || []) {
       if (!m || !m.name) continue;
+      if (usedProps.size && !usedProps.has(m.name)) continue;
       const aiScript = sanitizeScultaScript(m.scultaScript || '');
       const fallbackScript = partsToScultaScript(m);
       compileQueue.set(m.name, {
@@ -510,7 +521,9 @@ export async function buildScultaBundleForStory(story = {}, { withCutaways = tru
             lintStats.partsConverted++;
             console.warn(`[sculta] AI script repaired via parts fallback for ${name}: ${err.message}`);
             continue;
-          } catch {}
+          } catch (fbErr) {
+            console.warn(`[sculta] parts fallback also failed for ${name}: ${fbErr?.message || fbErr}`);
+          }
         }
         lintStats.skipped++;
         console.warn(`[sculta] skipped ${name}: ${err.message}`);

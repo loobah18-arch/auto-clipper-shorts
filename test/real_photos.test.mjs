@@ -122,3 +122,26 @@ test('matchPhotosToShots assigns exact-match ticket photo globally instead of st
   assert.equal(matched.has(4), false);
   assert.equal(matched.get(5)?.id, 'ticket');
 });
+
+test('cutaway sky_escape ignores flight attendant alone and real_photo avoids wrong case year', () => {
+  assert.equal(cleanPhotoCaption('File:Coopermap.png'), 'Cooper Map');
+  const story = {
+    caseInfo: { year: 1971 },
+    realPhotos: {
+      cash: { caption: 'Money stolen by D. B. Cooper', credit: 'Wikimedia Commons • Public domain', isMapOrDoc: false, photoYear: '1980' },
+      statue: { caption: 'Living statue of D. B. Cooper', credit: 'Wikimedia Commons • CC BY-SA 4.0', isMapOrDoc: false, photoYear: '' },
+    },
+    realPhotoByShot: { 2: 'cash', 4: 'statue' },
+  };
+  const shots = [
+    { index: 0, start: 0, line: 'In 1971 it happened.' },
+    { index: 1, start: 2, line: 'Everyone ignored it except me, the flight attendant.' },
+    { index: 2, start: 4, line: 'Bills were found in the sand.' },
+    { index: 3, start: 6, line: 'He vanished.' },
+    { index: 4, start: 8, line: 'A living statue stands outside.' },
+  ];
+  const cuts = selectCutawaysForTimeline(shots, story);
+  assert.equal(cuts.has(1), false);
+  assert.equal(cuts.get(2)?.photoYear, '1980');
+  assert.equal(cuts.get(4)?.photoYear, '');
+});

@@ -211,4 +211,21 @@ test('validateAndRepairStory preserves and sanitizes AI scultaScript models and 
 
   const cam = computeCamera({ type: 'pullback', a: 'hero', at: [12, 9, 14] }, { hero: { x: 0, z: 0, y0: 0, h: 2.9, yaw: 0 } }, 1, 0, 'room');
   assert.ok(cam.pos[0] <= 5.5 && cam.pos[1] <= 5.8 && cam.pos[2] <= 5.4, 'camera stays strictly inside room walls');
+
+  const planeCam = computeCamera({ type: 'orbit', a: 'hero', from: -65, to: 65 }, { hero: { x: 0, z: 0, y0: 0, h: 2.9, yaw: 0 } }, 0, 0, 'plane');
+  assert.ok(Math.abs(planeCam.pos[0]) <= 1.55, 'plane camera stays inside center aisle');
+
+  const auditChecks = validateAndRepairStory({
+    title: 'Audit Regression Test',
+    env: { place: 'plane', lighting: 'night', groundMode: 'void' },
+    shots: [
+      { line: 'In 1971 he left the Coopermap, the map.', place: 'vault', cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'sit' } } },
+      { line: 'The airstair model showed the door.', place: 'vault', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'sit' } } },
+      ...shots.slice(2),
+    ],
+  }, 19);
+  assert.equal(auditChecks.env.groundMode, 'paving', 'void ground blocked outside space');
+  assert.equal(auditChecks.shots[0].line, 'In 1971 he left the map.');
+  assert.equal(auditChecks.shots[0].cast.hero.anim, 'point', 'no floating sit inside plane/room');
+  assert.equal(auditChecks.shots[1].env?.place, 'plane', 'singular airstair routes to plane');
 });

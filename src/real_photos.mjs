@@ -64,6 +64,13 @@ function tokenize(text = '') {
   )];
 }
 
+const MAP_OR_DOC_RE = /\b(map|ticket|letter|note|cipher|sketch|poster|document|manifest|book|page|scrap|card|newspaper|composite|wanted|passport|check|log)\b/i;
+
+export function extractPhotoYear(text = '') {
+  const m = String(text || '').match(/\b(18\d{2}|19\d{2}|20[0-2]\d)\b/);
+  return m ? m[1] : '';
+}
+
 export function cleanPhotoCaption(fileTitle = '') {
   const base = String(fileTitle || '')
     .replace(/^File:/i, '')
@@ -72,6 +79,7 @@ export function cleanPhotoCaption(fileTitle = '') {
     .replace(/[_"]+/g, ' ')
     .replace(/\s*\(\d{6,}\)\s*/g, '')
     .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2}\s+/gi, '')
+    .replace(/\b([a-z]{4,})map\b/gi, (m, stem) => (/^(?:road|mind|heat|site|home|star|sub|re)$/i.test(stem) ? m : `${stem} Map`))
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/\s+/g, ' ')
@@ -115,6 +123,8 @@ function parseCommonsPages(pages = {}, existingTitles = new Set(), maxPhotos = 1
 
     existingTitles.add(rawTitle.toLowerCase());
     const isLead = Boolean(leadFile && rawTitle.toLowerCase().includes(leadFile.replace(/_/g, ' ')));
+    const photoYear = extractPhotoYear(caption) || extractPhotoYear(desc);
+    const isMapOrDoc = MAP_OR_DOC_RE.test(caption);
     out.push({
       id: `rp_${startIdx + out.length + 1}`,
       title: rawTitle,
@@ -125,6 +135,8 @@ function parseCommonsPages(pages = {}, existingTitles = new Set(), maxPhotos = 1
       width: w,
       height: h,
       isLead,
+      isMapOrDoc,
+      ...(photoYear ? { photoYear } : {}),
       titleKeywords: tokenize(caption),
       keywords: tokenize(`${caption} ${desc}`),
     });
@@ -187,7 +199,8 @@ export async function fetchCasePhotos(caseInfo = {}, { maxPhotos = 16, allowNetw
         photos.push(...filtered.slice(0, maxPhotos - photos.length));
       }
     }
-  } catch {
+  } catch (err) {
+    console.warn(`[photos] fetch warning for "${fallbackQuery}": ${err?.message || err}`);
     return photos;
   }
   return photos;
@@ -268,19 +281,28 @@ export async function downloadMatchedPhotos(shotPhotoMap = new Map(), { maxBytes
     if (!fetchedIds.has(photo.id)) {
       try {
         const res = await fetch(photo.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
-        if (!res.ok) continue;
+        if (!res.ok) {
+          console.warn(`[photos] skipped "${photo.caption}" (HTTP ${res.status})`);
+          continue;
+        }
         const mime = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
         if (!/^image\/(jpeg|png)$/i.test(mime)) continue;
         const buf = Buffer.from(await res.arrayBuffer());
-        if (!buf.length || buf.length > maxBytes) continue;
+        if (!buf.length || buf.length > maxBytes) {
+          console.warn(`[photos] skipped "${photo.caption}" (size ${buf.length} bytes)`);
+          continue;
+        }
         realPhotos[photo.id] = {
           dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
           caption: photo.caption,
           credit: photo.credit,
           title: photo.title,
+          isMapOrDoc: Boolean(photo.isMapOrDoc),
+          ...(photo.photoYear ? { photoYear: photo.photoYear } : {}),
         };
         fetchedIds.add(photo.id);
-      } catch {
+      } catch (err) {
+        console.warn(`[photos] download failed for "${photo.caption}": ${err?.message || err}`);
         continue;
       }
     }

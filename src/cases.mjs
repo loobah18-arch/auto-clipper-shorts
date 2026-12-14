@@ -218,7 +218,7 @@ export async function pickRealCase(seed = 7, { topic = '', stateFile, allowNetwo
     if (hit) {
       return {
         ...hit,
-        facts: wiki?.extract || hit.facts,
+        facts: wiki?.extract ? `${hit.facts} Verified Wikipedia summary: ${wiki.extract}` : hit.facts,
         mode: wiki ? 'real-case-live' : 'real-case-bank',
       };
     }

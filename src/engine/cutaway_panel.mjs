@@ -2,8 +2,8 @@
 
 const RUN_VERB_RE = /\b(ran|run|running|sprint|sprinted|sprinting|dash|dashed|rushed|bolted|fled|chased|chasing)\b/i;
 const BOUND_VERB_RE = /\b(bound|tied|cuffed|restrained|roped|shackled)\b/i;
-const LOCATION_MATCH_RE = /\b(boston|italy|seattle|london|alcatraz|san francisco|antwerp|germany|austria|mexico|washington|oregon|new york|jfk|paris|bay|airport|highway|flight|beach|island|tunnel|border)\b/gi;
-const SKY_RE = /\b(plane|flight|skyjacker|parachute|cockpit|stewardess|runway|airstairs|skies|jumped out)\b/i;
+const LOCATION_MATCH_RE = /\b(boston|italy|seattle|london|alcatraz|san francisco|antwerp|germany|austria|mexico|washington|oregon|new york|jfk|paris|bay|airport|highway|beach|island|tunnel|border)\b/gi;
+const SKY_RE = /\b(skyjacker|parachutes?|cockpit|runway|airstairs?|rear stairs|jumped out|boeing|727)\b/i;
 const PRISON_DIG_RE = /\b(alcatraz|cellblock|sharpened spoon|concrete vent|dummy head|raincoats|paddled|utility shaft)\b/i;
 const BADGE_TORN_RE = /\b(badge|uniform|torn piece|disguised as|fake cops|disturbance call)\b/i;
 const WATCH_CLUE_RE = /\b(watch|wristwatch|pocket watch|midnight|clock)\b/i;
@@ -55,6 +55,8 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
         photoId: rpId,
         caption: rpMeta.caption || 'ARCHIVE PHOTO',
         credit: rpMeta.credit || 'Wikimedia Commons',
+        isMapOrDoc: Boolean(rpMeta.isMapOrDoc),
+        photoYear: rpMeta.photoYear || '',
         label: String(sh.env?.place || story.env?.place || 'ARCHIVE').toUpperCase(),
         line,
       });
@@ -67,12 +69,14 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
     const customProp = propNames.find((n) => customNames.has(n));
 
     let kind = '';
-    if (propNames.includes('cctv') && !used.has('cctv_feed')) {
+    const placeNow = String(sh.env?.place || story.env?.place || '').toLowerCase();
+    if (propNames.includes('cctv') && !used.has('cctv_feed') && (CCTV_RE.test(line) || !['plane', 'room'].includes(placeNow))) {
       kind = 'cctv_feed';
     } else if (customProp && !used.has('evidence_3d')) {
       kind = 'evidence_3d';
     } else {
       for (const [candidate, re] of RULES) {
+        if (candidate === 'cctv_feed' && ['plane', 'room'].includes(placeNow) && !/\b(surveillance|security tape|alarm tape)\b/i.test(line)) continue;
         if (!used.has(candidate) && re.test(line)) {
           kind = candidate;
           break;
@@ -153,22 +157,37 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     const innerX = boxX + pad, innerY = boxY + headerH;
     const innerW = boxW - pad * 2, innerH = boxH - headerH - pad;
 
-    // Archival header pill sits above the photo so it NEVER covers faces or FBI poster titles
+    // Archival header pill sits above the photo so it NEVER covers faces or FBI poster titles.
+    // Only stamp a year when the photo itself has a verified historical year (avoid stamping case year on later photos).
     ctx.fillStyle = '#fde047';
     ctx.font = `700 ${Math.round(11.5 * unit)}px monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`ARCHIVE PHOTO • ${year}`, boxX + 14 * unit, boxY + headerH * 0.52);
+    const headerLabel = cutaway.photoYear ? `ARCHIVE PHOTO • ${cutaway.photoYear}` : 'ARCHIVE PHOTO';
+    ctx.fillText(headerLabel, boxX + 14 * unit, boxY + headerH * 0.52);
 
     ctx.save();
     ctx.beginPath(); ctx.roundRect(innerX, innerY, innerW, innerH, 9 * unit); ctx.clip();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
 
     const iw = realImg.naturalWidth || realImg.width || innerW;
     const ih = realImg.naturalHeight || realImg.height || innerH;
-    const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.0 + zoomP * 0.085);
-    const dw = iw * coverScale, dh = ih * coverScale;
-    const driftX = (zoomP - 0.5) * 14 * unit;
-    ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5 + driftX, innerY + (innerH - dh) * 0.5, dw, dh);
+    // Use full-frame fit (contain) for maps, tickets, sketches, and documents so edges/labels never get cropped.
+    const ratio = iw / Math.max(1, ih);
+    const useContain = Boolean(cutaway.isMapOrDoc) || ratio > 1.75 || ratio < 0.72;
+    if (useContain) {
+      const capBand = 48 * unit;
+      const fitH = Math.max(80, innerH - capBand);
+      const fitScale = Math.min(innerW / Math.max(1, iw), fitH / Math.max(1, ih)) * (1.0 + zoomP * 0.03);
+      const dw = iw * fitScale, dh = ih * fitScale;
+      ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5, innerY + (fitH - dh) * 0.5, dw, dh);
+    } else {
+      const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.0 + zoomP * 0.085);
+      const dw = iw * coverScale, dh = ih * coverScale;
+      const driftX = (zoomP - 0.5) * 14 * unit;
+      ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5 + driftX, innerY + (innerH - dh) * 0.5, dw, dh);
+    }
 
     // Subtle bottom readability gradient inside the photo frame (adapts to 1-2 line caption)
     ctx.font = `800 ${Math.round(13.5 * unit)}px system-ui, sans-serif`;
@@ -368,19 +387,8 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     ctx.fillStyle = '#38bdf8'; ctx.font = `700 ${Math.round(14 * unit)}px monospace`; ctx.textAlign = 'center';
     ctx.fillText('FORENSICS TRACE MATCH', cx, boxY + 28 * unit);
   } else {
-    ctx.fillStyle = 'rgba(18, 16, 29, 0.94)';
-    ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 14 * unit); ctx.fill();
-    ctx.strokeStyle = '#d4a72c'; ctx.lineWidth = 3 * unit; ctx.stroke();
-    ctx.fillStyle = '#334155'; ctx.fillRect(cx - 56 * unit, boxY + boxH * 0.58, 112 * unit, boxH * 0.26);
-    ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 2.5 * unit;
-    ctx.beginPath();
-    ctx.moveTo(cx - 48 * unit, boxY + boxH * 0.58); ctx.lineTo(cx - 48 * unit, boxY + boxH * 0.34);
-    ctx.lineTo(cx - 16 * unit, boxY + boxH * 0.46); ctx.lineTo(cx + 18 * unit, boxY + boxH * 0.30);
-    ctx.lineTo(cx + 48 * unit, boxY + boxH * 0.58); ctx.stroke();
-    ctx.fillStyle = '#fca5a5'; ctx.font = `700 ${Math.round(14 * unit)}px monospace`; ctx.textAlign = 'center';
-    ctx.fillText(`CASE EVIDENCE • ${cutaway.label}`, cx, boxY + 28 * unit);
-    ctx.fillStyle = '#fde047'; ctx.font = `800 ${Math.round(20 * unit)}px system-ui, sans-serif`;
-    ctx.fillText('MISSING / STOLEN', cx, boxY + boxH - 24 * unit);
+    ctx.restore();
+    return;
   }
   ctx.restore();
 }
