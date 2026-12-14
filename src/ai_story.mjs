@@ -550,7 +550,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / False Lead / Escalation): Suspect ("keeper") pulls off the real scheme while witnesses/detectives search with flashlights, evidence files, CCTV, police cars, or magnifying glasses.
    - Shots 15-20 (Real Clue, Twist & Aftermath): Show the real historical clue or outcome accurately (solved catch or chilling unsolved ending!).
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" (Z-up, newline separated, unique mat("name",...) per part, primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat; NEVER call pivot()) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
+3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" with AT LEAST 3 distinct connected parts and contrasting colors/materials (never a single flat box!; Z-up, newline separated, unique mat("name",...) per part, primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat; NEVER call pivot()) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }
 
 export function extractJson(text) {
@@ -738,7 +738,12 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
       if (!VALID_MOODS.includes(parsed.mood)) story.mood = caseInfo.mood || 'suspense';
       story.aiProvider = provider;
       story.trend = caseInfo.title;
-      story.caseInfo = { title: caseInfo.title, year: caseInfo.year, pov: caseInfo.pov };
+      story.caseInfo = {
+        title: caseInfo.title,
+        year: caseInfo.year,
+        pov: caseInfo.pov,
+        ...(caseInfo.wikiTitle ? { wikiTitle: caseInfo.wikiTitle } : {}),
+      };
       saveStoryHistory(stateFile, { title: story.title, trend: story.trend, via: provider, seed });
       return story;
     } catch (err) {

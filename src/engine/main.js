@@ -150,6 +150,11 @@ window.studio = {
       S.hud.setScultaImages(scultaImgs);
     }
 
+    if (story.realPhotos && Object.keys(story.realPhotos).length) {
+      const realImgs = await loadRealPhotoImages(story.realPhotos);
+      S.hud.setRealPhotoImages(realImgs);
+    }
+
     if (story.scultaAssets && Object.keys(story.scultaAssets).length) {
       await loadScultaProps(S.town, story.scultaAssets);
     }
@@ -393,8 +398,14 @@ function applyShot(shot, t, actors) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);
       obj.position.copy(hp);
-      obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.65, p.scale ?? 0.65, smooth(k)));
-      obj.rotation.set(0, spk.yaw || 0, Math.sin(t * 5) * 0.12);
+      if (name === 'flashlight') {
+        obj.position.y -= 0.06;
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.52, p.scale ?? 0.52, smooth(k)));
+        obj.rotation.set(-0.35, spk.yaw || 0, Math.sin(t * 4) * 0.08);
+      } else {
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.65, p.scale ?? 0.65, smooth(k)));
+        obj.rotation.set(0, spk.yaw || 0, Math.sin(t * 5) * 0.12);
+      }
     } else {
       const tt = p.fall ? k * k : smooth(k);
       obj.position.set(
@@ -436,6 +447,56 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
+function stripStudioWhiteBg(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return img;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const id = ctx.getImageData(0, 0, w, h);
+  const d = id.data;
+  const idx = (x, y) => (y * w + x) * 4;
+  const isBg = (p) => {
+    const r = d[p], g = d[p + 1], b = d[p + 2], a = d[p + 3];
+    if (a < 20) return true;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    return mx > 212 && mx - mn < 20;
+  };
+  // Only strip if image corners are actually a flat bright studio backdrop
+  if (!isBg(idx(2, 2)) && !isBg(idx(w - 3, 2))) return img;
+  // Clear tiny corner "ISO" label region first on bright studio backdrops
+  const lw = Math.round(w * 0.22), lh = Math.round(h * 0.11);
+  for (let y = 0; y < lh; y++) {
+    for (let x = 0; x < lw; x++) d[idx(x, y) + 3] = 0;
+  }
+  // Flood-fill neutral bright studio background from outer borders inward
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  const push = (x, y) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const pos = y * w + x;
+    if (seen[pos]) return;
+    const p = pos * 4;
+    if (!isBg(p)) return;
+    seen[pos] = 1;
+    stack.push(pos);
+  };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (stack.length) {
+    const pos = stack.pop();
+    d[pos * 4 + 3] = 0;
+    const x = pos % w;
+    const y = (pos - x) / w;
+    push(x - 1, y); push(x + 1, y); push(x, y - 1); push(x, y + 1);
+  }
+  ctx.putImageData(id, 0, 0);
+  return c;
+}
+
 async function loadScultaCutawayImages(cutawaysMap = {}) {
   const out = {};
   await Promise.all(
@@ -448,7 +509,26 @@ async function loadScultaCutawayImages(cutawaysMap = {}) {
           img.onerror = reject;
           img.src = `data:image/png;base64,${b64}`;
         });
-        out[name] = img;
+        out[name] = stripStudioWhiteBg(img);
+      } catch {}
+    })
+  );
+  return out;
+}
+
+async function loadRealPhotoImages(realPhotos = {}) {
+  const out = {};
+  await Promise.all(
+    Object.entries(realPhotos).map(async ([id, meta]) => {
+      if (!meta?.dataUrl) return;
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = meta.dataUrl;
+        });
+        out[id] = img;
       } catch {}
     })
   );

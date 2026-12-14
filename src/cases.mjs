@@ -228,6 +228,7 @@ export async function pickRealCase(seed = 7, { topic = '', stateFile, allowNetwo
       pov: 'firsthand witness or lead detective',
       world: 'precinct',
       mood: 'suspense',
+      ...(wiki?.title ? { wikiTitle: wiki.title.replace(/ /g, '_') } : {}),
       facts: wiki?.extract || `Investigate the real-world criminal case / mystery: ${clean}. Focus on verified clues, timeline, and twist without graphic violence.`,
       mode: wiki ? 'real-case-live' : 'real-case-custom',
     };

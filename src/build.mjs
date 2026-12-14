@@ -9,6 +9,7 @@ import { mixAudio } from './mux.mjs';
 import { makeSfx } from './sfx.mjs';
 import { generateStoryAsync } from './ai_story.mjs';
 import { buildScultaBundleForStory } from './sculta_models.mjs';
+import { fetchCasePhotos, matchPhotosToShots, downloadMatchedPhotos } from './real_photos.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -95,6 +96,19 @@ if (still !== undefined) {
   });
   console.log(`\nstill -> ${path.relative(ROOT, png)}`);
   process.exit(0);
+}
+
+log('fetching real-life case photos');
+const candidatePhotos = await fetchCasePhotos(story.caseInfo || {}, { maxPhotos: 12, allowNetwork: true });
+const matchedPhotos = matchPhotosToShots(timeline.shots, candidatePhotos);
+const { realPhotos, realPhotoByShot } = await downloadMatchedPhotos(matchedPhotos);
+story.realPhotos = realPhotos;
+story.realPhotoByShot = realPhotoByShot;
+const rpCount = Object.keys(realPhotos).length;
+if (rpCount > 0) {
+  log(`[photos] embedded ${rpCount} open-license photo(s) across ${Object.keys(realPhotoByShot).length} matching shot(s): ${Object.values(realPhotos).map((p) => p.caption).join(' | ')}`);
+} else {
+  log(`[photos] 0 matching real photos (${candidatePhotos.length} candidates checked)`);
 }
 
 log('compiling sculta 3d assets');

@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isOpenLicense, cleanPhotoCaption, matchPhotosToShots, scorePhotoForLine } from '../src/real_photos.mjs';
+import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
+
+function makeMockCtx() {
+  const grad = { addColorStop() {} };
+  const noop = () => {};
+  return new Proxy({
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    font: '16px sans-serif',
+    textAlign: 'left',
+    createLinearGradient: () => grad,
+    createRadialGradient: () => grad,
+  }, {
+    get(target, prop) { return prop in target ? target[prop] : noop; },
+  });
+}
+
+test('isOpenLicense strictly allows open licenses and blocks restricted ones', () => {
+  assert.equal(isOpenLicense('Public domain'), true);
+  assert.equal(isOpenLicense('CC0'), true);
+  assert.equal(isOpenLicense('CC BY-SA 4.0'), true);
+  assert.equal(isOpenLicense('CC BY 3.0'), true);
+  assert.equal(isOpenLicense('Fair use'), false);
+  assert.equal(isOpenLicense('CC BY-NC 4.0'), false);
+  assert.equal(isOpenLicense('CC BY-ND 2.0'), false);
+  assert.equal(isOpenLicense('All rights reserved'), false);
+  assert.equal(isOpenLicense(''), false);
+});
+
+test('cleanPhotoCaption cleans Wikimedia filenames cleanly', () => {
+  assert.equal(
+    cleanPhotoCaption('File:Empty_Frames_at_Isabella_Stewart_Gardner_Museum_(cropped).jpg'),
+    'Empty Frames at Isabella Stewart Gardner Museum'
+  );
+});
+
+test('matchPhotosToShots shows real photos only on matching non-sprint non-bound narration lines', () => {
+  const photos = [
+    {
+      id: 'rp_1',
+      caption: 'Empty Frames at Isabella Stewart Gardner Museum',
+      credit: 'Wikimedia Commons • Public Domain',
+      keywords: ['empty', 'frames', 'isabella', 'gardner', 'museum', 'displayed'],
+    },
+    {
+      id: 'rp_2',
+      caption: 'Rembrandt Storm on the Sea of Galilee',
+      credit: 'Wikimedia Commons • Public Domain',
+      keywords: ['rembrandt', 'storm', 'galilee', 'painting', 'canvas'],
+    },
+  ];
+
+  const shots = [
+    { index: 0, start: 0, line: 'In 1990 fake cops walked into the empty museum frames.' }, // opening hook skipped
+    { index: 1, start: 2, line: 'I grabbed my cup of coffee and checked the clock.' }, // unrelated -> no photo
+    { index: 2, start: 4, line: 'I ran straight past the empty frames in the hall.' }, // sprint -> no photo
+    { index: 3, start: 6, line: 'They bound my wrists near the Rembrandt painting.' }, // bound -> no photo
+    { index: 4, start: 8, line: 'Only empty frames still hung on the gallery wall.' }, // matches rp_1!
+    { index: 5, start: 10, line: 'The Rembrandt masterpiece was gone for good.' }, // spacing gap (1) -> skipped
+    { index: 6, start: 12, line: 'Police searched for the missing Rembrandt canvas.' }, // matches rp_2!
+  ];
+
+  assert.ok(scorePhotoForLine(shots[4].line, photos[0]) >= 5);
+  const matched = matchPhotosToShots(shots, photos);
+  assert.equal(matched.has(0), false);
+  assert.equal(matched.has(1), false);
+  assert.equal(matched.has(2), false);
+  assert.equal(matched.has(3), false);
+  assert.equal(matched.get(4)?.id, 'rp_1');
+  assert.equal(matched.has(5), false);
+  assert.equal(matched.get(6)?.id, 'rp_2');
+});
+
+test('selectCutawaysForTimeline prefers real_photo over drawn/Sculta cutaways and renders cleanly', () => {
+  const story = {
+    caseInfo: { year: 1990 },
+    realPhotos: {
+      rp_1: { caption: 'Empty Frames', credit: 'Wikimedia Commons • Public Domain' },
+    },
+    realPhotoByShot: { 2: 'rp_1' },
+  };
+  const shots = [
+    { index: 0, start: 0, line: 'In 1990 it started.' },
+    { index: 2, start: 4, line: 'The badge sat beneath empty frames.' },
+  ];
+  const cuts = selectCutawaysForTimeline(shots, story);
+  assert.equal(cuts.get(2)?.kind, 'real_photo');
+  assert.equal(cuts.get(2)?.photoId, 'rp_1');
+
+  const ctx = makeMockCtx();
+  drawCutawayPanel(ctx, 540, 960, cuts.get(2), { start: 4, duration: 2.5 }, story, 5.0, {}, { rp_1: { width: 800, height: 600 } });
+});

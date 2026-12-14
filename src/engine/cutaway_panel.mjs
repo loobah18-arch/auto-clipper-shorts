@@ -42,9 +42,27 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i];
     const idx = sh.index ?? i;
-    if (idx < 1 || idx - lastCutIdx < 2) continue;
+    if (idx < 1) continue;
     const line = String(sh.line || '');
     if (RUN_VERB_RE.test(line) || BOUND_VERB_RE.test(line)) continue;
+
+    // 1. Real-life historical photo strictly matched to THIS spoken line takes priority over drawn/3D cards.
+    const rpId = story.realPhotoByShot?.[idx];
+    const rpMeta = rpId ? story.realPhotos?.[rpId] : null;
+    if (rpId && rpMeta) {
+      plan.set(idx, {
+        kind: 'real_photo',
+        photoId: rpId,
+        caption: rpMeta.caption || 'ARCHIVE PHOTO',
+        credit: rpMeta.credit || 'Wikimedia Commons',
+        label: String(sh.env?.place || story.env?.place || 'ARCHIVE').toUpperCase(),
+        line,
+      });
+      lastCutIdx = idx;
+      continue;
+    }
+
+    if (idx - lastCutIdx < 2) continue;
     const propNames = Object.entries(sh.props || {}).filter(([, p]) => p && p.show !== false).map(([n]) => n);
     const customProp = propNames.find((n) => customNames.has(n));
 
@@ -81,13 +99,15 @@ export function selectCutawaysForTimeline(shots = [], story = {}) {
   return plan;
 }
 
-export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, scultaImages = {}) {
+export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, scultaImages = {}, realPhotoImages = {}) {
   const age = Math.max(0, t - (shot.start || 0));
   const dur = Math.max(0.5, shot.duration || 2);
   const p = Math.min(1, age / Math.min(1.1, dur));
+  const zoomP = Math.min(1, age / dur);
   const unit = w / 540;
   const year = story.caseInfo?.year ? String(story.caseInfo.year) : 'CASE';
   const kind = cutaway.kind;
+  const realImg = kind === 'real_photo' && cutaway.photoId && realPhotoImages ? realPhotoImages[cutaway.photoId] : null;
   const scultaImg = cutaway.propKey && scultaImages ? scultaImages[cutaway.propKey] : null;
   const specimenKinds = new Set(['evidence_3d', 'badge_evidence', 'watch_clue', 'vault_case', 'forensics_scan', 'document_cipher', 'prison_dig']);
 
@@ -96,8 +116,59 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
   ctx.fillStyle = 'rgba(6, 9, 18, 0.56)';
   ctx.fillRect(0, 0, w, h);
 
-  const boxX = w * 0.09, boxY = h * 0.16, boxW = w * 0.82, boxH = h * 0.44;
+  const boxX = w * 0.08, boxY = h * 0.14, boxW = w * 0.84, boxH = h * 0.49;
   const cx = boxX + boxW * 0.5, cy = boxY + boxH * 0.52;
+
+  if (realImg) {
+    // Framed archival real-life evidence photograph with smooth Ken Burns zoom
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.96)';
+    ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 14 * unit); ctx.fill();
+    ctx.strokeStyle = '#d4a72c'; ctx.lineWidth = 3 * unit; ctx.stroke();
+
+    const pad = 10 * unit;
+    const innerX = boxX + pad, innerY = boxY + pad;
+    const innerW = boxW - pad * 2, innerH = boxH - pad * 2;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(innerX, innerY, innerW, innerH, 9 * unit); ctx.clip();
+
+    const iw = realImg.naturalWidth || realImg.width || innerW;
+    const ih = realImg.naturalHeight || realImg.height || innerH;
+    const coverScale = Math.max(innerW / Math.max(1, iw), innerH / Math.max(1, ih)) * (1.0 + zoomP * 0.085);
+    const dw = iw * coverScale, dh = ih * coverScale;
+    const driftX = (zoomP - 0.5) * 14 * unit;
+    ctx.drawImage(realImg, innerX + (innerW - dw) * 0.5 + driftX, innerY + (innerH - dh) * 0.5, dw, dh);
+
+    // Subtle bottom readability gradient inside the photo frame
+    const grad = ctx.createLinearGradient(0, innerY + innerH * 0.62, 0, innerY + innerH);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(5,8,16,0.88)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(innerX, innerY + innerH * 0.62, innerW, innerH * 0.38);
+
+    // Top archival badge
+    const badgeW = 190 * unit, badgeH = 26 * unit;
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.80)';
+    ctx.beginPath(); ctx.roundRect(innerX + 10 * unit, innerY + 10 * unit, badgeW, badgeH, 6 * unit); ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.font = `700 ${Math.round(11.5 * unit)}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`ARCHIVE PHOTO • ${year}`, innerX + 20 * unit, innerY + 23 * unit);
+
+    // Bottom caption + open-license source credit
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(14.5 * unit)}px system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(String(cutaway.caption || '').slice(0, 44), innerX + 14 * unit, innerY + innerH - 26 * unit);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `600 ${Math.round(10.5 * unit)}px monospace`;
+    ctx.fillText(String(cutaway.credit || 'Wikimedia Commons').slice(0, 56), innerX + 14 * unit, innerY + innerH - 10 * unit);
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
 
   if (scultaImg && specimenKinds.has(kind)) {
     const TITLE_BY_KIND = {
