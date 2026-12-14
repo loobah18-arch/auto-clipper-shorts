@@ -422,21 +422,31 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   courtroom.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 0.12), new THREE.MeshLambertMaterial({ map: jSign })));
   courtroom.children[courtroom.children.length - 1].position.set(0, 4.4, -8.8);
 
-  // --- 15. AIRPLANE CABIN (aisle, seats, overhead bins, glowing windows, cockpit door) ---
+  // --- 15. AIRPLANE CABIN (bright modern airline cabin with glowing ceiling strips, 2A/2B bins, white headrests) ---
   const plane = makeZone('plane');
-  addRoomShell(plane, '#1e3a5f', '#e2e8f0', '#f1f5f9', 10, 5.8, 16, -1.5);
-  plane.add(box(2.0, 0.12, 16, '#334155', 0, 0.06, -1.5)); // center aisle carpet
+  addRoomShell(plane, '#334155', '#e2e8f0', '#f8fafc', 10, 5.8, 16, -1.5);
+  plane.add(box(2.1, 0.08, 16, '#94a3b8', 0, 0.04, -1.5)); // bright center carpet runner
+  const stripMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#e0f2fe', emissiveIntensity: 1.5 });
+  const screenMat = new THREE.MeshLambertMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.7 });
+  for (const sx of [-1.45, 1.45]) {
+    plane.add(box(0.28, 0.08, 14, '#ffffff', sx, 5.55, -1.5, { material: stripMat }));
+  }
+  const seatTag = signTexture(['2A   2B   2C'], { width: 512, height: 110, font: '54px Arial', bg: '#1d4ed8', fg: '#ffffff' });
   for (const sx of [-3.1, 3.1]) {
-    plane.add(box(2.6, 0.55, 14, '#cbd5e1', sx, 5.0, -1.5)); // overhead luggage bins
+    plane.add(rbox(2.5, 0.72, 14, '#2563eb', sx, 4.95, -1.5)); // overhead blue bins
+    plane.add(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.34, 14), new THREE.MeshLambertMaterial({ map: seatTag })));
+    plane.children[plane.children.length - 1].position.set(sx < 0 ? -2.05 : 2.05, 4.65, -1.5);
     for (const sz of [-6.0, -3.6, -1.2, 1.2, 3.6]) {
-      plane.add(rbox(2.1, 0.9, 1.1, '#1d4ed8', sx, 0.55, sz)); // seat cushion
-      plane.add(rbox(2.1, 1.5, 0.35, '#1e40af', sx, 1.35, sz - 0.38)); // seatback
-      plane.add(rbox(0.55, 0.85, 0.14, '#38bdf8', sx < 0 ? -4.78 : 4.78, 2.85, sz, { material: winBlue })); // cabin window
+      plane.add(rbox(2.15, 0.86, 1.15, '#1d4ed8', sx, 0.52, sz)); // cushioned seat base
+      plane.add(rbox(2.1, 1.65, 0.34, '#2563eb', sx, 1.42, sz - 0.38)); // seatback
+      plane.add(rbox(1.5, 0.52, 0.38, '#f8fafc', sx, 1.98, sz - 0.36)); // white cloth headrest antimacassar
+      plane.add(box(0.85, 0.52, 0.05, '#38bdf8', sx, 1.55, sz - 0.19, { material: screenMat })); // seatback display
+      plane.add(rbox(0.62, 0.92, 0.14, '#bae6fd', sx < 0 ? -4.78 : 4.78, 2.85, sz, { material: winBlue })); // daylight cabin window
     }
   }
-  plane.add(box(2.0, 3.6, 0.18, '#475569', 0, 1.8, -9.25)); // cockpit door
-  const flightSign = signTexture(['COCKPIT'], { width: 512, height: 140, font: '64px Anton', bg: '#0f172a', fg: '#fde047' });
-  plane.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.72, 0.12), new THREE.MeshLambertMaterial({ map: flightSign })));
+  plane.add(box(2.0, 3.6, 0.18, '#64748b', 0, 1.8, -9.25)); // cockpit cabin door
+  const flightSign = signTexture(['FIRST CLASS'], { width: 512, height: 130, font: '58px Arial', bg: '#1e3a8a', fg: '#ffffff' });
+  plane.add(new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.65, 0.12), new THREE.MeshLambertMaterial({ map: flightSign })));
   plane.children[plane.children.length - 1].position.set(0, 4.3, -9.2);
 
   return {

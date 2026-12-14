@@ -1,383 +1,275 @@
 import * as THREE from 'three';
-import { canvasTexture, fabricTexture, addOutline, box, rbox, lerp, clamp } from './util.js';
+import { canvasTexture, fabricTexture, lerp, clamp } from './util.js';
 
-// Fast Lambert shading for CPU headless WebGL (SwiftShader / llvmpipe) — keeps outlines crisp at ~2x speed.
-const std = (c, opts = {}) => new THREE.MeshLambertMaterial({
+const smoothMat = (c, opts = {}) => new THREE.MeshLambertMaterial({
   color: opts.map ? 0xffffff : new THREE.Color(c),
   map: opts.map || null,
 });
 
-const SKIN_DEFAULT = '#f3c9a4';
+const SKIN_DEFAULT = '#f0c4a0';
 
-function drawFace(expr, blink = false, talk = 0) {
+// Stylized semi-realistic expressive facial features inspired by @herytstory character animation
+function drawStylizedFace(expr, skinHex = SKIN_DEFAULT, blink = false, talk = 0) {
   return canvasTexture(256, 256, (ctx, w) => {
-    ctx.clearRect(0, 0, w, w);
-    ctx.fillStyle = '#241a12';
-    ctx.strokeStyle = '#241a12';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const eye = (x, y, rx, ry) => {
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.fillStyle = skinHex;
+    ctx.fillRect(0, 0, w, w);
+
+    // Subtle soft cheek blush + nose shadow gradient
+    const blush = ctx.createRadialGradient(54, 152, 2, 54, 152, 26);
+    blush.addColorStop(0, 'rgba(235, 118, 112, 0.34)');
+    blush.addColorStop(1, 'rgba(235, 118, 112, 0)');
+    ctx.fillStyle = blush;
+    ctx.fillRect(20, 120, 70, 65);
+    const blushR = ctx.createRadialGradient(202, 152, 2, 202, 152, 26);
+    blushR.addColorStop(0, 'rgba(235, 118, 112, 0.34)');
+    blushR.addColorStop(1, 'rgba(235, 118, 112, 0)');
+    ctx.fillStyle = blushR;
+    ctx.fillRect(166, 120, 70, 65);
+
+    const eyePair = (lx, rx, ey) => {
+      if (blink) {
+        ctx.strokeStyle = '#2d1e17';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        for (const cx of [lx, rx]) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 20, ey);
+          ctx.quadraticCurveTo(cx, ey + 9, cx + 20, ey);
+          ctx.stroke();
+        }
+        return;
+      }
+      for (const cx of [lx, rx]) {
+        // Almond sclera
+        ctx.fillStyle = '#fdfdfd';
+        ctx.beginPath();
+        ctx.ellipse(cx, ey, 21, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Colored iris
+        ctx.fillStyle = '#3b6b8f';
+        ctx.beginPath();
+        ctx.arc(cx, ey + 1, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Pupil + specular highlight
+        ctx.fillStyle = '#141821';
+        ctx.beginPath();
+        ctx.arc(cx, ey + 1, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx - 4, ey - 3, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        // Upper eyelash arc
+        ctx.strokeStyle = '#1f1612';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(cx, ey + 1, 21.5, 14.5, 0, Math.PI * 1.08, Math.PI * 1.92);
+        ctx.stroke();
+      }
     };
+
+    eyePair(86, 170, 118);
+
+    // Expressive sculpted eyebrows
+    ctx.strokeStyle = '#3d281a';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
     const brow = (x1, y1, x2, y2) => {
-      ctx.lineWidth = 12;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.quadraticCurveTo((x1 + x2) * 0.5, Math.min(y1, y2) - 6, x2, y2);
       ctx.stroke();
     };
-    if (blink) {
-      ctx.lineWidth = 11;
-      ctx.beginPath(); ctx.moveTo(66, 120); ctx.quadraticCurveTo(84, 130, 102, 120); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(154, 120); ctx.quadraticCurveTo(172, 130, 190, 120); ctx.stroke();
-    } else {
-      // Soft cheek warmth + subtle iris ring & nose shadow so faces read richly in close-ups
-      ctx.fillStyle = 'rgba(244, 114, 114, 0.30)';
-      ctx.beginPath(); ctx.ellipse(54, 154, 19, 11, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(202, 154, 19, 11, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(130, 74, 48, 0.22)';
-      ctx.beginPath(); ctx.ellipse(128, 152, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1d1612';
-      eye(84, 120, 19, 25);
-      eye(172, 120, 19, 25);
-      ctx.strokeStyle = 'rgba(120, 175, 255, 0.35)';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(84, 122, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(172, 122, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(77, 109, 7, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(165, 109, 7, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(90, 129, 3.0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(178, 129, 3.0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#241a12';
-    }
-
     if (expr === 'angry') {
-      brow(58, 82, 108, 98);
-      brow(198, 82, 148, 98);
+      brow(62, 86, 108, 99); brow(194, 86, 148, 99);
     } else if (expr === 'smug' || expr === 'smirk') {
-      brow(58, 92, 106, 86);
-      brow(150, 96, 196, 94);
+      brow(62, 92, 106, 85); brow(150, 95, 194, 93);
     } else if (expr === 'scared' || expr === 'sweat' || expr === 'shock') {
-      brow(58, 92, 104, 78);
-      brow(198, 92, 152, 78);
-    } else if (expr === 'flat' || expr === 'deadpan') {
-      brow(60, 94, 106, 94);
-      brow(150, 94, 196, 94);
+      brow(62, 92, 106, 78); brow(194, 92, 150, 78);
     } else {
-      // Friendly arched brows so foreheads stay balanced in close-ups
-      brow(60, 88, 104, 82);
-      brow(196, 88, 152, 82);
-    }
-    if (expr === 'sweat') {
-      ctx.fillStyle = '#60c7ff';
-      ctx.beginPath();
-      ctx.ellipse(208, 72, 10, 16, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#241a12';
+      brow(62, 92, 106, 88); brow(194, 92, 150, 88);
     }
 
-    if (talk > 0) {
-      // open mouth, teeth on top: enough to read as talking at short-video size
-      const h = 8 + talk * 18;
+    // Subtle soft lip/mouth rendering driven by real speech loudness
+    if (talk > 0.05) {
+      const h = 5 + talk * 16;
+      ctx.fillStyle = '#581c24';
       ctx.beginPath();
-      ctx.ellipse(128, 184, 30, h, 0, 0, Math.PI * 2);
+      ctx.ellipse(128, 190, 22, h, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#f7f3e8';
+      ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.ellipse(128, 184 - h * 0.6, 22, 4 + talk * 3, 0, 0, Math.PI * 2);
+      ctx.ellipse(128, 190 - h * 0.55, 16, 3 + talk * 2, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#b96763';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(128, 190, 23, h + 1, 0, 0, Math.PI * 2);
+      ctx.stroke();
       return;
     }
 
-    switch (expr) {
-      case 'angry':
-        ctx.lineWidth = 13;
-        ctx.beginPath(); ctx.arc(128, 196, 34, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-        break;
-      case 'shock':
-      case 'scared':
-        ctx.beginPath(); ctx.ellipse(128, 196, 20, 26, 0, 0, 7); ctx.fill();
-        break;
-      case 'grin':
-        ctx.beginPath();
-        ctx.moveTo(88, 172);
-        ctx.quadraticCurveTo(128, 232, 168, 172);
-        ctx.quadraticCurveTo(128, 196, 88, 172);
-        ctx.fill();
-        break;
-      case 'flat':
-      case 'deadpan':
-        ctx.lineWidth = 12;
-        ctx.beginPath(); ctx.moveTo(100, 190); ctx.lineTo(156, 190); ctx.stroke();
-        break;
-      case 'sweat':
-        ctx.lineWidth = 11;
-        ctx.beginPath();
-        ctx.moveTo(96, 194);
-        ctx.quadraticCurveTo(112, 182, 128, 194);
-        ctx.quadraticCurveTo(144, 204, 160, 190);
-        ctx.stroke();
-        break;
-      case 'smug':
-      case 'smirk':
-        ctx.lineWidth = 12;
-        ctx.beginPath();
-        ctx.moveTo(96, 188);
-        ctx.quadraticCurveTo(132, 214, 166, 180);
-        ctx.stroke();
-        break;
-      default: // smile
-        ctx.lineWidth = 13;
-        ctx.beginPath(); ctx.arc(128, 168, 40, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+    ctx.strokeStyle = '#a85b58';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    if (expr === 'angry') {
+      ctx.beginPath(); ctx.arc(128, 198, 22, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    } else if (expr === 'shock' || expr === 'scared') {
+      ctx.fillStyle = '#581c24';
+      ctx.beginPath(); ctx.ellipse(128, 192, 13, 16, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (expr === 'grin' || expr === 'smile') {
+      ctx.beginPath();
+      ctx.moveTo(104, 186);
+      ctx.quadraticCurveTo(128, 204, 152, 186);
+      ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(108, 190); ctx.lineTo(148, 190); ctx.stroke();
     }
   });
 }
 
-const HAIR = {
-  spiky(g, color) {
-    const m = std(color);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.7), m);
-    top.position.y = 0.4;
-    g.add(top);
-    for (let i = 0; i < 5; i++) {
-      const s = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 4), m);
-      s.position.set(-0.24 + i * 0.12, 0.58, i % 2 ? 0.12 : -0.1);
-      s.rotation.z = (i - 2) * 0.18;
-      g.add(s);
-    }
-  },
-  cap(g, color) {
-    const m = std(color);
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.39, 0.16, 16), m);
-    dome.position.y = 0.32;
-    g.add(dome);
-    const topCap = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m);
-    topCap.scale.y = 0.42;
-    topCap.position.y = 0.39;
-    g.add(topCap);
-    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), std('#4b5563'));
-    btn.position.y = 0.54;
-    g.add(btn);
-    const brim = rbox(0.58, 0.055, 0.34, color, 0, 0.26, 0.38, { material: m });
-    brim.rotation.x = 0.08;
-    g.add(brim);
-  },
-  beanie(g, color) {
-    const m = std(color || '#e8574b');
-    const cuff = rbox(0.72, 0.14, 0.72, color || '#e8574b', 0, 0.28, 0, { material: m });
-    g.add(cuff);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), m);
-    dome.scale.y = 0.7;
-    dome.position.y = 0.42;
-    g.add(dome);
-  },
-  headphones(g, color) {
-    const m = std('#2b2f3a');
-    const padMat = std(color || '#3b82f6');
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.04, 8, 20, Math.PI), m);
-    band.position.y = 0.14;
-    g.add(band);
-    for (const sx of [-1, 1]) {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.09, 12), padMat);
-      cup.rotation.z = Math.PI / 2;
-      cup.position.set(sx * 0.38, 0.06, 0);
-      g.add(cup);
-    }
-  },
-  tophat(g, color) {
-    const m = std(color);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.06, 20), m);
-    brim.position.y = 0.36;
-    g.add(brim);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 20), m);
-    crown.position.y = 0.64;
-    g.add(crown);
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.33, 0.33, 0.09, 20),
-      std('#c9a227')
-    );
-    band.position.y = 0.45;
-    g.add(band);
-  },
+const HAIR_STYLES = {
   bun(g, color) {
-    const m = std(color);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.71, 0.16, 0.71), m);
-    top.position.y = 0.38;
-    g.add(top);
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), m);
-    b.position.set(0, 0.5, -0.28);
-    g.add(b);
+    const m = smoothMat(color);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), m);
+    dome.position.set(0, 0.08, -0.04);
+    dome.scale.set(1.04, 0.96, 1.06);
+    g.add(dome);
+    const topBun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), m);
+    topBun.position.set(0, 0.38, -0.14);
+    g.add(topBun);
+    for (const sx of [-1, 1]) {
+      const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.18, 6, 10), m);
+      bang.position.set(sx * 0.16, 0.24, 0.22);
+      bang.rotation.z = sx * -0.45;
+      g.add(bang);
+    }
   },
   bob(g, color) {
-    const m = std(color);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.74), m);
-    top.position.y = 0.39;
-    g.add(top);
-    for (const s of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.7), m);
-      side.position.set(s * 0.35, 0.22, 0);
-      g.add(side);
-    }
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.07), m);
-    back.position.set(0, 0.22, -0.35);
-    g.add(back);
+    HAIR_STYLES.bun(g, color);
   },
-  mohawk(g, color) {
-    const m = std(color);
-    for (let i = 0; i < 5; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.13), m);
-      s.position.set(0, 0.52, -0.26 + i * 0.13);
-      s.rotation.x = (i - 2) * -0.16;
-      g.add(s);
-    }
+  cap(g, color) {
+    const m = smoothMat(color || '#1e3a8a');
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), m);
+    dome.position.set(0, 0.12, 0);
+    g.add(dome);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.035, 16, 1, false, -0.9, 1.8), m);
+    brim.position.set(0, 0.14, 0.12);
+    g.add(brim);
   },
-  hood(g, color) {
-    const m = std(color);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.52, 0.1), m);
-    back.position.set(0, 0.3, -0.32);
-    g.add(back);
-    for (const sx of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.66), m);
-      side.position.set(sx * 0.33, 0.3, 0);
-      g.add(side);
-    }
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.1, 0.72), m);
-    top.position.y = 0.54;
-    g.add(top);
+  short(g, color) {
+    const m = smoothMat(color);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), m);
+    dome.position.set(0, 0.09, -0.02);
+    dome.scale.set(1.03, 0.95, 1.06);
+    g.add(dome);
+    const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.24, 6, 10), m);
+    crest.rotation.x = Math.PI * 0.42;
+    crest.position.set(0, 0.30, 0.08);
+    g.add(crest);
   },
-  crown(g, color) {
-    const m = std('#f2b632');
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.16, 16), m);
-    base.position.y = 0.42;
-    g.add(base);
-    for (let i = 0; i < 4; i++) {
-      const ang = (i * Math.PI) / 2;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), m);
-      tip.position.set(Math.sin(ang) * 0.26, 0.58, Math.cos(ang) * 0.26);
-      g.add(tip);
-    }
-  },
-  baby_curl(g, color) {
-    const m = std(color || '#e8b53a');
-    const c = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.055, 8, 16, Math.PI * 1.4), m);
-    c.position.set(0.04, 0.44, 0.08);
-    c.rotation.y = Math.PI / 2;
-    g.add(c);
-  },
-  headband(g, color) {
-    const m = std(color || '#e8474b');
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.11, 0.7), m);
-    band.position.y = 0.22;
-    g.add(band);
-  },
+  tophat(g, color) { HAIR_STYLES.short(g, color); },
+  beanie(g, color) { HAIR_STYLES.cap(g, color); },
+  hood(g, color) { HAIR_STYLES.short(g, color); },
+  spiky(g, color) { HAIR_STYLES.short(g, color); },
+  curly(g, color) { HAIR_STYLES.bun(g, color); },
+  mohawk(g, color) { HAIR_STYLES.short(g, color); },
+  headphones(g, color) { HAIR_STYLES.short(g, color); },
+  headband(g, color) { HAIR_STYLES.bun(g, color); },
 };
 
-// A blocky, Roblox-proportioned character built from boxes.
+// Smooth sculpted stylized humanoid avatar matching Option C cinema aesthetic
 export function makeAvatar(def = {}) {
-  const s = clamp(Number(def.height) || 1, 0.35, 4.0);
-  const shirt = def.shirt || '#3a6ea5';
-  const pants = def.pants || '#2b2f3a';
+  const s = clamp(Number(def.height) || 1, 0.4, 3.6);
+  const shirt = def.shirt || '#f8fafc';
+  const pants = def.pants || '#15803d';
   const skin = def.skin || SKIN_DEFAULT;
   const group = new THREE.Group();
 
-  const limbMat = std(skin, { roughness: 0.72 });
-  const shirtMat = std(shirt, { map: fabricTexture(shirt, 'shirt'), roughness: 0.86 });
-  const pantsMat = std(pants, { map: fabricTexture(pants, 'pants'), roughness: 0.9 });
+  const skinMat = smoothMat(skin);
+  const shirtMat = smoothMat(shirt, { map: fabricTexture(shirt, 'shirt') });
+  const pantsMat = smoothMat(pants, { map: fabricTexture(pants, 'pants') });
+  const blazerMat = smoothMat(def.jacket || '#374151');
 
   const body = new THREE.Group();
   group.add(body);
 
-  const shoeColor = def.shoeColor || (def.shirt || '#2563eb');
+  const shoeColor = def.shoeColor || '#1e293b';
   const legs = [];
   const knees = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.19, 0.8, 0);
-    const thigh = addOutline(rbox(0.32, 0.36, 0.34, pants, 0, -0.18, 0, { material: pantsMat }), 0.032);
+    pivot.position.set(side * 0.14, 0.86, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.32, 8, 12), pantsMat);
+    thigh.position.set(0, -0.21, 0);
+    thigh.castShadow = true;
     const knee = new THREE.Group();
-    knee.position.set(0, -0.36, 0);
-    const shin = addOutline(rbox(0.31, 0.36, 0.33, pants, 0, -0.18, 0, { material: pantsMat }), 0.032);
-    const shoeUpper = addOutline(rbox(0.35, 0.13, 0.43, shoeColor, 0, -0.35, 0.03, { material: std(shoeColor) }), 0.032);
-    const shoeSole = rbox(0.36, 0.06, 0.45, '#f8fafc', 0, -0.42, 0.03);
-    const shoeToe = rbox(0.31, 0.07, 0.1, '#f8fafc', 0, -0.38, 0.22);
-    knee.add(shin, shoeUpper, shoeSole, shoeToe);
+    knee.position.set(0, -0.42, 0);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.32, 8, 12), pantsMat);
+    shin.position.set(0, -0.21, 0);
+    shin.castShadow = true;
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.18, 6, 10), smoothMat(shoeColor));
+    shoe.rotation.x = Math.PI / 2;
+    shoe.position.set(0, -0.41, 0.06);
+    knee.add(shin, shoe);
     pivot.add(thigh, knee);
     body.add(pivot);
     legs.push(pivot);
     knees.push(knee);
   }
 
-  const torso = addOutline(rbox(0.92, 0.95, 0.44, shirt, 0, 1.275, 0, { material: shirtMat }), 0.044);
-  body.add(torso);
-  const ropeCoils = new THREE.Group();
-  const ropeMat = std('#c28b4e', { roughness: 0.92 });
-  for (const ry of [1.08, 1.24, 1.40]) {
-    ropeCoils.add(rbox(0.98, 0.075, 0.49, '#c28b4e', 0, ry, 0, { material: ropeMat }));
+  // Smooth contoured torso + fitted blazer/shirt lapels
+  const torso = new THREE.Group();
+  torso.position.set(0, 1.28, 0);
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.24, 16), pantsMat);
+  pelvis.position.set(0, -0.34, 0);
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.38, 16), shirtMat);
+  waist.position.set(0, -0.06, 0);
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.34, 16), shirtMat);
+  chest.position.set(0, 0.26, 0);
+  chest.scale.set(1, 1, 0.72);
+  torso.add(pelvis, waist, chest);
+  chest.castShadow = true;
+  waist.castShadow = true;
+
+  if (def.topKind === 'suit' || def.jacket) {
+    for (const sx of [-1, 1]) {
+      const lapel = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.56, 6, 10), blazerMat);
+      lapel.position.set(sx * 0.16, 0.08, 0.11);
+      lapel.rotation.z = sx * -0.06;
+      torso.add(lapel);
+    }
   }
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.20, 12), skinMat);
+  neck.position.set(0, 0.50, 0);
+  torso.add(neck);
+  body.add(torso);
+
+  const ropeCoils = new THREE.Group();
   ropeCoils.visible = false;
   body.add(ropeCoils);
-  const neck = rbox(0.26, 0.16, 0.26, skin, 0, 1.73, 0, { material: limbMat });
-  body.add(neck);
-
-  const topKind = def.topKind || (def.jacket ? 'suit' : (def.hairStyle === 'cap' || def.hairStyle === 'hood' ? 'hoodie' : 'tee'));
-  if (def.jacket) {
-    const jm = std(def.jacket);
-    for (const side of [-1, 1]) {
-      body.add(rbox(0.22, 0.9, 0.47, def.jacket, side * 0.35, 1.29, 0, { material: jm }));
-    }
-    body.add(box(0.11, 0.45, 0.03, '#c0392b', 0, 1.38, 0.235));
-  } else if (topKind === 'hoodie') {
-    body.add(rbox(0.54, 0.28, 0.06, shirt, 0, 1.0, 0.22));
-    for (const sx of [-0.1, 0.1]) {
-      body.add(box(0.03, 0.26, 0.03, '#f3f4f6', sx, 1.5, 0.235));
-    }
-  } else if (topKind === 'stripes') {
-    const stripeCol = def.accent || '#ffffff';
-    for (const sy of [1.05, 1.3, 1.55]) {
-      body.add(box(0.94, 0.09, 0.46, stripeCol, 0, sy, 0));
-    }
-  } else if (topKind === 'vest') {
-    for (const side of [-1, 1]) {
-      body.add(rbox(0.24, 0.88, 0.47, def.accent || '#f59e0b', side * 0.32, 1.28, 0));
-    }
-    body.add(box(0.95, 0.08, 0.48, '#fef08a', 0, 1.15, 0));
-  } else {
-    body.add(box(0.36, 0.07, 0.03, '#f3f4f6', 0, 1.68, 0.22));
-  }
-  if (def.undershirt) {
-    body.add(rbox(0.3, 0.6, 0.02, def.undershirt, 0, 1.3, 0.23));
-  }
-  if (def.accessory === 'cape') {
-    const cm = std(def.capeColor || '#c0392b');
-    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.15, 0.07), cm);
-    cape.position.set(0, 1.12, -0.28);
-    cape.rotation.x = 0.12;
-    cape.castShadow = true;
-    body.add(cape);
-  } else if (def.accessory === 'backpack') {
-    const bm = std('#5c4033');
-    body.add(rbox(0.66, 0.72, 0.28, '#5c4033', 0, 1.28, -0.34, { material: bm }));
-    body.add(rbox(0.5, 0.26, 0.1, '#7a5846', 0, 1.14, -0.49));
-  }
 
   const arms = [];
   const elbows = [];
   let handMount = null;
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.58, 1.66, 0);
-    const upper = addOutline(rbox(0.27, 0.44, 0.31, shirt, 0, -0.22, 0, { material: shirtMat }), 0.032);
+    pivot.position.set(side * 0.36, 1.66, 0);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.30, 8, 12), def.topKind === 'suit' ? blazerMat : shirtMat);
+    upper.position.set(0, -0.18, 0);
+    upper.castShadow = true;
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.44, 0);
-    const cuff = rbox(0.29, 0.07, 0.33, '#f3f4f6', 0, -0.02, 0);
-    const lower = addOutline(rbox(0.24, 0.42, 0.28, skin, 0, -0.24, 0, { material: limbMat }), 0.03);
-    elbow.add(cuff, lower);
+    elbow.position.set(0, -0.36, 0);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 8, 12), def.topKind === 'suit' ? blazerMat : skinMat);
+    forearm.position.set(0, -0.17, 0);
+    forearm.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), skinMat);
+    hand.position.set(0, -0.35, 0.02);
+    elbow.add(forearm, hand);
     if (side === 1) {
       handMount = new THREE.Group();
-      handMount.position.set(0, -0.40, 0.16);
+      handMount.position.set(0, -0.36, 0.12);
       elbow.add(handMount);
     }
     pivot.add(upper, elbow);
@@ -386,80 +278,61 @@ export function makeAvatar(def = {}) {
     elbows.push(elbow);
   }
 
+  // Sculpted humanoid head with textured expressive face plane blended smoothly into cranium
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 1.72, 0);
-  const head = addOutline(rbox(0.66, 0.66, 0.66, skin, 0, 0.33, 0, { material: limbMat }), 0.04);
-  headPivot.add(head);
+  headPivot.position.set(0, 1.82, 0);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.30, 20, 16), skinMat);
+  headMesh.position.set(0, 0.26, 0);
+  headMesh.scale.set(0.92, 1.06, 0.96);
+  headMesh.castShadow = true;
+  headPivot.add(headMesh);
+
+  // Sculpted nose bridge + ears
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.11, 10), skinMat);
+  nose.rotation.x = Math.PI * 0.45;
+  nose.position.set(0, 0.23, 0.29);
+  headPivot.add(nose);
   for (const sx of [-1, 1]) {
-    headPivot.add(rbox(0.08, 0.18, 0.14, skin, sx * 0.34, 0.31, 0, { material: limbMat }));
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), skinMat);
+    ear.scale.set(0.55, 1, 0.75);
+    ear.position.set(sx * 0.28, 0.24, -0.02);
+    headPivot.add(ear);
   }
+
   const faces = {};
   const blinks = {};
   const talks = {};
   const exprList = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', 'sweat', 'scared', 'smirk', 'deadpan'];
   for (const e of exprList) {
-    faces[e] = drawFace(e);
-    blinks[e] = drawFace(e, true);
-    talks[e] = [faces[e], drawFace(e, false, 0.3), drawFace(e, false, 0.65), drawFace(e, false, 1.0)];
+    faces[e] = drawStylizedFace(e, skin, false, 0);
+    blinks[e] = drawStylizedFace(e, skin, true, 0);
+    talks[e] = [faces[e], drawStylizedFace(e, skin, false, 0.3), drawStylizedFace(e, skin, false, 0.65), drawStylizedFace(e, skin, false, 1.0)];
   }
-  const faceMat = new THREE.MeshLambertMaterial({
-    map: faces[def.face || 'smile'],
-    transparent: true,
-    depthWrite: false,
-  });
-  const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.64), faceMat);
-  faceMesh.position.set(0, 0.33, 0.331);
-  headPivot.add(faceMesh);
+  const faceMat = new THREE.MeshLambertMaterial({ map: faces[def.face || 'smile'], transparent: true, depthWrite: false });
+  const faceDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.304, 18, 14, -Math.PI * 0.28, Math.PI * 0.56, Math.PI * 0.2, Math.PI * 0.62),
+    faceMat
+  );
+  faceDome.rotation.y = Math.PI * 0.5;
+  faceDome.position.set(0, 0.26, 0);
+  faceDome.scale.set(0.92, 1.06, 0.96);
+  // Subtle fallback crisp front projection quad
+  const faceQuad = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.44), faceMat);
+  faceQuad.position.set(0, 0.25, 0.275);
+  headPivot.add(faceQuad);
 
   const hairGroup = new THREE.Group();
-  hairGroup.position.y = 0.33;
-  (HAIR[def.hairStyle] || HAIR.bob)(hairGroup, def.hair || '#3b2a1e');
+  hairGroup.position.y = 0.28;
+  (HAIR_STYLES[def.hairStyle] || HAIR_STYLES.short)(hairGroup, def.hair || '#d97706');
   headPivot.add(hairGroup);
-  if (def.accessory === 'glasses' || def.accessory === 'monocle') {
-    const gm = std('#2a2a33');
-    const ring = (x) => {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 8, 20), gm);
-      r.position.set(x, 0.40, 0.36);
-      headPivot.add(r);
-      return r;
-    };
-    if (def.accessory === 'glasses') {
-      ring(-0.15); ring(0.15);
-      headPivot.add(box(0.13, 0.025, 0.02, '#2a2a33', 0, 0.43, 0.36, { material: gm }));
-    } else {
-      ring(0.17);
-      const chain = box(0.02, 0.34, 0.02, '#2a2a33', 0.27, 0.18, 0.36, { material: gm });
-      chain.rotation.z = 0.25;
-      headPivot.add(chain);
-    }
-  }
   body.add(headPivot);
 
-  const anchors = {
-    head: new THREE.Object3D(),
-    handR: new THREE.Object3D(),
-  };
-  anchors.head.position.set(0, 0.33, 0);
+  const anchors = { head: new THREE.Object3D(), handR: new THREE.Object3D() };
+  anchors.head.position.set(0, 0.26, 0);
   headPivot.add(anchors.head);
-  anchors.handR.position.set(0, -0.44, 0);
+  anchors.handR.position.set(0, -0.36, 0);
   elbows[1].add(anchors.handR);
 
-  // Two-bone analytic IK helper for natural shoulder+elbow reach toward held/aimed target
-  const _ikTmp = new THREE.Vector3();
-  function solveArmIK(shoulder, elbow, targetWorld, upperLen = 0.44, lowerLen = 0.44) {
-    if (!targetWorld || !group.parent) return;
-    _ikTmp.copy(targetWorld);
-    body.worldToLocal(_ikTmp);
-    const rel = _ikTmp.sub(shoulder.position);
-    const dist = clamp(rel.length(), 0.18, upperLen + lowerLen - 0.02);
-    const cosElbow = clamp((upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen), -1, 1);
-    const elbowBend = -(Math.PI - Math.acos(cosElbow));
-    const pitchToTarget = -Math.atan2(rel.z, -rel.y) - (Math.acos(clamp((upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist), -1, 1)));
-    shoulder.rotation.x = clamp(pitchToTarget, -2.5, 0.8);
-    elbow.rotation.x = clamp(elbowBend, -2.1, -0.15);
-  }
-
-  // AnimationMixer pose tracks with crossFadeTo support for smooth multi-clip transitions
   const mixer = new THREE.AnimationMixer(body);
   const mixerState = { curMode: 'idle', curAction: null, lastTime: 0 };
   const poseClips = {};
@@ -472,13 +345,10 @@ export function makeAvatar(def = {}) {
 
   group.scale.setScalar(s);
   const bounds = new THREE.Box3().setFromObject(group);
-
   const state = { face: def.face || 'smile' };
-
-  // deterministic blink rhythm, so a character looks the same on every machine
   let seed = 0;
   for (const ch of String(def.skin || def.shirt || '')) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
-  const blinkPeriod = 2.4 + (seed % 120) / 100;
+  const blinkPeriod = 2.6 + (seed % 110) / 100;
 
   function update(t, mode = 'idle', phase = 0, talking = false, blend = 1, extras = {}) {
     const p = phase + t;
@@ -491,17 +361,12 @@ export function makeAvatar(def = {}) {
       mixerState.curMode = mode;
       mixerState.curAction = nextAct;
     }
-    const dt = Math.max(0, Math.min(0.25, t - mixerState.lastTime));
+    mixer.update(Math.max(0, Math.min(0.25, t - mixerState.lastTime)));
     mixerState.lastTime = t;
-    mixer.update(dt);
 
-    const rawB = clamp(blend, 0, 1);
-    const gaitModes = mode === 'walk' || mode === 'run' || mode === 'sneak' || mode === 'collapse' || mode === 'float';
-    // Roblox/Potemer spring overshoot on snappy character poses
-    const b = gaitModes ? rawB : (rawB < 1 ? 1 + Math.sin(rawB * Math.PI * 1.35) * 0.14 * (1 - rawB) - (1 - rawB) * (1 - rawB) : 1);
+    const b = clamp(blend, 0, 1);
     const blinking = (t + (seed % 200) / 100) % blinkPeriod > blinkPeriod - 0.12;
     let map = blinking ? blinks[state.face] : faces[state.face];
-    // Drive mouth openness directly from 30Hz audio RMS loudness (fallback to word progress)
     const loud = typeof extras.loudness === 'number' ? extras.loudness : null;
     const talkProg = typeof talking === 'number' ? talking : null;
     if ((talking || (loud !== null && loud > 0.08)) && !blinking) {
@@ -511,129 +376,53 @@ export function makeAvatar(def = {}) {
     }
     if (faceMat.map !== map) faceMat.map = map;
 
-    const P = (o) => ({
-      swing: o.swing || 0, armSwing: o.armSwing || 0, bounce: o.bounce || 0,
-      lean: o.lean || 0, twist: o.twist || 0, headPitch: o.headPitch || 0,
-      bodyPitch: o.bodyPitch || 0, armOut: o.armOut || [0, 0], armLift: o.armLift || [0, 0],
-    });
-    const idle = P({
-      bounce: Math.sin(p * 1.8) * 0.012,
-      armSwing: Math.sin(p * 1.4) * 0.06,
-      armOut: [-0.04, 0.04],
-    });
-    let M = idle;
-    let hairLag = 0;
-    if (mode === 'idle' && talking) {
-      const g = Math.sin(p * 6.5);
-      if (state.face === 'angry') {
-        M = P({ lean: 0.1, armLift: [-0.9 + g * 0.35, -1.1 - g * 0.35], armOut: [-0.15, 0.15], bounce: Math.abs(g) * 0.02 });
-      } else if (state.face === 'shock' || state.face === 'scared') {
-        M = P({ lean: -0.08, armLift: [-1.2 + g * 0.18, -1.2 - g * 0.18], armOut: [-0.35, 0.35], bounce: Math.abs(g) * 0.018 });
-      } else if (state.face === 'smug' || state.face === 'smirk') {
-        M = P({ lean: -0.04, armLift: [-0.45, -0.45], armOut: [-0.4, 0.4], twist: g * 0.08 });
-      } else {
-        M = P({ armLift: [-0.55 + g * 0.32, -0.75 - g * 0.38], armOut: [-0.18, 0.22], twist: g * 0.07, bounce: Math.abs(g) * 0.015 });
-      }
-    } else if (mode === 'walk') {
-      const s = Math.sin(p * 6.4);
-      M = P({ swing: s * 0.62, armSwing: Math.sin(p * 6.4 - 0.7) * 0.45, bounce: Math.abs(s) * 0.035, twist: s * 0.16 });
-      hairLag = Math.cos(p * 6.4) * 0.055;
+    const sWalk = Math.sin(p * 6.2);
+    const sRun = Math.sin(p * 9.8);
+    let swing = 0, armSwing = Math.sin(p * 1.4) * 0.05, bounce = Math.sin(p * 1.8) * 0.01;
+    let lean = 0, twist = 0, armLift = [-0.08, -0.08], armOut = [-0.06, 0.06];
+    if (mode === 'walk') {
+      swing = sWalk * 0.56; armSwing = Math.sin(p * 6.2 - 0.6) * 0.42; bounce = Math.abs(sWalk) * 0.03; twist = sWalk * 0.12;
     } else if (mode === 'run') {
-      const s = Math.sin(p * 10);
-      M = P({ swing: s * 0.9, armSwing: Math.sin(p * 10 - 0.8) * 0.85, bounce: Math.abs(s) * 0.07, lean: 0.14, twist: s * 0.22 });
-      hairLag = Math.cos(p * 10) * 0.07;
-    } else if (mode === 'jump') {
-      M = P({ swing: -0.5, armLift: [-0.9 + Math.sin(p * 5) * 0.15, -0.9 + Math.sin(p * 5 + 1) * 0.15] });
-      hairLag = -0.16;
+      swing = sRun * 0.84; armSwing = Math.sin(p * 9.8 - 0.6) * 0.78; bounce = Math.abs(sRun) * 0.06; lean = 0.12; twist = sRun * 0.18;
     } else if (mode === 'point') {
-      M = P({ armSwing: Math.sin(p * 1.2) * 0.05, armLift: [0, -1.55 + Math.sin(p * 3.2) * 0.07], armOut: [0, 0.25] });
+      armLift = [-0.1, -1.35 + Math.sin(p * 3) * 0.08]; armOut = [-0.06, 0.18];
     } else if (mode === 'shrug') {
-      const w = Math.sin(p * 2.4) * 0.06;
-      M = P({ armOut: [-0.55 + w, 0.55 - w], armLift: [-0.35, -0.35] });
-    } else if (mode === 'cheer') {
-      const w1 = Math.sin(p * 7), w2 = Math.sin(p * 7 + 1.4);
-      M = P({ armLift: [-2.5 + w1 * 0.3, -2.5 + w2 * 0.3], armOut: [-0.2 + w1 * 0.12, 0.2 + w2 * 0.12], bounce: Math.abs(Math.sin(p * 7)) * 0.06 });
-      hairLag = Math.sin(p * 7 - 0.9) * 0.07;
+      armLift = [-0.45, -0.45]; armOut = [-0.38, 0.38];
     } else if (mode === 'cower') {
-      M = P({ lean: 0.22 + Math.sin(p * 2.2) * 0.03, armLift: [-2.1, -2.1], swing: 0.15, bounce: Math.sin(p * 24) * 0.004 });
-      hairLag = 0.1;
+      lean = 0.16; armLift = [-1.45, -1.45];
     } else if (mode === 'wave') {
-      M = P({ armLift: [0, -2.4], armOut: [0, 0.35 + Math.sin(p * 9) * 0.32], bounce: Math.abs(Math.sin(p * 4.5)) * 0.03 });
-    } else if (mode === 'laugh') {
-      const b2 = Math.abs(Math.sin(p * 11));
-      M = P({ headPitch: -0.28 + b2 * 0.08, lean: -0.1, bounce: b2 * 0.045, armLift: [-0.55, -0.55], armOut: [-0.2, 0.2] });
-      hairLag = -0.09;
-    } else if (mode === 'cry') {
-      M = P({ headPitch: 0.24, lean: 0.16, armLift: [-2.15 + Math.sin(p * 14) * 0.06, -2.15 - Math.sin(p * 14) * 0.06], bounce: Math.sin(p * 18) * 0.01 });
-    } else if (mode === 'eat') {
-      const bite = Math.sin(p * 7.5);
-      M = P({ armLift: [-0.15, -1.7 + bite * 0.28], armOut: [0, -0.35], headPitch: bite * 0.12 });
-    } else if (mode === 'climb') {
-      const s = Math.sin(p * 7.5);
-      M = P({ swing: s * 0.7, armLift: [-1.8 + s * 0.65, -1.8 - s * 0.65], bounce: Math.abs(s) * 0.04 });
-    } else if (mode === 'float') {
-      M = P({ bounce: 0.28 + Math.sin(p * 2.6) * 0.14, armOut: [-0.65 + Math.sin(p * 3) * 0.1, 0.65 - Math.sin(p * 3) * 0.1], swing: Math.sin(p * 2.2) * 0.2, lean: 0.08 });
-      hairLag = -0.12;
+      armLift = [-0.1, -2.2]; armOut = [-0.06, 0.25 + Math.sin(p * 8) * 0.25];
     } else if (mode === 'sit') {
-      M = P({ bounce: -0.45, swing: -1.35, armLift: [-0.25, -0.25], lean: -0.05 });
-    } else if (mode === 'collapse') {
-      M = P({ bodyPitch: Math.PI * 0.48, bounce: 0.28, armOut: [-0.6, 0.6], swing: 0.12 });
-    } else if (mode === 'clap') {
-      const c = Math.abs(Math.sin(p * 9));
-      M = P({ armLift: [-1.35, -1.35], armOut: [0.35 - c * 0.35, -0.35 + c * 0.35], bounce: c * 0.025 });
-    } else if (mode === 'sneak') {
-      const s = Math.sin(p * 4.5);
-      M = P({ lean: 0.28, bounce: -0.08 + Math.abs(s) * 0.02, swing: s * 0.4, armLift: [-0.5, -0.5], armOut: [-0.25, 0.25] });
-    }
-    const swing = lerp(idle.swing, M.swing, b);
-    const armSwing = lerp(idle.armSwing, M.armSwing, b);
-    const bounce = lerp(idle.bounce, M.bounce, b);
-    const lean = lerp(idle.lean, M.lean, b);
-    const twist = lerp(idle.twist, M.twist, b);
-    const headPitch = lerp(idle.headPitch, M.headPitch, b);
-    const bodyPitch = lerp(idle.bodyPitch, M.bodyPitch, b);
-    const armOut = [lerp(idle.armOut[0], M.armOut[0], b), lerp(idle.armOut[1], M.armOut[1], b)];
-    const armLift = [lerp(idle.armLift[0], M.armLift[0], b), lerp(idle.armLift[1], M.armLift[1], b)];
-
-    legs[0].rotation.x = swing;
-    legs[1].rotation.x = mode === 'sit' ? swing : -swing;
-    // Articulated knee & elbow flexion for natural silhouettes
-    knees[0].rotation.x = mode === 'sit' ? 1.35 : Math.max(0, -swing * 0.65);
-    knees[1].rotation.x = mode === 'sit' ? 1.35 : Math.max(0, swing * 0.65);
-    arms[0].rotation.x = armSwing + armLift[0];
-    arms[1].rotation.x = -armSwing + armLift[1];
-    arms[0].rotation.z = armOut[0];
-    arms[1].rotation.z = armOut[1];
-    const baseElbowL = mode === 'cower' ? -1.4 : (mode === 'run' ? -0.95 : -0.35);
-    const baseElbowR = (mode === 'point' || mode === 'wave') ? -0.22 : (mode === 'cower' ? -1.4 : (mode === 'run' ? -0.95 : -0.35));
-    elbows[0].rotation.x = lerp(-0.2, baseElbowL, b);
-    elbows[1].rotation.x = lerp(-0.2, baseElbowR, b);
-    if (extras.ikTarget) {
-      solveArmIK(arms[1], elbows[1], extras.ikTarget);
+      bounce = -0.36; swing = -1.32; armLift = [-0.28, -0.28];
     }
 
-    // Subtle chest breathing (±1.2%) + body pose + head look-at speaker/prop
+    legs[0].rotation.x = swing * b;
+    legs[1].rotation.x = (mode === 'sit' ? swing : -swing) * b;
+    knees[0].rotation.x = (mode === 'sit' ? 1.32 : Math.max(0, -swing * 0.6)) * b;
+    knees[1].rotation.x = (mode === 'sit' ? 1.32 : Math.max(0, swing * 0.6)) * b;
+    arms[0].rotation.x = (armSwing + armLift[0]) * b;
+    arms[1].rotation.x = (-armSwing + armLift[1]) * b;
+    arms[0].rotation.z = armOut[0] * b;
+    arms[1].rotation.z = armOut[1] * b;
+    elbows[0].rotation.x = mode === 'cower' ? -1.2 : -0.35;
+    elbows[1].rotation.x = mode === 'point' || mode === 'wave' ? -0.25 : (mode === 'cower' ? -1.2 : -0.4);
+
     const breath = 1 + Math.sin(p * 2.3) * 0.012;
-    torso.scale.set(1, breath, 1 + Math.sin(p * 2.3 + Math.PI) * 0.008);
+    torso.scale.set(1, breath, 1);
     body.position.y = bounce;
-    body.rotation.x = bodyPitch;
     torso.rotation.x = lean;
     torso.rotation.y = twist;
-    headPivot.rotation.x = -lean * 0.5 + headPitch;
     const lookYaw = typeof extras.lookYaw === 'number' ? clamp(extras.lookYaw, -0.45, 0.45) : 0;
-    headPivot.rotation.y = Math.sin(p * 0.9) * 0.05 - twist * 0.55 + lookYaw;
-    // hair/hat trails the body's motion a beat behind (secondary motion)
-    hairGroup.rotation.x = hairLag * b;
-    hairGroup.rotation.z = Math.sin(p * 0.9 + 0.6) * 0.03;
+    headPivot.rotation.y = Math.sin(p * 0.85) * 0.05 - twist * 0.45 + lookYaw;
+    hairGroup.rotation.x = Math.cos(p * 6.2) * 0.02;
     if (talking || (loud !== null && loud > 0.08)) {
-      // a small nod matching speech intensity
-      const pulse = loud !== null ? loud * 0.85 : (talkProg !== null ? Math.sin(talkProg * Math.PI) : Math.sin(p * 9));
-      body.position.y += pulse * 0.02;
-      headPivot.rotation.x += pulse * 0.05;
-      hairGroup.rotation.x += pulse * 0.03 * b;
+      const pulse = loud !== null ? loud * 0.7 : 0.3;
+      headPivot.rotation.x = pulse * 0.05;
+    } else {
+      headPivot.rotation.x = -lean * 0.4;
     }
+    void faceDome;
   }
-
 
   return {
     group,
@@ -641,12 +430,7 @@ export function makeAvatar(def = {}) {
     parts: { body, torso, headPivot, arms, elbows, legs, knees, hairGroup, handMount },
     anchors: { ...anchors, hand: handMount },
     update,
-    setFace(name) {
-      // just remember it: update() picks the right mouth and blink on top
-      state.face = faces[name] ? name : 'smile';
-    },
-    setBound(on) {
-      ropeCoils.visible = !!on;
-    },
+    setFace(name) { state.face = faces[name] ? name : 'smile'; },
+    setBound(on) { ropeCoils.visible = !!on; },
   };
 }

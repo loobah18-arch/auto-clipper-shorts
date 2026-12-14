@@ -63,11 +63,11 @@ window.studio = {
     scene.add(rim);
 
     const lightPresets = {
-      morning:   { sun: '#fff1d6', sunI: 2.0, sunPos: [10, 16, 12], hemi: 1.0, amb: 0.28 },
-      noon:      { sun: '#fff6e0', sunI: 2.3, sunPos: [6, 26, 8], hemi: 1.05, amb: 0.3 },
-      afternoon: { sun: '#ffecca', sunI: 2.05, sunPos: [16, 18, 10], hemi: 0.95, amb: 0.26 },
-      dusk:      { sun: '#ffb37a', sunI: 1.55, sunPos: [18, 8, 12], hemi: 0.75, amb: 0.2 },
-      night:     { sun: '#9cb8ff', sunI: 1.05, sunPos: [-10, 16, 10], hemi: 0.55, amb: 0.28 },
+      morning:   { sun: '#ffffff', sunI: 2.35, sunPos: [10, 16, 12], hemi: 1.45, amb: 0.52 },
+      noon:      { sun: '#ffffff', sunI: 2.45, sunPos: [6, 26, 8], hemi: 1.50, amb: 0.55 },
+      afternoon: { sun: '#fff4e6', sunI: 2.25, sunPos: [16, 18, 10], hemi: 1.40, amb: 0.50 },
+      dusk:      { sun: '#ffd6b0', sunI: 1.95, sunPos: [18, 12, 12], hemi: 1.25, amb: 0.44 },
+      night:     { sun: '#e0ecff', sunI: 1.85, sunPos: [-10, 16, 10], hemi: 1.20, amb: 0.45 },
       space:     { sun: '#dbe8ff', sunI: 1.35, sunPos: [12, 20, 10], hemi: 0.5, amb: 0.25 },
       redalert:  { sun: '#ff8a5b', sunI: 1.8, sunPos: [10, 14, 10], hemi: 0.7, amb: 0.3 },
     };
@@ -177,7 +177,7 @@ window.studio = {
       });
       node.material = Array.isArray(node.material) ? converted : converted[0];
     });
-    scene.fog = new THREE.FogExp2('#101726', 0.011);
+    scene.fog = new THREE.FogExp2('#e2e8f0', 0.004);
 
     // wait for the caption font
     try {

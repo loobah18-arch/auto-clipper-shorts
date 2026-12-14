@@ -266,7 +266,7 @@ export function validateAndRepairStory(raw, seed = 7) {
   const rawGround = VALID_GROUND.includes(raw.env?.groundMode) ? raw.env.groundMode : 'paving';
   const env = {
     theme: VALID_THEMES.includes(raw.env?.theme) ? raw.env.theme : 'plaza',
-    lighting: rawLighting,
+    lighting: rawLighting === 'night' ? 'morning' : rawLighting,
     // Never default real-world ground to floating black "void" outside explicit space scenes
     groundMode: rawGround === 'void' && rawLighting !== 'space' ? 'paving' : rawGround,
     place: VALID_PLACES.includes(raw.env?.place) ? raw.env.place : 'city',

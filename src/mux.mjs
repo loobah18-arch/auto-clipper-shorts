@@ -84,7 +84,7 @@ export function mixAudio({
       const safeLut = String(lutFile).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
       vFilters.push(`lut3d='${safeLut}'`);
     }
-    vFilters.push('vignette=PI/5', 'noise=alls=2:allf=t', 'unsharp=5:5:0.4:5:5:0.0');
+    vFilters.push('vignette=PI/8', 'noise=alls=1:allf=t', 'unsharp=5:5:0.4:5:5:0.0');
   }
   vFilters.push('format=yuv420p');
 

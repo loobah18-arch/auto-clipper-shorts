@@ -46,17 +46,17 @@ export class Captions {
       this.texture.needsUpdate = true;
       return;
     }
-    const size = Math.round(h * 0.052);
-    const gap = size * 0.26;
-    const maxWidth = w * 0.86;
-    ctx.font = `${size}px Anton, Impact, sans-serif`;
+    const size = Math.round(h * 0.036);
+    const gap = size * 0.28;
+    const maxWidth = w * 0.84;
+    ctx.font = `700 ${size}px system-ui, -apple-system, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const lines = [[]];
     let lineW = 0;
     for (const word of words) {
-      const wt = ctx.measureText(word.text.toUpperCase()).width;
+      const wt = ctx.measureText(word.text).width;
       if (lineW + wt + gap > maxWidth && lines[lines.length - 1].length) {
         lines.push([]);
         lineW = 0;
@@ -68,13 +68,13 @@ export class Captions {
       lines.splice(1, lines.length - 1, lines.slice(1).flat());
     }
 
-    const lineH = size * 1.05;
-    const y0 = h * 0.79 - ((lines.length - 1) * lineH) / 2;
+    const lineH = size * 1.18;
+    const y0 = h * 0.78 - ((lines.length - 1) * lineH) / 2;
 
     ctx.save();
     if (pop !== 1) {
       ctx.translate(w / 2, y0);
-      ctx.scale(pop, pop);
+      ctx.scale(Math.min(1.06, pop), Math.min(1.06, pop));
       ctx.translate(-w / 2, -y0);
     }
     lines.forEach((line, li) => {
@@ -82,26 +82,18 @@ export class Captions {
       let x = w / 2 - total / 2;
       const y = y0 + li * lineH;
       for (const word of line) {
-        const clean = word.text.replace(/[^a-zA-Z0-9]/g, '');
-        const hot = EMPHASIS_RE.test(clean);
         ctx.save();
         ctx.translate(x + word.w / 2, y);
-        if (word.active && hot) ctx.scale(1.09, 1.09);
-        else if (word.active) ctx.scale(1.04, 1.04);
         ctx.lineJoin = 'round';
-        ctx.miterLimit = 2;
-        ctx.lineWidth = size * 0.18;
-        ctx.strokeStyle = '#120d08';
-        ctx.fillStyle = word.active
-          ? (hot ? '#ff5757' : '#ffd21f')
-          : (hot ? '#ffe3b3' : '#ffffff');
-        ctx.shadowColor = word.active && hot ? 'rgba(239,68,68,0.65)' : 'rgba(0,0,0,0.55)';
-        ctx.shadowBlur = size * 0.24;
-        ctx.shadowOffsetY = size * 0.05;
-        const text = word.text.toUpperCase();
-        ctx.strokeText(text, 0, 0);
+        ctx.lineWidth = size * 0.14;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+        ctx.shadowBlur = size * 0.35;
+        ctx.shadowOffsetY = size * 0.06;
+        ctx.strokeText(word.text, 0, 0);
         ctx.shadowColor = 'transparent';
-        ctx.fillText(text, 0, 0);
+        ctx.fillText(word.text, 0, 0);
         ctx.restore();
         x += word.w + gap;
       }
