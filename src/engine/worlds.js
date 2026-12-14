@@ -635,12 +635,50 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
 
   // --- 12. MUSEUM ---
   const museum = makeZone('museum');
-  addArchRoom(museum, { floorTex: tileFloorTex('#e2e8f0', '#f8fafc', 7), wallCol: '#e2e8f0', ceilCol: '#f8fafc', w: 15, h: 6.4, d: 15, zc: -1.5 });
-  for (const [fx, col] of [[-4.2, '#1d4ed8'], [0, '#0f766e'], [4.2, '#b91c1c']]) {
-    museum.add(rbox(2.2, 2.6, 0.14, '#78350f', fx, 3.1, -8.75, { material: pbr('#78350f', { roughness: 0.35 }) }));
-    museum.add(box(1.8, 2.2, 0.16, col, fx, 3.1, -8.7, { material: pbr(col, { roughness: 0.5 }) }));
-  }
-  museum.add(buildPanelDoor(5.2, 0, -8.75, 1.65, 2.85, '#334155'));
+  addArchRoom(museum, { floorTex: tileFloorTex('#d6d3cb', '#e7e4dc', 7), wallCol: '#f1ede4', ceilCol: '#e7e4dc', w: 15, h: 6.4, d: 15, zc: -1.5 });
+  const paintCanvas = (variant) => canvasTexture(256, 320, (ctx, w, h) => {
+    if (variant === 0) {
+      // Classic stormy seascape
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.58);
+      sky.addColorStop(0, '#1e293b'); sky.addColorStop(1, '#64748b');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.58);
+      const sea = ctx.createLinearGradient(0, h * 0.58, 0, h);
+      sea.addColorStop(0, '#0f3f5c'); sea.addColorStop(1, '#0c1e2e');
+      ctx.fillStyle = sea; ctx.fillRect(0, h * 0.58, w, h * 0.42);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.moveTo(118, 178); ctx.lineTo(138, 108); ctx.lineTo(156, 178); ctx.fill();
+      ctx.fillStyle = '#3b2416'; ctx.fillRect(92, 176, 86, 18);
+    } else if (variant === 1) {
+      // Classical dark portrait study
+      const bg = ctx.createRadialGradient(w / 2, h * 0.4, 24, w / 2, h / 2, h * 0.65);
+      bg.addColorStop(0, '#5a4632'); bg.addColorStop(1, '#1b140e');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#292524';
+      ctx.beginPath(); ctx.ellipse(w / 2, h * 0.85, 74, 88, 0, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d6b08c';
+      ctx.beginPath(); ctx.ellipse(w / 2, h * 0.42, 34, 46, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e7e5e4';
+      ctx.fillRect(w / 2 - 22, h * 0.58, 44, 14);
+    } else {
+      // Golden valley landscape
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+      sky.addColorStop(0, '#475569'); sky.addColorStop(1, '#d97706');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.55);
+      ctx.fillStyle = '#3f4f2f';
+      ctx.beginPath(); ctx.moveTo(0, h * 0.6); ctx.quadraticCurveTo(w * 0.35, h * 0.44, w, h * 0.62); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+      ctx.fillStyle = '#1f2b18';
+      ctx.beginPath(); ctx.moveTo(0, h * 0.78); ctx.quadraticCurveTo(w * 0.65, h * 0.62, w, h * 0.8); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 10; ctx.strokeRect(0, 0, w, h);
+  });
+  const goldFrameMat = pbr('#b88928', { roughness: 0.28, metalness: 0.78 });
+  [[-4.2, 0], [0, 1], [4.2, 2]].forEach(([fx, idx]) => {
+    museum.add(rbox(2.26, 2.7, 0.14, '#b88928', fx, 3.15, -8.76, { material: goldFrameMat }));
+    museum.add(box(1.88, 2.32, 0.08, '#ffffff', fx, 3.15, -8.68, { material: pbr('#ffffff', { map: paintCanvas(idx), roughness: 0.65 }) }));
+  });
+  // Dark wood museum wainscoting dado rail + velvet stanchions
+  museum.add(box(14.8, 1.1, 0.12, '#4a3525', 0, 0.55, -8.78, { material: pbr('#4a3525', { roughness: 0.62 }) }));
+  museum.add(buildPanelDoor(5.4, 0, -8.75, 1.65, 2.85, '#334155'));
 
   // --- 13. MODERN LODGE / FOREST ROOM (replaces old cartoon brown box house!) ---
   const cabin = makeZone('cabin');

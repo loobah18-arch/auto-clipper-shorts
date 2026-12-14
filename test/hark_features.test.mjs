@@ -129,7 +129,7 @@ test('option-c rocketbox role selection, offline fallback, and human-proportion 
   assert.ok(camWhip.target[1] > 1.6, 'targets real human head height (~0.88*H)');
 
   const camInsert = computeCamera({ type: 'insert', a: 'hero' }, { hero: { x: 0, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } }, 0.5, 1.0, 'plane');
-  assert.ok(camInsert.fov <= 36, 'insert frames close on hand prop');
+  assert.ok(camInsert.fov <= 40, 'insert frames close on hand prop without cropping head');
 });
 
 test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0 cleans melodrama', () => {
@@ -165,6 +165,7 @@ test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0
     cast: { hero: { hairStyle: 'bun' }, keeper: {} },
   });
   assert.equal(mMap.hero.gender, 'male');
+  assert.match(mMap.hero.id, /Security_Male|Police_Male/, 'security guard hero gets uniformed rig, never casual shorts');
   assert.doesNotMatch(mMap.hero.id, /Female/);
 
   assert.equal(humanizeLine('That night, the sky kept the secret forever.'), 'That night, nobody knows where he went.');
@@ -231,4 +232,21 @@ test('prop policy enforces realistic scales, blocks cone placeholders, and guard
   assert.ok(!cleaned.shots[0].props?.money_stack, 'no premature money_stack dropped on floor in Shot 0 hook');
   assert.ok(cleaned.shots[1].props?.ticket, 'boarding pass/flight ticket uses realistic ticket prop');
   assert.ok(cleaned.shots[2].props?.parachute, 'parachute line uses realistic parachute pack prop');
+
+  const museum = validateAndRepairStory({
+    title: 'Museum Heist',
+    env: { theme: 'plaza', place: 'museum', groundMode: 'paving', lighting: 'night' },
+    shots: [
+      { line: 'On March 18, two cops walked inside.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'Police arrived minutes later.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' }, props: { police_car: { at: [0, 0, 0], show: true } } },
+      { line: 'They stole uniforms and paintings.', cast: { keeper: { at: [0, -1] } }, cam: { type: 'close', a: 'keeper' }, props: { uniform: { at: [0, 0, 0], show: true } } },
+      { line: 'The frames were empty.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'Security cameras looped.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+      { line: 'I grabbed my radio.', cast: { hero: { at: [0, 0] } }, cam: { type: 'close', a: 'hero' } },
+      { line: 'No arrests were made.', cast: { hero: { at: [0, 0] } }, cam: { type: 'wide', a: 'hero' } },
+      { line: 'The case stays open.', cast: { hero: { at: [0, 0] } }, cam: { type: 'medium', a: 'hero' } },
+    ],
+  });
+  assert.ok(!museum.shots[1].props?.police_car, 'never spawns police_car inside indoor museum');
+  assert.ok(!museum.shots[2].props?.uniform, 'never spawns blocky uniform box inside indoor museum');
 });

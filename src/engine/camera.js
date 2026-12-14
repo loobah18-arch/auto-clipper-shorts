@@ -61,11 +61,11 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'insert': {
-      const d = (c.dist || H * (isHumanRig ? 0.82 : 1.35)) * push;
-      const py = base + H * (isHumanRig ? 0.62 : 0.52);
-      pos = [ax + fx * d + 0.18, py + 0.12, az + fz * d];
-      target = [ax + 0.12, py, az + 0.25];
-      fov = c.fov || 34;
+      const d = (c.dist || H * (isHumanRig ? 1.18 : 1.45)) * push;
+      const py = base + H * (isHumanRig ? 0.72 : 0.56);
+      pos = [ax + fx * d + 0.14, py + 0.08, az + fz * d];
+      target = [ax + 0.06, py, az + 0.18];
+      fov = c.fov || 40;
       break;
     }
     case 'low': {

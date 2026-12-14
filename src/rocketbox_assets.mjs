@@ -80,7 +80,8 @@ export function pickRocketboxIdForRole(roleName, def = {}, seed = 7, usedIds = n
   if (key === 'hero') {
     if (/pilot/.test(hint)) pool = ROCKETBOX_ROSTER.pilot;
     else if (/attendant|steward/.test(hint)) pool = ROCKETBOX_ROSTER.attendant;
-    else if (/detective|fbi|officer/.test(hint)) pool = ROCKETBOX_ROSTER.detective;
+    else if (/guard|security|warden|ranger/.test(hint)) pool = ROCKETBOX_ROSTER.guard;
+    else if (/detective|fbi|officer|sheriff|police/.test(hint)) pool = ROCKETBOX_ROSTER.detective;
     else if (forcedGender === 'female') pool = ROCKETBOX_ROSTER.hero_female;
     else if (forcedGender === 'male') pool = ROCKETBOX_ROSTER.hero_male;
   }

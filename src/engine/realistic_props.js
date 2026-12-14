@@ -561,6 +561,27 @@ export function buildRealisticWatch() {
   return g;
 }
 
+export function buildRealisticPainting() {
+  const g = new THREE.Group();
+  const frameMat = stdMat('#b88928', { roughness: 0.28, metalness: 0.78 });
+  const canvasTex = canvasTexture(256, 320, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+    sky.addColorStop(0, '#1e293b'); sky.addColorStop(1, '#d97706');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.55);
+    ctx.fillStyle = '#0f3f5c'; ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.moveTo(118, 172); ctx.lineTo(140, 108); ctx.lineTo(158, 172); ctx.fill();
+    ctx.fillStyle = '#3b2416'; ctx.fillRect(92, 170, 86, 16);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 8; ctx.strokeRect(0, 0, w, h);
+  });
+  const frame = new THREE.Mesh(new RoundedBoxGeometry(0.92, 1.12, 0.08, 2, 0.015), frameMat);
+  frame.position.set(0, 0.56, 0);
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.96), stdMat('#ffffff', { map: canvasTex, roughness: 0.62 }));
+  art.position.set(0, 0.56, 0.044);
+  g.add(frame, art);
+  return g;
+}
+
 export function buildRealisticPropsMap() {
   return {
     briefcase: buildRealisticBriefcase(),
@@ -578,5 +599,6 @@ export function buildRealisticPropsMap() {
     magnifying_glass: buildRealisticMagnifyingGlass(),
     diamond: buildRealisticDiamond(),
     watch: buildRealisticWatch(),
+    painting: buildRealisticPainting(),
   };
 }

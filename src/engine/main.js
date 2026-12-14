@@ -268,7 +268,9 @@ window.studio = {
     S.town.update(t);
     updateFX(t);
 
-    const cam = computeCamera(shot.cam, snapshot(actors, shot), shotK(shot, t), t, activeEnv.place || S.story.env?.place || '');
+    const hasVisibleProp = Object.values(shot.props || {}).some((p) => p && p.show !== false && p.hold);
+    const camSpec = shot.cam?.type === 'insert' && !hasVisibleProp ? { ...shot.cam, type: 'medium' } : shot.cam;
+    const cam = computeCamera(camSpec, snapshot(actors, shot), shotK(shot, t), t, activeEnv.place || S.story.env?.place || '');
     camera.fov = cam.fov;
     camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
@@ -567,11 +569,9 @@ function applyShot(shot, t, actors) {
         obj.scale.multiplyScalar(safeScale);
         obj.rotation.set(-0.25, spk.yaw || 0, Math.sin(t * 4) * 0.06);
       } else {
-        obj.position.x += Math.sin(spk.yaw || 0) * 0.12;
-        obj.position.y += 0.06;
-        obj.position.z += Math.cos(spk.yaw || 0) * 0.12;
+        // Tools (handcuffs, walkie-talkie, badge, key) stay glued right at the real hand anchor — never floating in mid-air
         obj.scale.multiplyScalar(safeScale);
-        obj.rotation.set(-0.15, (spk.yaw || 0) + 0.25, Math.sin(t * 4) * 0.05);
+        obj.rotation.set(-0.1, spk.yaw || 0, Math.sin(t * 4) * 0.04);
       }
     } else {
       const tt = p.fall ? k * k : smooth(k);

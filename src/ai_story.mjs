@@ -496,6 +496,8 @@ export function validateAndRepairStory(raw, seed = 7) {
       }
     }
     const shotProps = {};
+    const INDOOR_PLACES = new Set(['museum', 'plane', 'precinct', 'vault', 'courtroom', 'room', 'cabin', 'prison', 'school', 'diner']);
+    const OUTDOOR_ONLY_PROPS = new Set(['police_car', 'car', 'van', 'rocket', 'balloon', 'uniform']);
     const propXLim = effectivePlace === 'plane' ? 0.35 : 1.55;
     const defaultPropAt = effectivePlace === 'plane' ? [0.22, 0, 0.8] : [1.05, 0, 0.8];
     const actorPts = Object.values(shotCast).map((c) => c.at || [0, 0]);
@@ -516,6 +518,7 @@ export function validateAndRepairStory(raw, seed = 7) {
     for (const [pName, pSpec] of Object.entries(rawPropsObj)) {
       const cleanProp = normalizePropKey(pName);
       if (!validProp(cleanProp) || !pSpec || typeof pSpec !== 'object') continue;
+      if (INDOOR_PLACES.has(effectivePlace) && OUTDOOR_ONLY_PROPS.has(cleanProp)) continue;
       let at = vec3(pSpec.at, defaultPropAt);
       at[0] = clamp(at[0], -propXLim, propXLim);
       // Prevent props from spawning directly inside a standing character while keeping them inside narrow 9:16 frame.
@@ -570,6 +573,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       // One hero prop per beat (cinematic-film rule): stop once a prop is already assigned to this shot.
       if (Object.keys(shotProps).length >= 1) break;
       if (!shotProps[pName] && re.test(line)) {
+        if (INDOOR_PLACES.has(effectivePlace) && OUTDOOR_ONLY_PROPS.has(pName)) continue;
         if (isAbstractOpeningMention(i, line, pName)) continue;
         const altAt = defaultPropAt.slice();
         const shouldHold = pName === 'money_stack'
