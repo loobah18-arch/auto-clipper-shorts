@@ -281,6 +281,8 @@ export function sanitizeScultaScript(raw = '') {
       .replace(/\bmetal\s*=/gi, 'metallic=')
       .replace(/\brough\s*=/gi, 'roughness=')
       .replace(/\bglow\s*=/gi, 'emissive_strength=')
+      .replace(/\bspacing\s*=/gi, 'step=')
+      .replace(/\bsegments\s*=/gi, 'segs=')
       .replace(/text3d\(\s*"([^"]*)"/gi, (_, s) => {
         const safeTxt = String(s || '').toUpperCase().replace(/[^A-Z0-9 ._:-]/g, '').trim().slice(0, 14) || 'CASE';
         return `text3d("${safeTxt}"`;

@@ -157,7 +157,13 @@ function pickLiveAnim(face, idx) {
 
 function separateActors(shotCast, primary = 'hero', place = '') {
   const keys = Object.keys(shotCast);
-  const xLim = place === 'plane' ? 0.92 : 4.2;
+  const xLim = place === 'plane' ? 0.65 : 4.2;
+  // Clamp narrow-aisle X coordinates FIRST so distance checks see their true final spots.
+  if (place === 'plane') {
+    for (const c of Object.values(shotCast)) {
+      c.at[0] = clamp(c.at[0], -xLim, xLim);
+    }
+  }
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const a = shotCast[keys[i]];
@@ -171,19 +177,14 @@ function separateActors(shotCast, primary = 'hero', place = '') {
         const secondary = keys[i] === primary ? b : a;
         const other = secondary === b ? a : b;
         if (place === 'plane') {
-          secondary.at[0] = clamp(other.at[0] >= 0 ? -0.82 : 0.82, -xLim, xLim);
-          secondary.at[1] = clamp(other.at[1] - 2.6, -4.6, 3.6);
+          secondary.at[0] = clamp(other.at[0] >= 0 ? -0.58 : 0.58, -xLim, xLim);
+          secondary.at[1] = clamp(other.at[1] - 2.9, -5.0, 3.6);
         } else {
           const dirX = secondary.at[0] >= other.at[0] ? 1 : -1;
           secondary.at[0] = clamp(other.at[0] + dirX * 2.0, -xLim, xLim);
           secondary.at[1] = clamp(Math.min(secondary.at[1], other.at[1] - 0.6), -3.8, 3.8);
         }
       }
-    }
-  }
-  if (place === 'plane') {
-    for (const c of Object.values(shotCast)) {
-      c.at[0] = clamp(c.at[0], -xLim, xLim);
     }
   }
 }
@@ -683,7 +684,7 @@ async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true, t
       { role: 'user', content: prompt },
     ],
     temperature,
-    max_tokens: 8192,
+    max_tokens: 4096,
   };
   if (useJsonFormat) body.response_format = { type: 'json_object' };
   const res = await fetch(url, {

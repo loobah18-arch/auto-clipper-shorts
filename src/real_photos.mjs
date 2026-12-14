@@ -206,19 +206,28 @@ export async function fetchCasePhotos(caseInfo = {}, { maxPhotos = 16, allowNetw
   return photos;
 }
 
-export function scorePhotoForLine(line = '', photo = {}) {
+function buildGenericCaseTokens(caseInfo = {}) {
+  const raw = `${caseInfo.title || ''} ${String(caseInfo.wikiTitle || '').replace(/_/g, ' ')}`;
+  return new Set(tokenize(raw).filter((w) => !['plane', 'flight', 'ticket', 'money', 'vault', 'prison', 'beach', 'tower', 'train', 'museum', 'sketch', 'radio', 'mail'].includes(w)));
+}
+
+export function scorePhotoForLine(line = '', photo = {}, caseTokens = new Set()) {
   const lowerLine = String(line || '').toLowerCase();
   const lineTokens = new Set(tokenize(line));
   const titleKw = new Set(photo.titleKeywords || tokenize(photo.caption || ''));
   const descKw = new Set(photo.keywords || []);
-  let titleMatch = false;
+  let specificTitleMatch = false;
   let score = 0;
 
-  // Direct title hits are far stronger than incidental description hits
+  // Direct object/subject title hits are required; generic case-name words (e.g. "cooper", "alcatraz") alone never steal a photo early.
   for (const tok of lineTokens) {
     if (titleKw.has(tok)) {
-      score += 6;
-      titleMatch = true;
+      if (caseTokens.has(tok)) {
+        score += 1;
+      } else {
+        score += 6;
+        specificTitleMatch = true;
+      }
     } else if (descKw.has(tok)) {
       score += 1;
     }
@@ -230,18 +239,19 @@ export function scorePhotoForLine(line = '', photo = {}) {
       const titleHits = synWords.filter((w) => titleKw.has(w) || capLower.includes(w));
       if (titleHits.length) {
         score += 5 + Math.min(4, titleHits.length * 2);
-        titleMatch = true;
+        specificTitleMatch = true;
       }
     }
   }
-  // Never show a photo purely from unrelated description words
-  return titleMatch ? score : 0;
+  // Never show a photo purely from unrelated description words or just repeating the case's name
+  return specificTitleMatch ? score : 0;
 }
 
-export function matchPhotosToShots(shots = [], photos = []) {
+export function matchPhotosToShots(shots = [], photos = [], caseInfo = {}) {
   const assigned = new Map();
   if (!Array.isArray(shots) || !Array.isArray(photos) || !photos.length) return assigned;
 
+  const caseTokens = buildGenericCaseTokens(caseInfo);
   // Score every eligible (shot, photo) pair and assign globally best-first so
   // exact-match lines always win their photo over weaker nearby mentions.
   const candidates = [];
@@ -253,7 +263,7 @@ export function matchPhotosToShots(shots = [], photos = []) {
     const line = String(sh.line || '');
     if (RUN_VERB_RE.test(line) || BOUND_VERB_RE.test(line)) continue;
     for (const p of photos) {
-      const sc = scorePhotoForLine(line, p);
+      const sc = scorePhotoForLine(line, p, caseTokens);
       if (sc >= 4) candidates.push({ idx, photo: p, score: sc, lead: Boolean(p.isLead) });
     }
   }

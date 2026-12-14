@@ -228,4 +228,19 @@ test('validateAndRepairStory preserves and sanitizes AI scultaScript models and 
   assert.equal(auditChecks.shots[0].line, 'In 1971 he left the map.');
   assert.equal(auditChecks.shots[0].cast.hero.anim, 'point', 'no floating sit inside plane/room');
   assert.equal(auditChecks.shots[1].env?.place, 'plane', 'singular airstair routes to plane');
+
+  const planeCrowd = validateAndRepairStory({
+    title: 'Plane Aisle Check',
+    env: { place: 'plane', lighting: 'night' },
+    cast: { crowd1: { shirt: '#555' } },
+    models: [{ name: 'coin_stack', scultaScript: 'coin = torus(0.02, 0.005, segments=24)\nrow = pattern_linear(coin, count=3, spacing=0.05)' }],
+    shots: [
+      { line: 'In 1971 he boarded the plane.', place: 'plane', cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0, 0] }, crowd1: { at: [-2.4, 0.5] } } },
+      ...shots.slice(1),
+    ],
+  }, 21);
+  assert.ok(Math.abs(planeCrowd.shots[0].cast.crowd1.at[0]) <= 0.65);
+  assert.ok(planeCrowd.shots[0].cast.crowd1.at[1] <= -2.0, 'secondary actor pushed behind hero in narrow plane aisle');
+  assert.match(planeCrowd.models[0].scultaScript, /segs=24/);
+  assert.match(planeCrowd.models[0].scultaScript, /step=0\.05/);
 });

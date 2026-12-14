@@ -144,4 +144,15 @@ test('cutaway sky_escape ignores flight attendant alone and real_photo avoids wr
   assert.equal(cuts.has(1), false);
   assert.equal(cuts.get(2)?.photoYear, '1980');
   assert.equal(cuts.get(4)?.photoYear, '');
+
+  const vanePhotos = [{ id: 'vane', caption: 'Db Cooper Vane', titleKeywords: ['cooper', 'vane'], keywords: ['cooper', 'vane'] }];
+  const cooperCase = { title: '1971 Flight 305 Skyjacker Mystery', wikiTitle: 'D._B._Cooper' };
+  const vaneShots = [
+    { index: 0, start: 0, line: 'In 1971 it happened.' },
+    { index: 1, start: 2, line: 'A man named Dan Cooper hijacked a flight.' },
+    { index: 5, start: 10, line: 'Later they found the metal vane in the woods.' },
+  ];
+  const vaneMatched = matchPhotosToShots(vaneShots, vanePhotos, cooperCase);
+  assert.equal(vaneMatched.has(1), false);
+  assert.equal(vaneMatched.get(5)?.id, 'vane');
 });
