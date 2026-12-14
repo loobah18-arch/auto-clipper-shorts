@@ -114,7 +114,7 @@ if (rpCount > 0) {
 }
 
 log('compiling sculta 3d assets');
-const scultaBundle = await buildScultaBundleForStory(story, { withCutaways: true });
+const scultaBundle = await buildScultaBundleForStory(story, { withCutaways: true, skipUnused: true });
 story.scultaAssets = scultaBundle.assets;
 story.scultaCutaways = scultaBundle.cutaways;
 

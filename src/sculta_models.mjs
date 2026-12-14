@@ -417,7 +417,7 @@ function compileWithSession(session, name, script, { renderCutaway = false } = {
   };
 }
 
-export async function buildScultaBundleForStory(story = {}, { withCutaways = true } = {}) {
+export async function buildScultaBundleForStory(story = {}, { withCutaways = true, skipUnused = false } = {}) {
   let loadSculta;
   try {
     ({ loadSculta } = await import('sculta-3d'));
@@ -436,16 +436,18 @@ export async function buildScultaBundleForStory(story = {}, { withCutaways = tru
     const customModelNames = new Set((story.models || []).map((m) => m?.name).filter(Boolean));
     const compileQueue = new Map();
 
-    // 1. Custom story-specific models (skip unused inventions; try AI Sculta-Pipe first, else convert parts)
+    // 1. Custom story-specific models (optionally skip unused inventions; try AI Sculta-Pipe first, else convert parts)
     const usedProps = new Set();
-    for (const sh of story.shots || []) {
-      for (const [rawName, p] of Object.entries(sh.props || {})) {
-        if (p && p.show !== false) usedProps.add(rawName);
+    if (skipUnused) {
+      for (const sh of story.shots || []) {
+        for (const [rawName, p] of Object.entries(sh.props || {})) {
+          if (p && p.show !== false) usedProps.add(rawName);
+        }
       }
     }
     for (const m of story.models || []) {
       if (!m || !m.name) continue;
-      if (usedProps.size && !usedProps.has(m.name)) continue;
+      if (skipUnused && !usedProps.has(m.name)) continue;
       const aiScript = sanitizeScultaScript(m.scultaScript || '');
       const fallbackScript = partsToScultaScript(m);
       compileQueue.set(m.name, {
