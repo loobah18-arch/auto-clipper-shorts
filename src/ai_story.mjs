@@ -403,7 +403,7 @@ export function validateAndRepairStory(raw, seed = 7) {
       shotCast.keeper = { at: start.keeper.slice(), yaw: 0, anim: 'point', face: 'smug' };
     }
 
-    const FRAMING_MAP = { wide: 'wide', medium: 'medium', close: 'close', 'close-up': 'close', insert: 'top', over: 'over', 'over-the-shoulder': 'over' };
+    const FRAMING_MAP = { wide: 'wide', medium: 'medium', close: 'close', 'close-up': 'close', insert: 'insert', over: 'over', 'over-the-shoulder': 'over', whip: 'whip' };
     const rawCam = s.cam && typeof s.cam === 'object' ? s.cam : {};
     const mappedFraming = FRAMING_MAP[String(s.framing || '').toLowerCase()];
     let camType = VALID_CAMS.includes(rawCam.type) ? rawCam.type : (mappedFraming || 'medium');
@@ -416,13 +416,13 @@ export function validateAndRepairStory(raw, seed = 7) {
     const prevShot = shots[shots.length - 1];
     // Never allow two medium shots of the same character in a row
     if (prevShot && camType === 'medium' && prevShot.cam?.type === 'medium' && prevShot.cam?.a === camA) {
-      camType = i % 2 === 0 ? 'close' : 'orbit';
+      camType = i % 2 === 0 ? 'close' : 'whip';
     }
     let camB = rawCam.b && cast[rawCam.b] ? rawCam.b : undefined;
-    if (camB && !shotCast[camB] && ['two', 'wide', 'pan', 'pullback'].includes(camType)) {
+    if (camB && !shotCast[camB] && ['two', 'over', 'wide', 'pan', 'pullback'].includes(camType)) {
       shotCast[camB] = { at: start[camB].slice(), yaw: 0, anim: pickLiveAnim(cast[camB].face, i + 1), face: cast[camB].face };
     }
-    if (camType === 'two') {
+    if (camType === 'two' || camType === 'over') {
       if (!camB || camB === camA) camB = castNames.find((n) => n !== camA);
       if (!camB) camType = 'medium';
       else if (!shotCast[camB]) {
@@ -684,7 +684,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 5-9 (Crime Scene Setup): Travel cleanly across 2-4 fitting worlds (vault, precinct, museum, prison, cabin, courtroom, diner, alley, city, suburb, school, room) using crime props!
    - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
    - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
-2. Shot List, Camera Variety & Prop Whitelist: Include explicit "framing" (wide|medium|close|insert|over), "subject", and "prop" per shot — NEVER place two "medium" shots of the same character back-to-back! Choose "prop" STRICTLY from builtin props [${BUILTIN_PROPS.join(', ')}] or your invented model names; if no prop fits cleanly, omit "prop" and set a short "evidenceCard" instead. Vary "side" angles (-35 to +35) and keep actors >=1.8m apart inside [-3.4, 3.4].
+2. Shot List, Camera Variety & Prop Whitelist: Include explicit "framing" (wide|medium|close|insert|over|whip), "subject", and "prop" per shot — NEVER place two "medium" shots of the same character back-to-back! Use "over" (with cam.b listener), "whip" transitions, and "insert" close-ups on held props, and keep scenes inside realistic modern indoor worlds (plane, precinct, room, diner, courtroom, museum, vault) rather than cartoon outdoor houses. Choose "prop" STRICTLY from builtin props [${BUILTIN_PROPS.join(', ')}] or your invented model names; if no prop fits cleanly, omit "prop" and set a short "evidenceCard" instead. Vary "side" angles (-35 to +35) and keep actors >=1.8m apart inside [-3.4, 3.4].
 3. Sculta 3D Custom Models & Role Looks: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model in at least 1 shot! Give every role ("detective", "guard", "thief", "witness", "crowd1") vivid non-skin outfit/hair colors (e.g. navy #1e3a8a, white #f8fafc, crimson #b91c1c, teal #0f766e, espresso hair #2a1d17, chestnut #7c2d12) and warm skin hexes. Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
 }
 

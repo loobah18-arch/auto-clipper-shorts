@@ -12,7 +12,7 @@ export const HERO_LOOK = {
   height: 1.0,
 };
 export const HERO_NAME = 'Neo';
-export const VALID_CAMS = ['wide', 'medium', 'close', 'low', 'top', 'follow', 'two', 'over', 'orbit', 'pan', 'whip', 'dolly', 'crashzoom', 'pullback'];
+export const VALID_CAMS = ['wide', 'medium', 'close', 'low', 'top', 'follow', 'two', 'over', 'orbit', 'pan', 'whip', 'dolly', 'crashzoom', 'pullback', 'insert'];
 export const VALID_ANIMS = ['idle', 'walk', 'run', 'jump', 'point', 'shrug', 'cheer', 'cower', 'wave', 'laugh', 'cry', 'eat', 'climb', 'float', 'sit', 'collapse', 'clap', 'sneak'];
 export const VALID_FACES = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', 'sweat', 'scared', 'smirk', 'deadpan'];
 export const VALID_HAIR = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'tophat', 'crown', 'baby_curl', 'headband', 'beanie', 'headphones'];

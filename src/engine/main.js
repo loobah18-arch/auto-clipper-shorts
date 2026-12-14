@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildTown } from './town.js';
 import { makeAvatar } from './avatar.js';
+import { loadRocketboxClipSets, makeRocketboxAvatar } from './rocketbox_avatar.js';
 import { computeCamera } from './camera.js';
 import { Captions } from './captions.js';
 import { DocHud } from './doc_hud.js';
@@ -25,31 +27,39 @@ window.studio = {
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     renderer.shadowMap.enabled = q.shadows !== false;
-    renderer.shadowMap.type = THREE.BasicShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
     S.renderer = renderer;
     S._rawBuf = new Uint8Array(W * H * 4);
 
     const scene = new THREE.Scene();
     S.scene = scene;
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch (e) {
+      console.warn('RoomEnvironment failed', e?.message);
+    }
     const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 400);
     S.camera = camera;
 
-    const sun = new THREE.DirectionalLight('#fff4dc', 2.15);
-    sun.position.set(14, 22, 11);
+    const sun = new THREE.DirectionalLight('#fff8ec', 1.9);
+    sun.position.set(10, 18, 12);
     sun.castShadow = renderer.shadowMap.enabled;
     const sm = 1024;
     sun.shadow.mapSize.set(sm, sm);
-    sun.shadow.camera.left = -26;
-    sun.shadow.camera.right = 26;
-    sun.shadow.camera.top = 26;
-    sun.shadow.camera.bottom = -26;
+    sun.shadow.camera.left = -16;
+    sun.shadow.camera.right = 16;
+    sun.shadow.camera.top = 16;
+    sun.shadow.camera.bottom = -16;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 90;
-    sun.shadow.bias = -0.0009;
-    sun.shadow.normalBias = 0.05;
+    sun.shadow.camera.far = 70;
+    sun.shadow.bias = -0.0007;
+    sun.shadow.normalBias = 0.03;
     scene.add(sun);
     scene.add(sun.target);
     sun.target.position.set(0, 0, 0);
@@ -90,22 +100,52 @@ window.studio = {
 
     S.actors = {};
     const blob = discTexture();
+    const rb = story.rocketboxAssets;
+    let clipSets = null;
+    if (rb?.baseUrl && rb?.anims) {
+      try {
+        clipSets = await loadRocketboxClipSets(rb.baseUrl, rb.anims);
+      } catch (e) {
+        console.warn('rocketbox clips load failed', e?.message);
+      }
+    }
     for (const [name, def] of Object.entries(story.cast || {})) {
-      const av = makeAvatar(def);
+      let av = null;
+      const rbEntry = rb?.avatars?.[name];
+      if (rbEntry && rb?.baseUrl && clipSets) {
+        try {
+          av = await makeRocketboxAvatar(def, rbEntry, clipSets, rb.baseUrl);
+        } catch (e) {
+          console.warn(`rocketbox avatar failed for ${name}`, e?.message);
+        }
+      }
+      if (!av) av = makeAvatar(def);
       const holder = new THREE.Group();
       holder.add(av.group);
       holder.visible = false;
       scene.add(holder);
       const shadow = new THREE.Mesh(
         new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: 0.9 })
+        new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: 0.55 })
       );
       shadow.rotation.x = -Math.PI / 2;
       shadow.visible = false;
       scene.add(shadow);
       let ph = 0;
       for (const ch of name) ph = (ph * 31 + ch.charCodeAt(0)) % 997;
-      S.actors[name] = { ...av, holder, shadow, baseH: av.height, h: av.height, y0: 0, yaw: 0, x: 0, z: 0, phaseOff: (ph % 100) / 10 };
+      S.actors[name] = {
+        ...av,
+        headFrac: av.headFrac || 0.7,
+        holder,
+        shadow,
+        baseH: av.height,
+        h: av.height,
+        y0: 0,
+        yaw: 0,
+        x: 0,
+        z: 0,
+        phaseOff: (ph % 100) / 10,
+      };
     }
 
     // one-shot particle bursts (dust / confetti / shock rings), pixelfx-style
@@ -159,25 +199,8 @@ window.studio = {
       await loadScultaProps(S.town, story.scultaAssets);
     }
 
-    // Fast Lambert shading across all worlds + Sculta GLBs + props (cuts CPU SwiftShader/llvmpipe cost in half)
-    scene.traverse((node) => {
-      if (!node.isMesh || !node.material) return;
-      const mats = Array.isArray(node.material) ? node.material : [node.material];
-      const converted = mats.map((m) => {
-        if (!m || m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isShaderMaterial) return m;
-        return new THREE.MeshLambertMaterial({
-          color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
-          map: m.map || null,
-          emissive: m.emissive ? m.emissive.clone() : new THREE.Color('#000000'),
-          emissiveIntensity: m.emissiveIntensity ?? 1,
-          transparent: Boolean(m.transparent),
-          opacity: m.opacity ?? 1,
-          side: m.side,
-        });
-      });
-      node.material = Array.isArray(node.material) ? converted : converted[0];
-    });
-    scene.fog = new THREE.FogExp2('#e2e8f0', 0.004);
+    S.whip = makeWhipPost(W, H);
+    scene.fog = null;
 
     // wait for the caption font
     try {
@@ -249,7 +272,16 @@ window.studio = {
 
     renderer.setRenderTarget(null);
     renderer.clear();
-    renderer.render(scene, camera);
+    if (S.whip && cam.whipBlur > 0.08) {
+      S.whip.uniforms.strength.value = cam.whipBlur * 0.022;
+      renderer.setRenderTarget(S.whip.rt);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(S.whip.scene, S.whip.camera);
+    } else {
+      renderer.render(scene, camera);
+    }
 
     captions.draw(words, pop);
     S.hud?.draw(t, shot, activeEnv, faceZones);
@@ -393,6 +425,12 @@ function applyShot(shot, t, actors) {
   const talkProg = activeWord ? clamp((t - activeWord.start) / Math.max(0.01, activeWord.end - activeWord.start), 0, 1) : false;
   const poseBlend = smooth(clamp((t - shot.start) / 0.18, 0, 1));
 
+  const partnerPos = {};
+  for (const [n2, s2] of Object.entries(shot.cast || {})) {
+    partnerPos[n2] = { x: lerp(s2.from[0], s2.to[0], e), z: lerp(s2.from[1], s2.to[1], e) };
+  }
+  const spkPos = partnerPos[speaker];
+
   for (const [name, s] of Object.entries(shot.cast || {})) {
     const a = actors[name];
     if (!a) continue;
@@ -406,7 +444,10 @@ function applyShot(shot, t, actors) {
     a.holder.scale.setScalar(sc);
     a.h = a.baseH * sc;
     a.holder.position.set(x, y0, z);
-    const yaw = lerpAngle(s.yawFrom, s.yawTo, e);
+    let yaw = lerpAngle(s.yawFrom, s.yawTo, e);
+    if (dist <= 0.15 && name !== speaker && spkPos && (shot.cam?.b === name || shot.cam?.type === 'over' || shot.cam?.type === 'two')) {
+      yaw = Math.atan2(spkPos.x - x, spkPos.z - z);
+    }
     a.holder.rotation.y = yaw;
 
     a.shadow.visible = true;
@@ -497,9 +538,37 @@ function snapshot(actors, shot) {
   const out = {};
   for (const name of Object.keys(shot.cast || {})) {
     const a = actors[name];
-    if (a) out[name] = { x: a.x, z: a.z, y0: a.y0, h: a.h, yaw: a.yaw };
+    if (a) out[name] = { x: a.x, z: a.z, y0: a.y0, h: a.h, yaw: a.yaw, headFrac: a.headFrac || 0.7 };
   }
   return out;
+}
+
+function makeWhipPost(W, H) {
+  const rt = new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  const uniforms = { tDiffuse: { value: rt.texture }, strength: { value: 0.015 } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform float strength;
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv) * 0.30;
+        c += texture2D(tDiffuse, vUv + vec2(strength, 0.0)) * 0.22;
+        c += texture2D(tDiffuse, vUv - vec2(strength, 0.0)) * 0.22;
+        c += texture2D(tDiffuse, vUv + vec2(strength * 2.0, 0.0)) * 0.13;
+        c += texture2D(tDiffuse, vUv - vec2(strength * 2.0, 0.0)) * 0.13;
+        gl_FragColor = c;
+      }
+    `,
+    toneMapped: false,
+  });
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  return { rt, scene, camera, uniforms };
 }
 
 function captionAt(shot, t) {

@@ -46,10 +46,10 @@ export class Captions {
       this.texture.needsUpdate = true;
       return;
     }
-    const size = Math.round(h * 0.036);
+    const size = Math.round(h * 0.044);
     const gap = size * 0.28;
     const maxWidth = w * 0.84;
-    ctx.font = `700 ${size}px system-ui, -apple-system, Arial, sans-serif`;
+    ctx.font = `800 ${size}px system-ui, -apple-system, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -68,8 +68,8 @@ export class Captions {
       lines.splice(1, lines.length - 1, lines.slice(1).flat());
     }
 
-    const lineH = size * 1.18;
-    const y0 = h * 0.78 - ((lines.length - 1) * lineH) / 2;
+    const lineH = size * 1.15;
+    const y0 = h * 0.72 - ((lines.length - 1) * lineH) / 2;
 
     ctx.save();
     if (pop !== 1) {

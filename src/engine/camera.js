@@ -29,34 +29,43 @@ const CAM_BOUNDS = {
 const clampRange = (v, r) => Math.min(r[1], Math.max(r[0], v));
 
 export function computeCamera(cam, actors, k, t, place = '') {
-  const c = Object.assign({ fov: 44 }, cam || {});
+  const c = Object.assign({}, cam || {});
   const a = actors[c.a] || Object.values(actors)[0] || { x: 0, z: 0, y0: 0, h: 2.9, yaw: 0 };
   const b = actors[c.b];
   const ax = a.x, az = a.z;
   const base = a.y0 || 0;
   const H = a.h || 2.9;
-  const head = base + H * HEAD;
+  const isHumanRig = (a.headFrac || HEAD) > 0.8;
+  const head = base + H * (a.headFrac || HEAD);
   const facingYaw = (a.yaw || 0) + rad(c.side || 0);
   const [fx, fz] = dirFromYaw(facingYaw);
   const ek = k * k * (3 - 2 * k);
-  const drift = (n) => Math.sin(t * 0.7 + n) * 0.03 + Math.sin(t * 1.9 + n * 2) * 0.01;
+  const drift = (n) => Math.sin(t * 0.7 + n) * 0.025 + Math.sin(t * 1.9 + n * 2) * 0.008;
   const push = 1 - 0.06 * ek;
 
-  let pos, target, fov = c.fov;
+  let pos, target, fov = c.fov || 44, whipBlur = 0;
 
   switch (c.type) {
     case 'wide': {
-      const at = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
-      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.4 * ek];
-      target = c.target || [ax * 0.85, head, az - 2.2];
-      fov = c.fov || 52;
+      const at = c.at || [ax * 0.7 + 0.4, base + H * (isHumanRig ? 1.15 : 1.65), az + H * (isHumanRig ? 2.6 : 3.9)];
+      pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.1 * ek];
+      target = c.target || [ax * 0.85, head - H * (isHumanRig ? 0.12 : 0), az - 1.6];
+      fov = c.fov || 46;
       break;
     }
     case 'close': {
-      const d = (c.dist || H * 1.8) * push;
-      pos = [ax + fx * d, head + H * 0.02 + drift(3) * 0.03, az + fz * d];
-      target = [ax, head, az];
-      fov = c.fov || 40;
+      const d = (c.dist || H * (isHumanRig ? 0.98 : 1.8)) * push;
+      pos = [ax + fx * d, head + H * 0.01 + drift(3) * 0.02, az + fz * d];
+      target = [ax, head - H * 0.02, az];
+      fov = c.fov || 38;
+      break;
+    }
+    case 'insert': {
+      const d = (c.dist || H * (isHumanRig ? 0.82 : 1.35)) * push;
+      const py = base + H * (isHumanRig ? 0.62 : 0.52);
+      pos = [ax + fx * d + 0.18, py + 0.12, az + fz * d];
+      target = [ax + 0.12, py, az + 0.25];
+      fov = c.fov || 34;
       break;
     }
     case 'low': {
@@ -67,10 +76,10 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'top': {
-      const d = (c.dist || H * 2.2) * (1 - 0.05 * k);
-      pos = [ax + fx * d * 0.9, base + H * 2.3 + drift(4) * 0.04, az + fz * d * 0.95];
-      target = [ax, base + H * 0.48, az];
-      fov = c.fov || 48;
+      const d = (c.dist || H * (isHumanRig ? 1.75 : 2.2)) * (1 - 0.05 * k);
+      pos = [ax + fx * d * 0.85, base + H * (isHumanRig ? 1.55 : 2.3) + drift(4) * 0.03, az + fz * d * 0.9];
+      target = [ax, base + H * (isHumanRig ? 0.65 : 0.48), az];
+      fov = c.fov || 46;
       break;
     }
     case 'follow': {
@@ -97,16 +106,19 @@ export function computeCamera(cam, actors, k, t, place = '') {
     case 'over': {
       if (!b || b === a) return computeCamera({ ...c, type: 'medium' }, actors, k, t, place);
       const who = b;
+      const wh = who.h || 2.9;
+      const whoHead = (who.y0 || 0) + wh * (who.headFrac || HEAD);
       const [bx, bz] = dirFromYaw(who.yaw || 0);
       const h = Math.hypot(who.x - ax, who.z - az) || 1;
       const ux = (ax - who.x) / h, uz = (az - who.z) / h;
+      const sx = -uz, sz = ux;
       pos = [
-        who.x + bx * 0.55 - ux * 0.55 + ux * 0.85,
-        (who.y0 || 0) + (who.h || 2.9) * 0.9 + drift(7) * 0.02,
-        who.z + bz * 0.55 - uz * 0.55 + uz * 0.85,
+        who.x + sx * 0.38 - ux * 0.55 + bx * 0.15,
+        whoHead - wh * 0.04 + drift(7) * 0.02,
+        who.z + sz * 0.38 - uz * 0.55 + bz * 0.15,
       ];
-      target = [ax, head, az];
-      fov = c.fov || 40;
+      target = [ax, head - H * 0.03, az];
+      fov = c.fov || 38;
       break;
     }
     case 'orbit': {
@@ -129,14 +141,16 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'whip': {
-      const e = 1 - Math.pow(1 - clamp01(k / 0.45), 3);
-      const d = c.dist || H * 2.0;
-      const angFrom = (a.yaw || 0) + rad(c.from ?? -65);
+      const u = clamp01(k / 0.24);
+      const e = 1 - Math.pow(1 - u, 3);
+      whipBlur = u < 1 ? Math.sin(u * Math.PI) : 0;
+      const d = c.dist || H * (isHumanRig ? 1.28 : 2.0);
+      const angFrom = (a.yaw || 0) + rad(c.from ?? -72);
       const angTo = (a.yaw || 0) + rad(c.to ?? 12);
       const ang = lerpN(angFrom, angTo, e);
-      pos = [ax + Math.sin(ang) * d, head + H * 0.04, az + Math.cos(ang) * d];
-      target = [ax, head, az];
-      fov = lerpN(52, c.fov || 40, e);
+      pos = [ax + Math.sin(ang) * d, head - H * (isHumanRig ? 0.08 : -0.04), az + Math.cos(ang) * d];
+      target = [ax, head - H * 0.04, az];
+      fov = lerpN(54, c.fov || 38, e);
       break;
     }
     case 'dolly': {
@@ -174,10 +188,10 @@ export function computeCamera(cam, actors, k, t, place = '') {
     }
     case 'medium':
     default: {
-      const d = (c.dist || H * 1.9) * push;
-      pos = [ax + fx * d, base + (c.height ?? H * 0.62) + drift(8) * 0.02, az + fz * d];
-      target = [ax, head, az];
-      fov = c.fov || 42;
+      const d = (c.dist || H * (isHumanRig ? 1.42 : 1.9)) * push;
+      pos = [ax + fx * d, base + (c.height ?? H * (isHumanRig ? 0.72 : 0.62)) + drift(8) * 0.02, az + fz * d];
+      target = [ax, head - H * (isHumanRig ? 0.08 : 0), az];
+      fov = c.fov || 40;
     }
   }
 
@@ -195,5 +209,5 @@ export function computeCamera(cam, actors, k, t, place = '') {
     ];
   }
   const focus = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
-  return { pos, target, fov, focus, roll: rad(c.roll || 0) };
+  return { pos, target, fov, focus, roll: rad(c.roll || 0), whipBlur };
 }

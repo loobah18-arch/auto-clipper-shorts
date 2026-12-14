@@ -9,8 +9,7 @@ import { mixAudio } from './mux.mjs';
 import { makeSfx } from './sfx.mjs';
 import { generateStoryAsync } from './ai_story.mjs';
 import { buildScultaBundleForStory } from './sculta_models.mjs';
-import { fetchCasePhotos, matchPhotosToShots, downloadMatchedPhotos } from './real_photos.mjs';
-import { attachDepthMapsToPhotos } from './depth_map.mjs';
+import { ensureRocketboxAssets } from './rocketbox_assets.mjs';
 import { writeDocWarmCube } from './lut.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -211,27 +210,24 @@ if (still !== undefined) {
   process.exit(0);
 }
 
-log('fetching real-life case photos + 2.5D depth maps');
-const candidatePhotos = Array.isArray(story.candidatePhotos) && story.candidatePhotos.length
-  ? story.candidatePhotos
-  : await fetchCasePhotos(story.caseInfo || {}, { maxPhotos: 16, allowNetwork: true });
-const matchedPhotos = matchPhotosToShots(timeline.shots, candidatePhotos, story.caseInfo || {});
-const { realPhotos, realPhotoByShot } = await downloadMatchedPhotos(matchedPhotos);
-await attachDepthMapsToPhotos(realPhotos, { allowModel: true });
-story.realPhotos = realPhotos;
-story.realPhotoByShot = realPhotoByShot;
-const rpCount = Object.keys(realPhotos).length;
-if (rpCount > 0) {
-  const depthModes = [...new Set(Object.values(realPhotos).map((p) => p.depthGrid?.mode).filter(Boolean))].join('/');
-  log(`[photos] embedded ${rpCount} open-license photo(s) (depth=${depthModes || 'none'}): ${Object.values(realPhotos).map((p) => p.caption).join(' | ')}`);
+log('preparing rocketbox 3d human avatars');
+const rbAssets = await ensureRocketboxAssets({
+  story,
+  root: ROOT,
+  workDir: work,
+  allowDownload: !flag('offline'),
+});
+if (rbAssets) {
+  story.rocketboxAssets = rbAssets;
+  log(`[rocketbox] staged ${Object.keys(rbAssets.avatars).length} human rigs: ${Object.entries(rbAssets.avatars).map(([r, v]) => `${r}=${v.id}`).join(', ')}`);
 } else {
-  log(`[photos] 0 matching real photos (${candidatePhotos.length} candidates checked)`);
+  log('[rocketbox] offline/unavailable, using sculpted procedural avatars');
 }
 
 log('compiling sculta 3d assets');
-const scultaBundle = await buildScultaBundleForStory(story, { withCutaways: true, skipUnused: true });
+const scultaBundle = await buildScultaBundleForStory(story, { withCutaways: false, skipUnused: true });
 story.scultaAssets = scultaBundle.assets;
-story.scultaCutaways = scultaBundle.cutaways;
+story.scultaCutaways = {};
 
 const music = story.music ? path.resolve(ROOT, story.music) : path.join(work, 'music.wav');
 if (withMusic && story.music && !fs.existsSync(music)) {

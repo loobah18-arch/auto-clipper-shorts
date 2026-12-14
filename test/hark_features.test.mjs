@@ -12,6 +12,8 @@ import { validateAndRepairStory } from '../src/ai_story.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
 import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
 import { humanizeLine, humanizeLinesSequence } from '../src/humanizer.mjs';
+import { pickRocketboxIdForRole, resolveCastRocketboxMap, ensureRocketboxAssets } from '../src/rocketbox_assets.mjs';
+import { computeCamera } from '../src/engine/camera.js';
 
 const run = promisify(execFile);
 
@@ -95,4 +97,35 @@ test('hark story validation enforces distinct role styles, prop whitelist, frami
   const grad = { addColorStop() {} };
   const mockCtx = new Proxy({ fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '16px sans-serif', textAlign: 'left', measureText: (s) => ({ width: String(s).length * 8 }), createLinearGradient: () => grad }, { get: (t, p) => (p in t ? t[p] : () => {}) });
   drawCutawayPanel(mockCtx, 720, 1280, { kind: 'text_evidence', title: 'VAULT LOG', body: 'Door opened without alarm.' }, { start: 0, duration: 2 }, repaired, 0.5, {}, {});
+});
+
+test('option-c rocketbox role selection, offline fallback, and human-proportion whip/insert camera', async () => {
+  const story = {
+    title: 'Flight 305 Case',
+    seed: 123,
+    caseInfo: { pov: 'flight attendant witness' },
+    cast: {
+      hero: { hairStyle: 'bun' },
+      keeper: { role: 'pilot' },
+      crowd1: {},
+      crowd2: {},
+    },
+  };
+  const map = resolveCastRocketboxMap(story);
+  assert.match(map.hero.id, /Female/);
+  assert.equal(map.hero.gender, 'female');
+  assert.ok(map.keeper.id && map.crowd1.id && map.crowd2.id);
+  assert.equal(new Set(Object.values(map).map((x) => x.id)).size, 4, 'distinct Rocketbox human per role');
+
+  const tmpWork = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'rb-off-'));
+  const offRes = await ensureRocketboxAssets({ story, root: tmpWork, workDir: tmpWork, allowDownload: false });
+  assert.equal(offRes, null, 'graceful null when offline and uncached');
+  fs.rmSync(tmpWork, { recursive: true, force: true });
+
+  const camWhip = computeCamera({ type: 'whip', a: 'hero' }, { hero: { x: 0, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } }, 0.1, 1.0, 'plane');
+  assert.ok(camWhip.whipBlur > 0.5, 'whip transition produces directional blur intensity');
+  assert.ok(camWhip.target[1] > 1.6, 'targets real human head height (~0.88*H)');
+
+  const camInsert = computeCamera({ type: 'insert', a: 'hero' }, { hero: { x: 0, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } }, 0.5, 1.0, 'plane');
+  assert.ok(camInsert.fov <= 36, 'insert frames close on hand prop');
 });
