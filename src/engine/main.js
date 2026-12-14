@@ -511,13 +511,15 @@ function applyShot(shot, t, actors) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);
       obj.position.copy(hp);
+      obj.position.x += Math.cos(spk.yaw || 0) * 0.12;
+      obj.position.z += Math.sin(spk.yaw || 0) * 0.12;
       if (name === 'flashlight') {
-        obj.position.y -= 0.06;
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.52, p.scale ?? 0.52, smooth(k)));
+        obj.position.y -= 0.05;
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.55, p.scale ?? 0.55, smooth(k)));
         obj.rotation.set(-0.35, spk.yaw || 0, Math.sin(t * 4) * 0.08);
       } else {
-        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.65, p.scale ?? 0.65, smooth(k)));
-        obj.rotation.set(0, spk.yaw || 0, Math.sin(t * 5) * 0.12);
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.72, p.scale ?? 0.72, smooth(k)));
+        obj.rotation.set(-0.22, (spk.yaw || 0) + 0.35, Math.sin(t * 4) * 0.08);
       }
     } else {
       const tt = p.fall ? k * k : smooth(k);
@@ -713,8 +715,14 @@ async function loadScultaProps(town, scultaAssets) {
     chest: 1.2,
     clock: 1.2,
     stopwatch: 1.2,
-    money_stack: 0.95,
-    briefcase: 0.82,
+    money_stack: 0.42,
+    briefcase: 0.54,
+    evidence_file: 0.34,
+    note: 0.30,
+    badge: 0.24,
+    phone: 0.24,
+    key: 0.22,
+    watch: 0.20,
     cctv: 0.72,
     __arch_sign: 7.4,
   };

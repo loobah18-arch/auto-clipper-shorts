@@ -510,41 +510,43 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   // --- 15. CURVED MODERN AIRPLANE CABIN (@herytstory style!) ---
   const plane = makeZone('plane');
   const aisleFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.8, 18),
+    new THREE.PlaneGeometry(9.2, 26),
     pbr('#ffffff', { map: carpetTex('#334155'), roughness: 0.85 })
   );
   aisleFloor.rotation.x = -Math.PI / 2;
-  aisleFloor.position.set(0, 0.02, -1.5);
+  aisleFloor.position.set(0, 0.02, -0.5);
   aisleFloor.receiveShadow = true;
   plane.add(aisleFloor);
 
-  // Curved interior elliptical fuselage shell wrapping floor-to-roof
+  // Curved interior elliptical fuselage shell wrapping floor-to-roof across full Z span
   const hullShell = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.5, 4.5, 18, 32, 1, true, Math.PI * 0.40, Math.PI * 1.20),
+    new THREE.CylinderGeometry(4.65, 4.65, 26, 32, 1, true, Math.PI * 0.40, Math.PI * 1.20),
     pbr('#e8eff7', { roughness: 0.5, metalness: 0.08, side: THREE.BackSide })
   );
   hullShell.rotation.x = Math.PI / 2;
-  hullShell.position.set(0, 1.9, -1.5);
+  hullShell.position.set(0, 1.9, -0.5);
   hullShell.scale.set(1.06, 1, 0.92);
   plane.add(hullShell);
-  for (const sx of [-4.52, 4.52]) {
-    plane.add(box(0.24, 1.1, 18, '#dce5f0', sx, 0.55, -1.5, { material: pbr('#dce5f0', { roughness: 0.55 }) }));
+  for (const sx of [-4.68, 4.68]) {
+    plane.add(box(0.24, 1.1, 26, '#dce5f0', sx, 0.55, -0.5, { material: pbr('#dce5f0', { roughness: 0.55 }) }));
   }
 
   // Sleek linear LED cabin light coves along curved ceiling
   const stripMat = pbr('#ffffff', { emissive: '#e0f2fe', emissiveIntensity: 1.8, roughness: 0.1 });
   for (const sx of [-1.25, 1.25]) {
-    const cove = box(0.28, 0.06, 16, '#ffffff', sx, 5.45, -1.5, { material: stripMat, cast: false });
+    const cove = box(0.28, 0.06, 24, '#ffffff', sx, 5.45, -0.5, { material: stripMat, cast: false });
     cove.rotation.z = sx < 0 ? 0.25 : -0.25;
     plane.add(cove);
   }
 
-  // Galley cockpit bulkhead + door + FIRST CLASS header
-  plane.add(box(9.2, 6.2, 0.25, '#dce5f0', 0, 3.1, -9.8, { material: pbr('#dce5f0', { roughness: 0.55 }) }));
-  plane.add(buildPanelDoor(0, 0, -9.62, 1.65, 2.95, '#64748b'));
+  // Front AND rear cabin bulkheads so turning around never exposes empty sky
+  plane.add(box(9.6, 6.4, 0.25, '#dce5f0', 0, 3.2, -10.8, { material: pbr('#dce5f0', { roughness: 0.55 }) }));
+  plane.add(buildPanelDoor(0, 0, -10.62, 1.65, 2.95, '#64748b'));
+  plane.add(box(9.6, 6.4, 0.25, '#dce5f0', 0, 3.2, 10.6, { material: pbr('#dce5f0', { roughness: 0.55 }) }));
+  plane.add(buildPanelDoor(0, 0, 10.42, 1.65, 2.95, '#64748b'));
   const flightSign = signTexture(['FIRST CLASS'], { width: 512, height: 120, font: '54px Arial', bg: '#1e3a8a', fg: '#ffffff' });
   const signPlate = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.54, 0.08), pbr('#ffffff', { map: flightSign, roughness: 0.3 }));
-  signPlate.position.set(0, 3.7, -9.6);
+  signPlate.position.set(0, 3.7, -10.6);
   plane.add(signPlate);
 
   // Angled overhead luggage bins (2A 2B 2C) tucked outside the camera corridor + sculpted reclining seats
@@ -563,26 +565,26 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
 
   for (const sx of [-1, 1]) {
     // Upper luggage bin module angled cleanly inward along upper cabin wall
-    const binBody = rbox(1.5, 0.68, 15.5, '#f1f5f9', sx * 2.9, 4.45, -1.5, { material: pbr('#f1f5f9', { roughness: 0.4 }) });
+    const binBody = rbox(1.5, 0.68, 22, '#f1f5f9', sx * 3.05, 4.55, -0.5, { material: pbr('#f1f5f9', { roughness: 0.4 }) });
     binBody.rotation.z = sx * 0.28;
-    const binStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 15.5), pbr('#ffffff', { map: seatTag, roughness: 0.35 }));
-    binStrip.position.set(sx * 2.18, 4.18, -1.5);
-    const binLip = rbox(0.14, 0.14, 15.5, '#1d4ed8', sx * 2.15, 4.4, -1.5, { material: binMat });
+    const binStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 22), pbr('#ffffff', { map: seatTag, roughness: 0.35 }));
+    binStrip.position.set(sx * 2.32, 4.28, -0.5);
+    const binLip = rbox(0.14, 0.14, 22, '#1d4ed8', sx * 2.30, 4.5, -0.5, { material: binMat });
     plane.add(binBody, binStrip, binLip);
 
-    for (const sz of [-6.0, -3.5, -1.0, 1.5, 4.0]) {
-      // Sculpted ergonomic twin-seat row (window + aisle seat!)
-      for (const colOff of [1.45, 2.55]) {
+    for (const sz of [-7.5, -5.0, -2.5, 0.0, 2.5, 5.0, 7.5]) {
+      // Sculpted ergonomic twin-seat row with clear wider center aisle
+      for (const colOff of [1.74, 2.86]) {
         const seat = buildAirlineSeat();
         seat.position.set(sx * colOff, 0, sz);
         plane.add(seat);
       }
       // Curved oval recessed cabin window
-      const bezel = rbox(0.16, 0.92, 0.68, '#f8fafc', sx * 4.35, 2.35, sz, { material: pbr('#f8fafc', { roughness: 0.3 }) });
+      const bezel = rbox(0.16, 0.92, 0.68, '#f8fafc', sx * 4.52, 2.35, sz, { material: pbr('#f8fafc', { roughness: 0.3 }) });
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.72), winPaneMat);
       pane.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
-      pane.position.set(sx * 4.25, 2.35, sz);
-      plane.add(bezel, pane, rbox(0.28, 0.08, 0.36, '#cbd5e1', sx * 2.18, 4.1, sz, { material: binLatch }));
+      pane.position.set(sx * 4.42, 2.35, sz);
+      plane.add(bezel, pane, rbox(0.28, 0.08, 0.36, '#cbd5e1', sx * 2.32, 4.2, sz, { material: binLatch }));
     }
   }
 

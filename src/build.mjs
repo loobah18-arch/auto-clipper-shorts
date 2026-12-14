@@ -166,7 +166,24 @@ fs.mkdirSync(work, { recursive: true });
 fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
 fs.writeFileSync(path.join(work, 'story.json'), JSON.stringify(story, null, 2));
 
-log(`voice: ${story.shots.length} lines`);
+log('preparing rocketbox 3d human avatars');
+const rbAssets = await ensureRocketboxAssets({
+  story,
+  root: ROOT,
+  workDir: work,
+  allowDownload: !flag('offline'),
+});
+if (rbAssets) {
+  story.rocketboxAssets = rbAssets;
+  if (rbAssets.avatars?.hero?.gender === 'female' && (!story.voice || story.voice.name === 'en-US-AndrewNeural')) {
+    story.voice = { ...(story.voice || {}), name: 'en-US-AvaNeural', rate: '+10%', pitch: '+2Hz' };
+  }
+  log(`[rocketbox] staged ${Object.keys(rbAssets.avatars).length} human rigs: ${Object.entries(rbAssets.avatars).map(([r, v]) => `${r}=${v.id}`).join(', ')}`);
+} else {
+  log('[rocketbox] offline/unavailable, using sculpted procedural avatars');
+}
+
+log(`voice: ${story.shots.length} lines (${story.voice?.name || 'default'})`);
 const voices = await synthesize(story, path.join(work, 'voice'));
 const silentLines = voices.map((v, i) => (v.failed ? i + 1 : null)).filter(Boolean);
 if (silentLines.length && !flag('allow-silent-voice')) {
@@ -208,20 +225,6 @@ if (still !== undefined) {
   await runFfmpeg(['-y', '-v', 'error', '-ss', '0', '-i', videoOnly, '-frames:v', '1', png]);
   console.log(`\nstill -> ${path.relative(ROOT, png)}`);
   process.exit(0);
-}
-
-log('preparing rocketbox 3d human avatars');
-const rbAssets = await ensureRocketboxAssets({
-  story,
-  root: ROOT,
-  workDir: work,
-  allowDownload: !flag('offline'),
-});
-if (rbAssets) {
-  story.rocketboxAssets = rbAssets;
-  log(`[rocketbox] staged ${Object.keys(rbAssets.avatars).length} human rigs: ${Object.entries(rbAssets.avatars).map(([r, v]) => `${r}=${v.id}`).join(', ')}`);
-} else {
-  log('[rocketbox] offline/unavailable, using sculpted procedural avatars');
 }
 
 log('compiling sculta 3d assets');
