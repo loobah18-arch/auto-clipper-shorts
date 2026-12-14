@@ -99,9 +99,10 @@ export function humanizeLine(raw = '') {
     return `__Q${quotes.length - 1}__`;
   });
 
-  // Normalize curly apostrophes & replace em-dashes with commas
+  // Normalize curly apostrophes, non-breaking hyphens, & replace em-dashes with commas
   text = text
     .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u2010\u2011\u2012]/g, '-')
     .replace(/\s*[—–]\s*/g, ', ');
 
   for (const [re, repl] of AI_WORD_REPLACEMENTS) {

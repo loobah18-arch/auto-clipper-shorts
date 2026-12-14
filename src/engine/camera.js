@@ -104,7 +104,9 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'over': {
-      if (!b || b === a) return computeCamera({ ...c, type: 'medium' }, actors, k, t, place);
+      if (!b || b === a || place === 'plane' || place === 'cabin' || place === 'vault') {
+        return computeCamera({ ...c, type: 'medium' }, actors, k, t, place);
+      }
       const who = b;
       const wh = who.h || 2.9;
       const whoHead = (who.y0 || 0) + wh * (who.headFrac || HEAD);
@@ -113,12 +115,12 @@ export function computeCamera(cam, actors, k, t, place = '') {
       const ux = (ax - who.x) / h, uz = (az - who.z) / h;
       const sx = -uz, sz = ux;
       pos = [
-        who.x + sx * 0.38 - ux * 0.55 + bx * 0.15,
+        who.x + sx * 0.62 - ux * 1.15 + bx * 0.15,
         whoHead - wh * 0.04 + drift(7) * 0.02,
-        who.z + sz * 0.38 - uz * 0.55 + bz * 0.15,
+        who.z + sz * 0.62 - uz * 1.15 + bz * 0.15,
       ];
       target = [ax, head - H * 0.03, az];
-      fov = c.fov || 38;
+      fov = c.fov || 40;
       break;
     }
     case 'orbit': {

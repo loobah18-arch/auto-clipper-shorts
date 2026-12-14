@@ -660,7 +660,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     outdoorDecor.visible = !isIndoor;
     carsGroup.visible = hasCars && curLighting !== 'space';
     carsGroup.position.z = curPlace === 'suburb' ? 4.5 : (curPlace === 'city' ? 2.5 : 0);
-    extrasGroup.visible = (curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb' || curPlace === 'park') && curLighting !== 'space';
+    extrasGroup.visible = false;
   }
   function setEnv(next = {}) {
     const gm = next.groundMode || envOpts.groundMode || 'paving';

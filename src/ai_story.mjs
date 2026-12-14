@@ -565,7 +565,10 @@ export function validateAndRepairStory(raw, seed = 7) {
       if (Object.keys(shotProps).length >= 2) break;
       if (!shotProps[pName] && re.test(line)) {
         const altAt = Object.keys(shotProps).length ? [-defaultPropAt[0], 0, 0.8] : defaultPropAt.slice();
-        shotProps[pName] = { at: altAt, scale: 1, show: true, ...(hold ? { hold: true } : {}) };
+        const shouldHold = pName === 'money_stack'
+          ? /\b(grab|grabbed|demanded|took|handed|held|carried|carry|packed)\b/i.test(line)
+          : hold;
+        shotProps[pName] = { at: altAt, scale: 1, show: true, ...(shouldHold ? { hold: true } : {}) };
       }
     }
 

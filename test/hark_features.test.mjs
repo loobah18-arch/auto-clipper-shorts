@@ -139,10 +139,22 @@ test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0
     title: 'Flight 305',
     seed: 7,
     caseInfo: { pov: 'female flight attendant witness (stewardess)' },
+    shots: [{ line: 'A man hijacked the plane and demanded cash.' }],
     cast: { hero: { hairStyle: 'short' }, keeper: {} },
   });
   assert.equal(fMap.hero.gender, 'female');
   assert.match(fMap.hero.id, /Female/);
+  assert.equal(fMap.keeper.gender, 'male');
+  assert.doesNotMatch(fMap.keeper.id, /Female/);
+
+  const camOverPlane = computeCamera(
+    { type: 'over', a: 'hero', b: 'keeper' },
+    { hero: { x: 0.6, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 }, keeper: { x: -0.5, z: -2.9, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } },
+    0.5,
+    1.0,
+    'plane'
+  );
+  assert.ok(camOverPlane.pos[2] > -2.5, 'over camera in narrow plane aisle avoids clipping shoulder behind keeper');
 
   const mMap = resolveCastRocketboxMap({
     title: 'Museum Heist',

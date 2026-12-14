@@ -39,7 +39,7 @@ export const ROCKETBOX_ROSTER = {
   attendant: ['Business_Female_02', 'Business_Female_04', 'Female_Adult_09'],
   stewardess: ['Business_Female_02', 'Business_Female_04', 'Female_Adult_09'],
   detective: ['Business_Male_01', 'Business_Male_04', 'Police_Male_01', 'Business_Female_01'],
-  keeper: ['Business_Male_02', 'Business_Female_01', 'Business_Male_05', 'Female_Adult_04'],
+  keeper: ['Business_Male_02', 'Business_Male_05', 'Business_Male_03', 'Business_Female_01', 'Female_Adult_04'],
   guard: ['Security_Male_01', 'Police_Male_01', 'Security_Female_01', 'Police_Female_01'],
   police: ['Police_Male_01', 'Police_Female_01', 'Police_Male_02', 'Police_Male_03'],
   thief: ['Male_Adult_08', 'Business_Male_03', 'Male_Adult_12', 'Male_Adult_05'],
@@ -116,15 +116,24 @@ export function resolveCastRocketboxMap(story = {}) {
   const seed = Number(story.seed) || 7;
   const povGender = resolvePovGender(story);
   const povHint = `${story.title || ''} ${story.caseInfo?.pov || ''}`;
+  const storyLinesText = (story.shots || []).map((s) => s?.line || '').join(' ');
+  const keeperExplicitGender = (() => {
+    const txt = `${story.title || ''} ${story.caseInfo?.title || ''} ${storyLinesText}`;
+    if (/\b(female\s+suspect|she\s+stole|the\s+woman\s+(?:stole|hijacked|took)|waitress|actress|queen)\b/i.test(txt)) return 'female';
+    if (/\b(a\s+man\s+(?:hijacked|boarded|stole|robbed)|the\s+man|skyjacker|hijacker|he\s+(?:demanded|grabbed|jumped|disappeared|ordered))\b/i.test(txt)) return 'male';
+    return '';
+  })();
   const out = {};
   for (const [name, def] of Object.entries(story.cast || {})) {
+    const roleHint = name === 'hero' ? povHint : (name === 'keeper' ? storyLinesText : '');
+    const forcedGender = name === 'hero' ? povGender : (name === 'keeper' ? keeperExplicitGender : '');
     const id = pickRocketboxIdForRole(
       name,
       def,
       seed,
       used,
-      name === 'hero' ? povHint : '',
-      name === 'hero' ? povGender : ''
+      roleHint,
+      forcedGender
     );
     out[name] = {
       id,
