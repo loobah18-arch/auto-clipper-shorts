@@ -51,7 +51,7 @@ function sanitizeModels(models) {
   for (const m of models.slice(0, 4)) {
     if (!m || typeof m.name !== 'string') continue;
     const name = m.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '');
-    if (!name || BUILTIN_PROPS.includes(name)) continue;
+    if (!name || BUILTIN_PROPS.includes(name) || name === 'case_specific_prop' || name === 'custom_clue') continue;
     const scultaScript = sanitizeScultaScript(m.scultaScript || '');
     const parts = [];
     for (const p of (Array.isArray(m.parts) ? m.parts : []).slice(0, 16)) {

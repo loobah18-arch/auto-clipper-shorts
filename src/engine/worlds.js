@@ -475,19 +475,22 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     const wallMat = pbr(wallCol, { roughness: 0.72 });
     const ceilMat = pbr(ceilCol, { roughness: 0.8 });
     const trimMat = pbr('#ffffff', { roughness: 0.4 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorMat);
+    const dFull = d + 3.0;
+    const zMid = zc + 1.5;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, dFull), floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0.03, zc);
+    floor.position.set(0, 0.03, zMid);
     floor.receiveShadow = true;
     zone.add(floor);
     zone.add(box(w, h, 0.35, wallCol, 0, h / 2, zc - d / 2, { material: wallMat }));
-    zone.add(box(0.35, h, d, wallCol, -w / 2, h / 2, zc, { material: wallMat }));
-    zone.add(box(0.35, h, d, wallCol, w / 2, h / 2, zc, { material: wallMat }));
-    zone.add(box(w, 0.35, d, ceilCol, 0, h, zc, { material: ceilMat }));
+    zone.add(box(w, h, 0.35, wallCol, 0, h / 2, zc + d / 2 + 3.0, { material: wallMat }));
+    zone.add(box(0.35, h, dFull, wallCol, -w / 2, h / 2, zMid, { material: wallMat }));
+    zone.add(box(0.35, h, dFull, wallCol, w / 2, h / 2, zMid, { material: wallMat }));
+    zone.add(box(w, 0.35, dFull, ceilCol, 0, h, zMid, { material: ceilMat }));
     // Baseboards & recessed ceiling light panels
     zone.add(box(w, 0.22, 0.08, '#ffffff', 0, 0.14, zc - d / 2 + 0.19, { material: trimMat }));
-    zone.add(box(0.08, 0.22, d, '#ffffff', -w / 2 + 0.19, 0.14, zc, { material: trimMat }));
-    zone.add(box(0.08, 0.22, d, '#ffffff', w / 2 - 0.19, 0.14, zc, { material: trimMat }));
+    zone.add(box(0.08, 0.22, dFull, '#ffffff', -w / 2 + 0.19, 0.14, zMid, { material: trimMat }));
+    zone.add(box(0.08, 0.22, dFull, '#ffffff', w / 2 - 0.19, 0.14, zMid, { material: trimMat }));
     for (const cz of [zc - d * 0.22, zc + d * 0.18]) {
       zone.add(box(2.6, 0.08, 0.8, '#ffffff', 0, h - 0.18, cz, { material: lampGlowMat, cast: false }));
     }

@@ -46,9 +46,10 @@ ${HUMANIZER_PROMPT_RULES}
 TASK:
 1. Read all lines together as one continuous spoken story.
 2. Rewrite ONLY lines that sound robotic, poetic, overly dramatic, grammatically broken, or factually inconsistent with the brief.
-3. Keep the EXACT SAME number of lines (${lines.length}), each 6-12 plain conversational words, matching the ${povGender} narrator's voice.
-4. End the final line with a plain factual closing — NO cheesy tagline like "the sky kept the secret forever" or "the mystery still haunts fans".
-5. Return ONLY JSON: {"lines": ["line 1", "line 2", ...]}
+3. Check across all lines so no two lines contradict each other (e.g., never say ransom/parachutes were recovered in one line and never found in the next).
+4. Keep the EXACT SAME number of lines (${lines.length}), each 6-12 plain conversational words, matching the ${povGender} narrator's voice.
+5. End the final line with a plain factual closing — NO cheesy tagline like "the sky kept the secret forever" or "the mystery still haunts fans".
+6. Return ONLY JSON: {"lines": ["line 1", "line 2", ...]}
 
 DRAFT LINES:
 ${numbered}`;
