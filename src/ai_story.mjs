@@ -560,7 +560,7 @@ async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true, t
       { role: 'user', content: prompt },
     ],
     temperature,
-    max_tokens: 8192,
+    max_tokens: 4096,
   };
   if (useJsonFormat) body.response_format = { type: 'json_object' };
   const res = await fetch(url, {
