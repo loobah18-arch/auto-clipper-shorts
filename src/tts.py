@@ -6,24 +6,31 @@ import sys
 
 import edge_tts
 
-BACKUP_VOICES = [
-    ("en-US-AndrewNeural", "+15%", "+0Hz"),
-    ("en-US-AndrewMultilingualNeural", "+14%", "+0Hz"),
-    ("en-US-SteffanNeural", "+14%", "+0Hz"),
-    ("en-US-BrianMultilingualNeural", "+14%", "+0Hz"),
+FEMALE_VOICES = [
+    "en-US-AvaNeural",
+    "en-US-EmmaNeural",
+    "en-US-JennyNeural",
+    "en-US-AriaNeural",
+]
+
+MALE_VOICES = [
+    "en-US-AndrewNeural",
+    "en-US-BrianNeural",
+    "en-US-GuyNeural",
+    "en-US-ChristopherNeural",
 ]
 
 
-async def synth(item, voice, rate, pitch):
+async def synth_one(item, voice, rate, pitch):
     comm = edge_tts.Communicate(
         item["text"],
         voice,
         rate=rate,
         pitch=pitch,
         boundary="WordBoundary",
-        connect_timeout=8,
-        receive_timeout=15,
-        max_retries=1,
+        connect_timeout=12,
+        receive_timeout=25,
+        max_retries=2,
     )
     words = []
     audio = bytearray()
@@ -46,6 +53,30 @@ async def synth(item, voice, rate, pitch):
     return {"ok": True, "words": words, "bytes": len(audio), "voice": voice}
 
 
+async def synth_batch_with_single_voice(items, voice, rate, pitch):
+    results = []
+    for n, item in enumerate(items):
+        if n > 0:
+            await asyncio.sleep(0.25)
+        last = None
+        for attempt in range(4):
+            try:
+                res = await synth_one(item, voice, rate, pitch)
+                results.append(res)
+                break
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                print(
+                    f"[tts] line {n + 1}/{len(items)} retry {attempt + 1}/4 ({voice}): {str(exc)[:110]}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                await asyncio.sleep(0.7 + attempt * 0.9)
+        else:
+            return None, last
+    return results, None
+
+
 def fallback_espeak(item):
     espeak = shutil.which("espeak-ng") or shutil.which("espeak")
     ffmpeg = shutil.which("ffmpeg")
@@ -53,7 +84,7 @@ def fallback_espeak(item):
         return None
     wav_tmp = item["mp3"] + ".espeak.wav"
     res = subprocess.run(
-        [espeak, "-v", "en-us", "-s", "175", "-w", wav_tmp, item["text"]],
+        [espeak, "-v", "en-us", "-s", "170", "-w", wav_tmp, item["text"]],
         capture_output=True,
     )
     if res.returncode != 0:
@@ -70,36 +101,33 @@ def fallback_espeak(item):
 async def main():
     with open(sys.argv[1], encoding="utf-8") as fh:
         items = json.load(fh)
+    if not items:
+        json.dump([], sys.stdout)
+        return
+
+    first = items[0]
+    primary_voice = first["voice"]
+    rate = first.get("rate", "+10%")
+    pitch = first.get("pitch", "+0Hz")
+    gender = str(first.get("gender") or ("female" if any(v in primary_voice for v in ["Ava", "Emma", "Jenny", "Aria", "Michelle"]) else "male")).lower()
+    pool = FEMALE_VOICES if gender == "female" else MALE_VOICES
+    candidates = [primary_voice] + [v for v in pool if v != primary_voice]
+
+    last_err = None
+    for v_idx, v_name in enumerate(candidates):
+        print(f"[tts] synthesizing all {len(items)} lines with single {gender} voice: {v_name} ({rate}, {pitch})", file=sys.stderr, flush=True)
+        batch, err = await synth_batch_with_single_voice(items, v_name, rate, pitch)
+        if batch is not None:
+            json.dump(batch, sys.stdout)
+            return
+        last_err = err
+        print(f"[tts] switching ENTIRE episode to next {gender} voice after failure on {v_name}: {str(err)[:110]}", file=sys.stderr, flush=True)
+        await asyncio.sleep(1.0 + v_idx * 0.5)
+
     out = []
-    for n, item in enumerate(items):
-        print(f"[tts] {n + 1}/{len(items)} {item['text'][:40]!r}", file=sys.stderr, flush=True)
-        if n > 0:
-            # Small stagger keeps shared runners below Microsoft's rapid-socket throttle.
-            await asyncio.sleep(0.22)
-        candidates = [(item["voice"], item.get("rate", "+14%"), item.get("pitch", "+0Hz"))]
-        for bv, br, bp in BACKUP_VOICES:
-            if (bv, br, bp) not in candidates:
-                candidates.append((bv, br, bp))
-        last = None
-        for attempt, (v_name, v_rate, v_pitch) in enumerate(candidates):
-            try:
-                out.append(await synth(item, v_name, v_rate, v_pitch))
-                break
-            except Exception as exc:  # noqa: BLE001
-                last = exc
-                print(
-                    f"[tts] retry {attempt + 1}/{len(candidates)} ({v_name}) after: {str(exc)[:110]}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                await asyncio.sleep(0.8 + attempt * 0.9)
-        else:
-            offline = fallback_espeak(item)
-            if offline:
-                out.append(offline)
-            else:
-                print(f"[tts] failed all voices: {last}", file=sys.stderr, flush=True)
-                out.append({"ok": False, "error": str(last)})
+    for item in items:
+        offline = fallback_espeak(item)
+        out.append(offline if offline else {"ok": False, "error": str(last_err)})
     json.dump(out, sys.stdout)
 
 

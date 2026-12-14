@@ -193,59 +193,200 @@ function buildErgonomicChair(x, z, rotY = 0, col = '#1e293b') {
   return g;
 }
 
-// Sculpted reclining airplane seat matching @herytstory's first-class leather cabin aesthetic
+function seatLeatherTex() {
+  return canvasTexture(256, 256, (ctx, w, h) => {
+    const gr = ctx.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, '#102d5c');
+    gr.addColorStop(0.5, '#1d4d8f');
+    gr.addColorStop(1, '#102d5c');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, w, h);
+    // Fine leather pebble grain
+    for (let i = 0; i < 3600; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+      ctx.fillRect((i * 67) % w, (i * 113 + Math.floor(i / 5)) % h, 2, 2);
+    }
+    // Vertical quilted channel ribs & stitched seams
+    for (const sx of [52, 102, 154, 204]) {
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillRect(sx - 2, 0, 4, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(sx + 2, 0, 2, h);
+      ctx.strokeStyle = 'rgba(180,210,255,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Horizontal lumbar seam
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(0, h * 0.62, w, 4);
+  });
+}
+
+function linenWeaveTex() {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < w; i += 6) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(30,64,175,0.22)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, h - 10, w - 8, 2);
+  });
+}
+
+function ifeScreenTex() {
+  return canvasTexture(256, 160, (ctx, w, h) => {
+    const gr = ctx.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#071b45');
+    gr.addColorStop(1, '#103c85');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+    // Curved flight path arc
+    ctx.strokeStyle = 'rgba(56,189,248,0.5)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(24, 124); ctx.quadraticCurveTo(w / 2, 52, w - 24, 118); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(24, 124, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w - 24, 118, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Welcome', w / 2, 58);
+    ctx.fillStyle = 'rgba(224,242,254,0.75)';
+    ctx.font = '13px Arial, sans-serif';
+    ctx.fillText('FLIGHT 305  •  FIRST CLASS', w / 2, 142);
+  });
+}
+
+function cabinPanelTex() {
+  const tex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#eaf0f7';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(100,116,139,0.22)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= w; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    for (let x = 0; x < w; x += 64) ctx.fillRect(x + 4, 0, 8, h);
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
+  return tex;
+}
+
+function foliageClusterTex() {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const leaves = [
+      [64, 64, 44, '#1b4332'], [44, 54, 30, '#2d6a4f'], [82, 58, 32, '#2d6a4f'],
+      [58, 38, 28, '#40916c'], [76, 40, 22, '#52b788'], [40, 78, 26, '#1f4e37'],
+      [86, 80, 24, '#2d6a4f'], [64, 88, 24, '#1b4332'],
+    ];
+    for (const [cx, cy, r, col] of leaves) {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+}
+
+let _sharedSeatAssets = null;
+function getSeatAssets() {
+  if (_sharedSeatAssets) return _sharedSeatAssets;
+  const leatherMap = seatLeatherTex();
+  const linenMap = linenWeaveTex();
+  const ifeMap = ifeScreenTex();
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.30, 0.42);
+  shape.lineTo(0.32, 0.42);
+  shape.quadraticCurveTo(0.40, 0.44, 0.39, 0.56);
+  shape.quadraticCurveTo(0.38, 0.62, 0.24, 0.62);
+  shape.lineTo(-0.18, 0.62);
+  shape.lineTo(-0.30, 1.38);
+  shape.quadraticCurveTo(-0.32, 1.46, -0.39, 1.44);
+  shape.lineTo(-0.46, 1.36);
+  shape.lineTo(-0.36, 0.48);
+  shape.closePath();
+  const coreGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.035, bevelSegments: 4 });
+  coreGeo.center();
+  _sharedSeatAssets = {
+    coreGeo,
+    leather: pbr('#ffffff', { map: leatherMap, roughness: 0.40, metalness: 0.08 }),
+    leatherDark: pbr('#0f274d', { roughness: 0.38, metalness: 0.1 }),
+    shell: pbr('#e2e8f0', { roughness: 0.36, metalness: 0.12 }),
+    metal: pbr('#cbd5e1', { roughness: 0.22, metalness: 0.88 }),
+    cloth: pbr('#ffffff', { map: linenMap, roughness: 0.88, metalness: 0 }),
+    bezel: pbr('#0f172a', { roughness: 0.18, metalness: 0.45 }),
+    tray: pbr('#dde5ef', { roughness: 0.45, metalness: 0.05 }),
+    screen: pbr('#ffffff', { map: ifeMap, emissive: '#38bdf8', emissiveIntensity: 0.28, roughness: 0.12 }),
+  };
+  return _sharedSeatAssets;
+}
+
+// Detailed quilted-leather reclining first-class airline seat with tray table, IFE display & tubular frame
 function buildAirlineSeat() {
   const g = new THREE.Group();
-  const leatherBlue = pbr('#1d4ed8', { roughness: 0.36, metalness: 0.08 });
-  const sideShell = pbr('#e2e8f0', { roughness: 0.35, metalness: 0.12 });
-  const metal = pbr('#94a3b8', { roughness: 0.25, metalness: 0.85 });
-  const cloth = pbr('#f8fafc', { roughness: 0.85, metalness: 0 });
-  const bezel = pbr('#0f172a', { roughness: 0.2, metalness: 0.5 });
+  const a = getSeatAssets();
 
-  // Contoured side profile extruded for ergonomic cushion + reclined backrest
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.34, 0.12);
-  shape.lineTo(0.38, 0.12);
-  shape.quadraticCurveTo(0.45, 0.14, 0.44, 0.28);
-  shape.lineTo(0.42, 0.48);
-  shape.quadraticCurveTo(0.40, 0.56, 0.24, 0.58);
-  shape.lineTo(-0.14, 0.58);
-  shape.lineTo(-0.28, 1.48);
-  shape.quadraticCurveTo(-0.30, 1.58, -0.38, 1.56);
-  shape.lineTo(-0.46, 1.48);
-  shape.lineTo(-0.38, 0.22);
-  shape.closePath();
+  // Tubular aluminum floor-mounted legs + crossbeam
+  for (const lx of [-0.30, 0.30]) {
+    const legF = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.44, 10), a.metal);
+    legF.position.set(lx, 0.22, 0.20);
+    legF.rotation.x = 0.08;
+    const legB = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.44, 10), a.metal);
+    legB.position.set(lx, 0.22, -0.22);
+    legB.rotation.x = -0.14;
+    const foot = rbox(0.06, 0.03, 0.56, '#475569', lx, 0.015, -0.02, { material: a.bezel });
+    g.add(legF, legB, foot);
+  }
+  g.add(rbox(0.68, 0.05, 0.08, '#94a3b8', 0, 0.32, 0.02, { material: a.metal }));
 
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.84, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3 });
-  geo.center();
-  const cushion = new THREE.Mesh(geo, leatherBlue);
+  // Sculpted contoured quilted leather cushion core
+  const cushion = new THREE.Mesh(a.coreGeo, a.leather);
   cushion.rotation.y = Math.PI / 2;
-  cushion.position.set(0, 0.84, 0);
+  cushion.position.set(0, 0.90, 0);
   cushion.castShadow = true;
   cushion.receiveShadow = true;
   g.add(cushion);
 
-  // Pedestal base + brushed metal armrests
-  g.add(rbox(0.64, 0.22, 0.6, '#334155', 0, 0.11, 0, { material: bezel }));
-  for (const ax of [-0.47, 0.47]) {
-    g.add(rbox(0.08, 0.36, 0.62, '#e2e8f0', ax, 0.58, 0.04, { material: sideShell }));
-    g.add(rbox(0.11, 0.06, 0.56, '#94a3b8', ax, 0.78, 0.06, { material: metal }));
+  // Side shoulder bolsters for authentic ergonomic aviation seat silhouette
+  for (const sx of [-0.36, 0.36]) {
+    const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.62, 6, 12), a.leatherDark);
+    bolster.position.set(sx, 1.02, -0.20);
+    bolster.rotation.x = -0.15;
+    bolster.castShadow = true;
+    g.add(bolster);
+    // Molded plastic outer armrest frame + soft dark leather pad + recline button
+    const armBody = rbox(0.075, 0.26, 0.54, '#e2e8f0', sx * 1.18, 0.64, 0.02, { material: a.shell });
+    const armPad = rbox(0.105, 0.055, 0.52, '#0f274d', sx * 1.18, 0.78, 0.03, { material: a.leatherDark });
+    const btn = rbox(0.04, 0.02, 0.05, '#cbd5e1', sx * 1.18, 0.81, 0.21, { material: a.metal });
+    g.add(armBody, armPad, btn);
   }
 
-  // White folded linen headrest antimacassar
-  const headCloth = rbox(0.64, 0.34, 0.2, '#f8fafc', 0, 1.42, -0.24, { material: cloth });
-  headCloth.rotation.x = -0.14;
-  g.add(headCloth);
+  // Winged padded headrest pillow + crisp woven white linen antimacassar
+  const pillow = rbox(0.56, 0.24, 0.14, '#0f274d', 0, 1.48, -0.27, { material: a.leatherDark });
+  pillow.rotation.x = -0.16;
+  const headCloth = rbox(0.58, 0.27, 0.165, '#f8fafc', 0, 1.49, -0.265, { material: a.cloth });
+  headCloth.rotation.x = -0.16;
+  g.add(pillow, headCloth);
 
-  // Seatback dark bezel + glowing "Welcome" screen on rear of seatback
-  const screenTex = signTexture(['Welcome'], { width: 256, height: 150, font: '42px Arial', bg: '#0b2559', fg: '#ffffff' });
-  const screenFrame = rbox(0.6, 0.4, 0.05, '#0f172a', 0, 1.06, -0.38, { material: bezel });
-  screenFrame.rotation.x = -0.14;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.32), pbr('#ffffff', { map: screenTex, emissive: '#38bdf8', emissiveIntensity: 0.35, roughness: 0.15 }));
-  screen.position.set(0, 1.06, -0.41);
+  // Rear molded backrest shell + glossy Welcome IFE touchscreen + folded tray table + latch
+  const rearShell = rbox(0.70, 0.82, 0.07, '#e2e8f0', 0, 1.02, -0.35, { material: a.shell });
+  rearShell.rotation.x = -0.15;
+  const screenFrame = rbox(0.48, 0.31, 0.035, '#0f172a', 0, 1.18, -0.388, { material: a.bezel });
+  screenFrame.rotation.x = -0.15;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.26), a.screen);
+  screen.position.set(0, 1.18, -0.408);
   screen.rotation.y = Math.PI;
-  screen.rotation.x = 0.14;
-  g.add(screenFrame, screen);
+  screen.rotation.x = 0.15;
+  const tray = rbox(0.52, 0.27, 0.028, '#dde5ef', 0, 0.80, -0.39, { material: a.tray });
+  tray.rotation.x = -0.15;
+  const latch = rbox(0.11, 0.028, 0.024, '#334155', 0, 0.94, -0.402, { material: a.bezel });
+  g.add(rearShell, screenFrame, screen, tray, latch);
 
   return g;
 }
@@ -299,20 +440,29 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     zone.add(g);
   };
 
+  const foliageTex = foliageClusterTex();
+  const foliageMat = new THREE.MeshStandardMaterial({ map: foliageTex, alphaTest: 0.35, roughness: 0.88, side: THREE.DoubleSide });
+  const barkMat = pbr('#5c3d2e', { roughness: 0.92 });
   const addTree = (zone, x, z, s = 1) => {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 2.4, 8), pbr('#6b4423', { roughness: 0.88 }));
-    trunk.position.y = 1.2;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 2.7, 9), barkMat);
+    trunk.position.y = 1.35;
     trunk.castShadow = true;
     g.add(trunk);
-    const l1 = pbr('#2d6a4f', { roughness: 0.85 });
-    const l2 = pbr('#40916c', { roughness: 0.85 });
-    for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(1.45 - i * 0.24, 10, 8), i % 2 ? l2 : l1);
-      b.position.set(((i % 2) - 0.5) * 0.4, 2.7 + i * 0.9, i === 1 ? 0.2 : -0.15);
-      b.castShadow = true;
-      g.add(b);
+    // Angled primary branches + layered cross-plane organic foliage tufts (zero plastic sphere balls!)
+    const cards = [
+      [0, 3.3, 0, 2.8, 0], [0, 3.3, 0, 2.8, Math.PI / 2],
+      [0, 3.5, 0, 2.6, Math.PI / 4], [0, 3.5, 0, 2.6, -Math.PI / 4],
+      [-0.7, 2.7, 0.3, 2.0, 0.3], [0.75, 2.8, -0.25, 2.0, -0.6],
+      [0.2, 4.1, 0.1, 2.1, 1.1],
+    ];
+    for (const [cx, cy, cz, sz, ry] of cards) {
+      const tuft = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), foliageMat);
+      tuft.position.set(cx, cy, cz);
+      tuft.rotation.y = ry;
+      tuft.rotation.x = (cx * 0.12);
+      g.add(tuft);
     }
     g.scale.setScalar(s);
     zone.add(g);
@@ -518,10 +668,10 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   aisleFloor.receiveShadow = true;
   plane.add(aisleFloor);
 
-  // Curved interior elliptical fuselage shell wrapping floor-to-roof across full Z span
+  // Curved interior elliptical fuselage shell wrapping floor-to-roof with molded panel seams
   const hullShell = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.65, 4.65, 26, 32, 1, true, Math.PI * 0.40, Math.PI * 1.20),
-    pbr('#e8eff7', { roughness: 0.5, metalness: 0.08, side: THREE.BackSide })
+    new THREE.CylinderGeometry(4.65, 4.65, 26, 36, 1, true, Math.PI * 0.40, Math.PI * 1.20),
+    pbr('#ffffff', { map: cabinPanelTex(), roughness: 0.46, metalness: 0.08, side: THREE.BackSide })
   );
   hullShell.rotation.x = Math.PI / 2;
   hullShell.position.set(0, 1.9, -0.5);

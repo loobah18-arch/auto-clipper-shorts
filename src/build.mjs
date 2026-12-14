@@ -9,7 +9,7 @@ import { mixAudio } from './mux.mjs';
 import { makeSfx } from './sfx.mjs';
 import { generateStoryAsync } from './ai_story.mjs';
 import { buildScultaBundleForStory } from './sculta_models.mjs';
-import { ensureRocketboxAssets } from './rocketbox_assets.mjs';
+import { ensureRocketboxAssets, resolvePovGender } from './rocketbox_assets.mjs';
 import { writeDocWarmCube } from './lut.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -166,6 +166,16 @@ fs.mkdirSync(work, { recursive: true });
 fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
 fs.writeFileSync(path.join(work, 'story.json'), JSON.stringify(story, null, 2));
 
+story.povGender = resolvePovGender(story);
+const povVoice = story.povGender === 'female' ? 'en-US-AvaNeural' : 'en-US-AndrewNeural';
+story.voice = {
+  ...(story.voice || {}),
+  name: povVoice,
+  gender: story.povGender,
+  rate: '+10%',
+  pitch: '+0Hz',
+};
+
 log('preparing rocketbox 3d human avatars');
 const rbAssets = await ensureRocketboxAssets({
   story,
@@ -175,15 +185,12 @@ const rbAssets = await ensureRocketboxAssets({
 });
 if (rbAssets) {
   story.rocketboxAssets = rbAssets;
-  if (rbAssets.avatars?.hero?.gender === 'female' && (!story.voice || story.voice.name === 'en-US-AndrewNeural')) {
-    story.voice = { ...(story.voice || {}), name: 'en-US-AvaNeural', rate: '+10%', pitch: '+2Hz' };
-  }
-  log(`[rocketbox] staged ${Object.keys(rbAssets.avatars).length} human rigs: ${Object.entries(rbAssets.avatars).map(([r, v]) => `${r}=${v.id}`).join(', ')}`);
+  log(`[rocketbox] staged ${Object.keys(rbAssets.avatars).length} human rigs (pov=${story.povGender}): ${Object.entries(rbAssets.avatars).map(([r, v]) => `${r}=${v.id}`).join(', ')}`);
 } else {
-  log('[rocketbox] offline/unavailable, using sculpted procedural avatars');
+  log(`[rocketbox] offline/unavailable, using sculpted procedural avatars (pov=${story.povGender})`);
 }
 
-log(`voice: ${story.shots.length} lines (${story.voice?.name || 'default'})`);
+log(`voice: ${story.shots.length} lines (${story.voice.name}, gender=${story.povGender})`);
 const voices = await synthesize(story, path.join(work, 'voice'));
 const silentLines = voices.map((v, i) => (v.failed ? i + 1 : null)).filter(Boolean);
 if (silentLines.length && !flag('allow-silent-voice')) {

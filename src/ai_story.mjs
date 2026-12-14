@@ -19,7 +19,8 @@ import { saveStoryHistory, loadRecentHistory } from './trends.mjs';
 import { pickRealCase } from './cases.mjs';
 import { sanitizeScultaScript } from './sculta_models.mjs';
 import { fetchCasePhotos } from './real_photos.mjs';
-import { humanizeLine, humanizeLinesSequence, HUMANIZER_PROMPT_RULES } from './humanizer.mjs';
+import { humanizeLine, humanizeLinesSequence, HUMANIZER_PROMPT_RULES, buildHumanizerEditorPrompt } from './humanizer.mjs';
+import { resolvePovGender } from './rocketbox_assets.mjs';
 
 const VOICES = [
   'en-US-AndrewNeural',
@@ -615,15 +616,16 @@ export function validateAndRepairStory(raw, seed = 7) {
   };
 }
 
-function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [] }) {
+function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], povGender = 'male' }) {
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
   const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
+  const heroHairHint = povGender === 'female' ? 'bun|bob' : 'short|curly';
 
-  return `Direct a TIGHT 45-60 second 3D stylized cinema YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
+  return `Direct a TIGHT 45-60 second realistic 3D true-crime YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
 
 VERIFIED REAL CASE BRIEF:
 - Case: ${caseInfo?.title || 'Unsolved Mystery Case'} (${caseInfo?.year || 'Real Case'})
-- Recommended Narrator POV ("hero"): ${caseInfo?.pov || 'firsthand witness or detective'}
+- Recommended Narrator POV ("hero"): ${caseInfo?.pov || 'firsthand witness or detective'} | Narrator Gender: ${povGender}
 - Primary World Setting: "${worldPlace}" | Music Mood: "${caseInfo?.mood || 'suspense'}"
 - Verified Facts: ${caseInfo?.facts || ''}
 ${avoid}
@@ -636,7 +638,7 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
   "mood": "suspense|sneaky",
   "env": { "place": "${VALID_PLACES.join('|')}", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon", "groundMode": "paving|water|void|gold|lava", "signText": "2-3 WORD SIGN" },
   "cast": {
-    "hero": { "skin": "#hex", "shirt": "#hex", "jacket": "#hex", "topKind": "suit|tee|vest|hoodie", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bun|bob|curly", "face": "shock|grin|smirk|smile" },
+    "hero": { "skin": "#hex", "shirt": "#hex", "jacket": "#hex", "topKind": "suit|tee|vest|hoodie", "pants": "#hex", "hair": "#hex", "hairStyle": "${heroHairHint}", "face": "shock|grin|smirk|smile" },
     "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bun|bob|tophat|cap|beanie|curly", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.05, "accessory": "monocle|glasses|backpack" },
     "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "bun|bob|short|spiky|curly", "face": "shock|smile", "height": 1.0 },
     "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bob|bun|beanie", "face": "smile", "height": 0.95 }
@@ -738,7 +740,7 @@ async function callOpenAICompat(url, key, model, prompt, useJsonFormat = true, t
   const body = {
     model,
     messages: [
-      { role: 'system', content: 'You output compact strict JSON only for a 3D blocky Shorts director.' },
+      { role: 'system', content: 'You output compact strict JSON only for a realistic 3D true-crime Shorts director.' },
       { role: 'user', content: prompt },
     ],
     temperature,
@@ -844,14 +846,47 @@ function buildOfflineCrimeStory(caseInfo, seed) {
   return built;
 }
 
+async function runHumanizerEditorPass(parsed, { caseInfo, povGender, provider }) {
+  if (!parsed || !Array.isArray(parsed.shots) || !parsed.shots.length) return parsed;
+  const draftLines = parsed.shots.map((s) => String(s?.line || '').trim());
+  const edPrompt = buildHumanizerEditorPrompt(draftLines, {
+    caseFacts: caseInfo?.facts || '',
+    pov: caseInfo?.pov || '',
+    povGender,
+  });
+  let raw = '';
+  try {
+    if (provider === 'gemini' && process.env.GEMINI_API_KEY) {
+      raw = await callGemini(process.env.GEMINI_API_KEY, edPrompt);
+    } else if (process.env.GROQ_API_KEY) {
+      raw = await callGroq(process.env.GROQ_API_KEY, edPrompt, 0.45, 0);
+    } else if (provider === 'pollinations') {
+      raw = await callOpenAICompat('https://text.pollinations.ai/openai', null, 'openai', edPrompt, true, 0.45);
+    }
+    if (!raw) return parsed;
+    const edJson = extractJson(raw);
+    if (Array.isArray(edJson?.lines) && edJson.lines.length === parsed.shots.length) {
+      parsed.shots.forEach((sh, i) => {
+        const clean = String(edJson.lines[i] || '').trim();
+        if (clean.length >= 8 && clean.split(/\s+/).length <= 16) sh.line = clean;
+      });
+      console.log(`  [humanizer] polished ${parsed.shots.length} lines via ${provider === 'gemini' ? 'gemini' : 'groq'}`);
+    }
+  } catch (err) {
+    console.warn(`  [humanizer] editor pass skipped (${err.message}); using deterministic rules`);
+  }
+  return parsed;
+}
+
 export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', stateFile } = {}) {
   if (mode === 'builtin') return generateStory(seed);
 
   const recent = loadRecentHistory(stateFile);
   const avoidTitles = recent.map((r) => r.title).filter(Boolean);
   const caseInfo = await pickRealCase(seed, { topic, stateFile, allowNetwork: true });
+  const povGender = resolvePovGender({ caseInfo });
   const candidatePhotos = await fetchCasePhotos(caseInfo, { maxPhotos: 16, allowNetwork: true });
-  const prompt = buildDirectorPrompt(seed, { caseInfo, avoidTitles, availablePhotos: candidatePhotos });
+  const prompt = buildDirectorPrompt(seed, { caseInfo, avoidTitles, povGender });
 
   const attempts = [];
   if (process.env.GEMINI_API_KEY) {
@@ -870,10 +905,12 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
     try {
       const text = await run();
       const parsed = extractJson(text);
+      await runHumanizerEditorPass(parsed, { caseInfo, povGender, provider });
       const story = validateAndRepairStory(parsed, seed);
       if (!VALID_MOODS.includes(parsed.mood)) story.mood = caseInfo.mood || 'suspense';
       story.aiProvider = provider;
       story.trend = caseInfo.title;
+      story.povGender = povGender;
       story.caseInfo = {
         title: caseInfo.title,
         year: caseInfo.year,
@@ -889,6 +926,7 @@ export async function generateStoryAsync({ seed = 7, topic = '', mode = 'auto', 
   }
 
   const fallback = buildOfflineCrimeStory(caseInfo, seed);
+  fallback.povGender = povGender;
   if (candidatePhotos.length) fallback.candidatePhotos = candidatePhotos;
   saveStoryHistory(stateFile, { title: fallback.title, trend: fallback.trend, via: 'real-case-fallback', seed });
   return fallback;

@@ -11,8 +11,8 @@ import { extractFrameLoudness } from '../src/voice.mjs';
 import { validateAndRepairStory } from '../src/ai_story.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
 import { selectCutawaysForTimeline, drawCutawayPanel } from '../src/engine/cutaway_panel.mjs';
-import { humanizeLine, humanizeLinesSequence } from '../src/humanizer.mjs';
-import { pickRocketboxIdForRole, resolveCastRocketboxMap, ensureRocketboxAssets } from '../src/rocketbox_assets.mjs';
+import { humanizeLine, humanizeLinesSequence, buildHumanizerEditorPrompt } from '../src/humanizer.mjs';
+import { resolvePovGender, pickRocketboxIdForRole, resolveCastRocketboxMap, ensureRocketboxAssets } from '../src/rocketbox_assets.mjs';
 import { computeCamera } from '../src/engine/camera.js';
 
 const run = promisify(execFile);
@@ -128,4 +128,35 @@ test('option-c rocketbox role selection, offline fallback, and human-proportion 
 
   const camInsert = computeCamera({ type: 'insert', a: 'hero' }, { hero: { x: 0, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } }, 0.5, 1.0, 'plane');
   assert.ok(camInsert.fov <= 36, 'insert frames close on hand prop');
+});
+
+test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0 cleans melodrama', () => {
+  assert.equal(resolvePovGender({ caseInfo: { pov: 'female flight attendant witness (stewardess)' } }), 'female');
+  assert.equal(resolvePovGender({ caseInfo: { pov: 'male flight attendant' } }), 'male');
+  assert.equal(resolvePovGender({ caseInfo: { pov: 'museum night security guard' } }), 'male');
+
+  const fMap = resolveCastRocketboxMap({
+    title: 'Flight 305',
+    seed: 7,
+    caseInfo: { pov: 'female flight attendant witness (stewardess)' },
+    cast: { hero: { hairStyle: 'short' }, keeper: {} },
+  });
+  assert.equal(fMap.hero.gender, 'female');
+  assert.match(fMap.hero.id, /Female/);
+
+  const mMap = resolveCastRocketboxMap({
+    title: 'Museum Heist',
+    seed: 7,
+    caseInfo: { pov: 'museum night security guard' },
+    cast: { hero: { hairStyle: 'bun' }, keeper: {} },
+  });
+  assert.equal(mMap.hero.gender, 'male');
+  assert.doesNotMatch(mMap.hero.id, /Female/);
+
+  assert.equal(humanizeLine('That night, the sky kept the secret forever.'), 'That night, nobody knows where he went.');
+  assert.equal(humanizeLine('Even after decades, the mystery haunts every aviation fan.'), 'Decades later, the case is still unsolved.');
+  assert.equal(humanizeLine('Passengers panicked, cabin filled with tension.'), 'Passengers panicked, everyone got nervous.');
+  const ed = buildHumanizerEditorPrompt(['Line one.', 'Line two.'], { caseFacts: '1971.', pov: 'stewardess', povGender: 'female' });
+  assert.match(ed, /blader\/humanizer/);
+  assert.match(ed, /\(female\)/);
 });

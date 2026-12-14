@@ -6,7 +6,7 @@ export const REAL_CASES = [
   {
     title: '1971 Flight 305 Skyjacker Mystery',
     year: 1971,
-    pov: 'flight witness / detective',
+    pov: 'female flight attendant witness (stewardess)',
     world: 'plane',
     mood: 'suspense',
     wikiTitle: 'D._B._Cooper',

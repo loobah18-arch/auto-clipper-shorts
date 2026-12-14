@@ -10,6 +10,30 @@ const RELEASE_BASE = 'https://github.com/ch-bas/rocketbox-threejs/releases/downl
 const MID_ZIP_URL = `${RELEASE_BASE}/rocketbox-threejs-mid.zip`;
 const ANIMS_ZIP_URL = `${RELEASE_BASE}/rocketbox-threejs-animations.zip`;
 
+const EXPLICIT_FEMALE_RE = /\b(female|woman|girl|lady|she|her|stewardess|waitress|actress|nurse|mother|mom|sister|daughter|wife|queen|princess|hostess|widow)\b/i;
+const EXPLICIT_MALE_RE = /\b(male|man|boy|guy|he|him|his|father|dad|brother|son|husband|king|prince|waiter|steward|policeman)\b/i;
+const ROLE_FEMALE_RE = /\b(flight\s+attendant)\b/i;
+const ROLE_MALE_RE = /\b(inmate|security\s+guard|guard|detective|editor|engineer|buyer|inspector|hobbyist|listener|pilot|captain|warden|handyman)\b/i;
+
+/**
+ * Determines narrator POV gender strictly from the story's POV brief (explicit gender words win first).
+ */
+export function resolvePovGender(story = {}) {
+  const explicit = String(story.povGender || '').toLowerCase();
+  if (explicit === 'female' || explicit === 'male') return explicit;
+  const povText = `${story.caseInfo?.pov || ''} ${story.pov || ''}`.trim();
+  if (EXPLICIT_FEMALE_RE.test(povText) && !/\bmale\b/i.test(povText)) return 'female';
+  if (EXPLICIT_MALE_RE.test(povText)) return 'male';
+  if (ROLE_FEMALE_RE.test(povText)) return 'female';
+  if (ROLE_MALE_RE.test(povText)) return 'male';
+  const heroStyle = String(story.cast?.hero?.hairStyle || '').toLowerCase();
+  if (heroStyle === 'bun' || heroStyle === 'bob') return 'female';
+  const titleHint = String(story.title || '');
+  if (EXPLICIT_FEMALE_RE.test(titleHint)) return 'female';
+  if (EXPLICIT_MALE_RE.test(titleHint)) return 'male';
+  return 'male';
+}
+
 export const ROCKETBOX_ROSTER = {
   pilot: ['Pilot_Male_01', 'Pilot_Male_02', 'Pilot_Female_01', 'Pilot_Female_02'],
   attendant: ['Business_Female_02', 'Business_Female_04', 'Female_Adult_09'],
@@ -21,7 +45,9 @@ export const ROCKETBOX_ROSTER = {
   thief: ['Male_Adult_08', 'Business_Male_03', 'Male_Adult_12', 'Male_Adult_05'],
   hijacker: ['Business_Male_03', 'Male_Adult_08', 'Male_Adult_12'],
   witness: ['Female_Adult_01', 'Female_Adult_04', 'Business_Female_03', 'Female_Adult_06'],
-  hero: ['Female_Adult_01', 'Business_Male_01', 'Female_Adult_04', 'Male_Adult_01', 'Business_Female_01'],
+  hero: ['Female_Adult_01', 'Business_Male_01', 'Female_Adult_04', 'Male_Adult_01', 'Business_Female_01', 'Business_Male_04'],
+  hero_female: ['Business_Female_02', 'Business_Female_01', 'Female_Adult_01', 'Female_Adult_04', 'Business_Female_04'],
+  hero_male: ['Business_Male_01', 'Business_Male_04', 'Male_Adult_01', 'Police_Male_01', 'Security_Male_01'],
   crowd1: ['Business_Female_02', 'Male_Adult_03', 'Female_Adult_09', 'Business_Male_02'],
   crowd2: ['Male_Adult_06', 'Female_Adult_06', 'Business_Female_04', 'Male_Adult_10'],
 };
@@ -38,7 +64,7 @@ function hashStr(str) {
 /**
  * Picks a distinct, fitting MIT Rocketbox avatar ID for a role name + cast hints.
  */
-export function pickRocketboxIdForRole(roleName, def = {}, seed = 7, usedIds = new Set(), storyHint = '') {
+export function pickRocketboxIdForRole(roleName, def = {}, seed = 7, usedIds = new Set(), storyHint = '', forcedGender = '') {
   const key = String(roleName || '').toLowerCase();
   const hint = `${key} ${storyHint} ${def?.role || ''}`.toLowerCase();
   let pool = ROCKETBOX_ROSTER[key];
@@ -51,13 +77,24 @@ export function pickRocketboxIdForRole(roleName, def = {}, seed = 7, usedIds = n
     else if (/witness|passenger|victim|survivor/.test(hint)) pool = ROCKETBOX_ROSTER.witness;
     else pool = ROCKETBOX_ROSTER.crowd1;
   }
-  if (key === 'hero' && /pilot/.test(hint)) pool = ROCKETBOX_ROSTER.pilot;
-  else if (key === 'hero' && /attendant|steward/.test(hint)) pool = ROCKETBOX_ROSTER.attendant;
-  else if (key === 'hero' && /detective|fbi|officer/.test(hint)) pool = ROCKETBOX_ROSTER.detective;
+  if (key === 'hero') {
+    if (/pilot/.test(hint)) pool = ROCKETBOX_ROSTER.pilot;
+    else if (/attendant|steward/.test(hint)) pool = ROCKETBOX_ROSTER.attendant;
+    else if (/detective|fbi|officer/.test(hint)) pool = ROCKETBOX_ROSTER.detective;
+    else if (forcedGender === 'female') pool = ROCKETBOX_ROSTER.hero_female;
+    else if (forcedGender === 'male') pool = ROCKETBOX_ROSTER.hero_male;
+  }
 
-  const isFemStyle = def?.hairStyle === 'bun' || def?.hairStyle === 'bob';
-  const filtered = isFemStyle ? pool.filter((id) => id.includes('Female')) : pool;
-  const list = filtered.length ? filtered : pool;
+  let list = pool;
+  if (forcedGender === 'female' || forcedGender === 'male') {
+    const match = pool.filter((id) => (forcedGender === 'female' ? id.includes('Female') : !id.includes('Female')));
+    if (match.length) list = match;
+    else list = forcedGender === 'female' ? ROCKETBOX_ROSTER.hero_female : ROCKETBOX_ROSTER.hero_male;
+  } else {
+    const isFemStyle = def?.hairStyle === 'bun' || def?.hairStyle === 'bob';
+    const filtered = isFemStyle ? pool.filter((id) => id.includes('Female')) : pool;
+    if (filtered.length) list = filtered;
+  }
   const start = (Math.abs(seed) + hashStr(key)) % list.length;
   for (let i = 0; i < list.length; i++) {
     const pick = list[(start + i) % list.length];
@@ -77,10 +114,18 @@ export function pickRocketboxIdForRole(roleName, def = {}, seed = 7, usedIds = n
 export function resolveCastRocketboxMap(story = {}) {
   const used = new Set();
   const seed = Number(story.seed) || 7;
+  const povGender = resolvePovGender(story);
   const povHint = `${story.title || ''} ${story.caseInfo?.pov || ''}`;
   const out = {};
   for (const [name, def] of Object.entries(story.cast || {})) {
-    const id = pickRocketboxIdForRole(name, def, seed, used, name === 'hero' ? povHint : '');
+    const id = pickRocketboxIdForRole(
+      name,
+      def,
+      seed,
+      used,
+      name === 'hero' ? povHint : '',
+      name === 'hero' ? povGender : ''
+    );
     out[name] = {
       id,
       file: `${id}.mid.glb`,

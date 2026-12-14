@@ -53,15 +53,16 @@ const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 1
 export async function synthesize(story, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const voice = story.voice || {};
-  const name = voice.name || 'en-US-BrianMultilingualNeural';
-  const rate = voice.rate || '+8%';
+  const gender = String(voice.gender || story.povGender || 'male').toLowerCase() === 'female' ? 'female' : 'male';
+  const name = voice.name || (gender === 'female' ? 'en-US-AvaNeural' : 'en-US-AndrewNeural');
+  const rate = voice.rate || '+10%';
   const pitch = voice.pitch || '+0Hz';
   const manifestPath = path.join(dir, 'manifest.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : {};
 
   const items = story.shots.map((shot, i) => {
     const text = (shot.line || '').replace(/\*\*/g, '');
-    const key = hash(`${text}|${name}|${rate}|${pitch}`);
+    const key = hash(`${text}|${name}|${rate}|${pitch}|${gender}`);
     const mp3 = path.join(dir, `line-${String(i).padStart(2, '0')}-${key}.mp3`);
     const json = mp3.replace(/\.mp3$/, '.json');
     const cached = manifest[i] && manifest[i].key === key && fs.existsSync(mp3) && fs.existsSync(json);
@@ -73,13 +74,14 @@ export async function synthesize(story, dir) {
   if (todo.length) {
     try {
       const payload = JSON.stringify(
-        todo.map((it) => ({ text: it.text, voice: name, rate, pitch, mp3: it.mp3 }))
+        todo.map((it) => ({ text: it.text, voice: name, gender, rate, pitch, mp3: it.mp3 }))
       );
       const itemsFile = path.join(dir, 'items.json');
       fs.writeFileSync(itemsFile, payload);
-      const { stdout } = await run('python3', [path.join(import.meta.dirname, 'tts.py'), itemsFile], {
+      const { stdout, stderr } = await run('python3', [path.join(import.meta.dirname, 'tts.py'), itemsFile], {
         maxBuffer: 32 * 1024 * 1024,
       });
+      if (stderr && stderr.trim()) console.warn(stderr.trim());
       const results = JSON.parse(stdout);
       results.forEach((res, n) => {
         const it = todo[n];

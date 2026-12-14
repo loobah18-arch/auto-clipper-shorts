@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildTown } from './town.js';
 import { makeAvatar } from './avatar.js';
 import { loadRocketboxClipSets, makeRocketboxAvatar } from './rocketbox_avatar.js';
+import { buildRealisticPropsMap } from './realistic_props.js';
 import { computeCamera } from './camera.js';
 import { Captions } from './captions.js';
 import { DocHud } from './doc_hud.js';
@@ -197,6 +198,23 @@ window.studio = {
 
     if (story.scultaAssets && Object.keys(story.scultaAssets).length) {
       await loadScultaProps(S.town, story.scultaAssets);
+    }
+
+    // Override core hero props with detailed canvas-textured PBR models (no Roblox blocky bricks)
+    for (const [pName, mesh] of Object.entries(buildRealisticPropsMap())) {
+      mesh.visible = false;
+      const existing = S.town.props[pName];
+      if (existing) {
+        while (existing.children.length) existing.remove(existing.children[0]);
+        existing.add(mesh);
+        mesh.visible = true;
+        existing.userData.holdMode = mesh.userData.holdMode || '';
+        existing.userData.isRealistic = true;
+        existing.userData.scultaTarget = 0;
+      } else {
+        S.town.props[pName] = mesh;
+        S.town.root.add(mesh);
+      }
     }
 
     S.whip = makeWhipPost(W, H);
@@ -417,10 +435,11 @@ function applyShot(shot, t, actors) {
   const k = shotK(shot, t);
   const e = smooth(k);
 
-  // whoever the camera points at is the one saying the line
+  // 1st-person POV narrator is strictly `hero` — secondary/opposite-gender bystanders NEVER lip-sync to hero's voice
   const cap = captionAt(shot, t);
   const names = Object.keys(shot.cast || {});
-  const speaker = names.includes(shot.cam?.a) ? shot.cam.a : names[0];
+  const focusActor = names.includes(shot.cam?.a) ? shot.cam.a : names[0];
+  const narratorName = 'hero';
   const activeWord = cap?.words.find((w) => t >= w.start - 0.05 && t <= w.end + 0.08);
   const talkProg = activeWord ? clamp((t - activeWord.start) / Math.max(0.01, activeWord.end - activeWord.start), 0, 1) : false;
   const poseBlend = smooth(clamp((t - shot.start) / 0.18, 0, 1));
@@ -429,7 +448,7 @@ function applyShot(shot, t, actors) {
   for (const [n2, s2] of Object.entries(shot.cast || {})) {
     partnerPos[n2] = { x: lerp(s2.from[0], s2.to[0], e), z: lerp(s2.from[1], s2.to[1], e) };
   }
-  const spkPos = partnerPos[speaker];
+  const spkPos = partnerPos[focusActor];
 
   for (const [name, s] of Object.entries(shot.cast || {})) {
     const a = actors[name];
@@ -445,7 +464,7 @@ function applyShot(shot, t, actors) {
     a.h = a.baseH * sc;
     a.holder.position.set(x, y0, z);
     let yaw = lerpAngle(s.yawFrom, s.yawTo, e);
-    if (dist <= 0.15 && name !== speaker && spkPos && (shot.cam?.b === name || shot.cam?.type === 'over' || shot.cam?.type === 'two')) {
+    if (dist <= 0.15 && name !== focusActor && spkPos && (shot.cam?.b === name || shot.cam?.type === 'over' || shot.cam?.type === 'two')) {
       yaw = Math.atan2(spkPos.x - x, spkPos.z - z);
     }
     a.holder.rotation.y = yaw;
@@ -458,19 +477,20 @@ function applyShot(shot, t, actors) {
     if (s.anim === 'auto') mode = dist > 0.15 ? 'walk' : 'idle';
     if (s.face && a.setFace) a.setFace(s.face);
     if (a.setBound) a.setBound(!!s.bound);
+    const isNarrator = name === narratorName;
     const voiceIdx = shot.voice ?? shot.index;
     const loudArr = S.tl?.voiceLoudness?.[voiceIdx];
     const relFrame = Math.max(0, Math.round((t - ((shot.lineStart ?? shot.start) + (S.tl?.lead || 0))) * (S.tl?.fps || 30)));
-    const frameLoudness = Array.isArray(loudArr) && relFrame < loudArr.length ? loudArr[relFrame] : null;
+    const frameLoudness = isNarrator && Array.isArray(loudArr) && relFrame < loudArr.length ? loudArr[relFrame] : null;
     let lookYaw = 0;
     const firstProp = Object.values(shot.props || {}).find((p) => p && p.show !== false);
-    if (firstProp?.to && name === speaker) {
+    if (firstProp?.to && name === focusActor) {
       lookYaw = clamp(Math.atan2(firstProp.to[0] - x, Math.max(0.4, firstProp.to[2] - z)) * 0.45, -0.4, 0.4);
-    } else if (name !== speaker && actors[speaker]) {
-      lookYaw = clamp(Math.atan2(actors[speaker].x - x, Math.max(0.4, actors[speaker].z - z)) * 0.4, -0.4, 0.4);
+    } else if (name !== focusActor && actors[focusActor]) {
+      lookYaw = clamp(Math.atan2(actors[focusActor].x - x, Math.max(0.4, actors[focusActor].z - z)) * 0.4, -0.4, 0.4);
     }
-    a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend, {
-      ...(frameLoudness !== null && name === speaker ? { loudness: frameLoudness } : {}),
+    a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), isNarrator ? talkProg : false, poseBlend, {
+      ...(frameLoudness !== null ? { loudness: frameLoudness } : {}),
       lookYaw,
     });
 
@@ -483,7 +503,7 @@ function applyShot(shot, t, actors) {
   S.town.resetProps();
   const FLOOR_PROPS = new Set(['tile', 'chest', 'clock', 'cage', 'mansion', 'shack', 'tower_block', 'car', 'van', 'police_car', 'vault_door', 'caution_tape', 'spotlight', 'cctv', 'tv', 'balloon', 'portal', 'money_stack', 'robot', 'rocket', 'arcade', 'rope', 'painting', 'uniform']);
   const FLOOR_NAME_RE = /\b(car|van|truck|plane|jet|helicopter|boat|raft|ship|table|desk|cabinet|safe|vault|statue|altar|pedestal|door|wall|gate|rack|machine|urn)\b/i;
-  const spk = actors[speaker];
+  const spk = actors[focusActor];
   if (spk) spk.holder.updateMatrixWorld(true);
   // Allow only ONE hand-held prop per shot (prefer tools over flat paper notes) so props never stack.
   const propEntries = Object.entries(shot.props || {});
@@ -511,15 +531,26 @@ function applyShot(shot, t, actors) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);
       obj.position.copy(hp);
-      obj.position.x += Math.cos(spk.yaw || 0) * 0.12;
-      obj.position.z += Math.sin(spk.yaw || 0) * 0.12;
-      if (name === 'flashlight') {
+      const hm = obj.userData?.holdMode || '';
+      if (hm === 'carry') {
+        // Briefcase hangs cleanly from the grip handle at the character's side
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
+        obj.rotation.set(0, (spk.yaw || 0) + Math.PI * 0.5, Math.sin(t * 2.4) * 0.04);
+      } else if (hm === 'paper') {
+        // Note/folder/phone held cleanly readable at hand height without piercing blazer
+        obj.position.x += Math.sin(spk.yaw || 0) * 0.14;
+        obj.position.z += Math.cos(spk.yaw || 0) * 0.14;
+        obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 1.05, p.scale ?? 1.05, smooth(k)));
+        obj.rotation.set(-0.18, (spk.yaw || 0) + 0.18, Math.sin(t * 3) * 0.03);
+      } else if (name === 'flashlight') {
         obj.position.y -= 0.05;
         obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.55, p.scale ?? 0.55, smooth(k)));
         obj.rotation.set(-0.35, spk.yaw || 0, Math.sin(t * 4) * 0.08);
       } else {
+        obj.position.x += Math.cos(spk.yaw || 0) * 0.12;
+        obj.position.z += Math.sin(spk.yaw || 0) * 0.12;
         obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.72, p.scale ?? 0.72, smooth(k)));
-        obj.rotation.set(-0.22, (spk.yaw || 0) + 0.35, Math.sin(t * 4) * 0.08);
+        obj.rotation.set(-0.18, (spk.yaw || 0) + 0.3, Math.sin(t * 4) * 0.06);
       }
     } else {
       const tt = p.fall ? k * k : smooth(k);
