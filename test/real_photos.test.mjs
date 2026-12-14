@@ -102,3 +102,23 @@ test('selectCutawaysForTimeline prefers real_photo over drawn/Sculta cutaways an
   const ctx = makeMockCtx();
   drawCutawayPanel(ctx, 540, 960, cuts.get(2), { start: 4, duration: 2.5 }, story, 5.0, {}, { rp_1: { width: 800, height: 600 } });
 });
+
+test('matchPhotosToShots assigns exact-match ticket photo globally instead of stealing it on plane airstair line', () => {
+  const photos = [
+    {
+      id: 'ticket',
+      caption: 'D.B. Cooper Plane Ticket',
+      credit: 'Wikimedia Commons • Public domain',
+      titleKeywords: ['cooper', 'plane', 'ticket'],
+      keywords: ['cooper', 'plane', 'ticket', 'boarding'],
+    },
+  ];
+  const shots = [
+    { index: 0, start: 0, line: 'In 1971 a guy hijacked Flight 305.' },
+    { index: 4, start: 8, line: 'We kept a weird metal vane from the plane airstair.' },
+    { index: 5, start: 10, line: 'We checked the ticket stub still inside the box.' },
+  ];
+  const matched = matchPhotosToShots(shots, photos);
+  assert.equal(matched.has(4), false);
+  assert.equal(matched.get(5)?.id, 'ticket');
+});

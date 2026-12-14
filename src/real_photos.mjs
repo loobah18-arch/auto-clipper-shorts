@@ -36,7 +36,7 @@ const TOPIC_SYNONYMS = [
   [/\b(dummy head|fake head|papier|soap head)\b/i, ['dummy', 'head', 'heads']],
   [/\b(vent|grille|grate|tunnel|utility corridor|utility shaft|shaft)\b/i, ['vent', 'corridor', 'utility', 'tunnel', 'grille']],
   [/\b(wanted|poster|fugitive|anglin|brothers)\b/i, ['wanted', 'anglin', 'clarence', 'john']],
-  [/\b(boeing|727|airliner|plane|aircraft|flight 305|airstairs|rear stairs)\b/i, ['boeing', '727', 'plane', 'aircraft', 'airstair', 'airstairs', 'ticket', 'flight']],
+  [/\b(boeing|727|airliner|plane|aircraft|flight 305|airstairs|rear stairs)\b/i, ['boeing', '727', 'plane', 'aircraft', 'airstair', 'airstairs', 'flight']],
   [/\b(stewardess|crew|passengers|flight crew)\b/i, ['crew', 'northwest', 'flight']],
   [/\b(composite sketch|fbi sketch|sketch of|artist sketch)\b/i, ['sketch', 'composite']],
   [/\b(tena bar|ransom bills|buried bills|cash bills|money|ransom)\b/i, ['bills', 'money', 'tena', 'ransom']],
@@ -229,34 +229,31 @@ export function matchPhotosToShots(shots = [], photos = []) {
   const assigned = new Map();
   if (!Array.isArray(shots) || !Array.isArray(photos) || !photos.length) return assigned;
 
-  const usedIds = new Set();
-  let lastShotIdx = -99;
-
+  // Score every eligible (shot, photo) pair and assign globally best-first so
+  // exact-match lines always win their photo over weaker nearby mentions.
+  const candidates = [];
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i];
     const idx = sh.index ?? i;
-    // Keep opening hook (0) in 3D, never cover sprinting or bound-rope shots, leave breathing room.
-    if (idx < 1 || idx - lastShotIdx < 2) continue;
+    // Keep opening hook (0) in 3D and never cover sprinting or bound-rope shots.
+    if (idx < 1) continue;
     const line = String(sh.line || '');
     if (RUN_VERB_RE.test(line) || BOUND_VERB_RE.test(line)) continue;
-
-    let bestPhoto = null;
-    let bestScore = 0;
     for (const p of photos) {
-      if (usedIds.has(p.id)) continue;
       const sc = scorePhotoForLine(line, p);
-      if (sc > bestScore || (sc === bestScore && sc >= 4 && p.isLead && !bestPhoto?.isLead)) {
-        bestScore = sc;
-        bestPhoto = p;
-      }
+      if (sc >= 4) candidates.push({ idx, photo: p, score: sc, lead: Boolean(p.isLead) });
     }
+  }
+  candidates.sort((a, b) => (b.score - a.score) || (Number(b.lead) - Number(a.lead)) || (a.idx - b.idx));
 
-    // Strict threshold: show ONLY when narration literally names what's pictured in the photo title.
-    if (bestPhoto && bestScore >= 4) {
-      assigned.set(idx, bestPhoto);
-      usedIds.add(bestPhoto.id);
-      lastShotIdx = idx;
-    }
+  const usedIds = new Set();
+  const usedShots = [];
+  for (const cand of candidates) {
+    if (usedIds.has(cand.photo.id)) continue;
+    if (usedShots.some((sIdx) => Math.abs(cand.idx - sIdx) < 2)) continue;
+    assigned.set(cand.idx, cand.photo);
+    usedIds.add(cand.photo.id);
+    usedShots.push(cand.idx);
   }
   return assigned;
 }

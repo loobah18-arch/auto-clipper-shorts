@@ -158,8 +158,9 @@ function pickLiveAnim(face, idx) {
   return ['point', 'wave', 'shrug', 'clap'][idx % 4];
 }
 
-function separateActors(shotCast) {
+function separateActors(shotCast, primary = 'hero', place = '') {
   const keys = Object.keys(shotCast);
+  const xLim = place === 'plane' ? 1.35 : 4.8;
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const a = shotCast[keys[i]];
@@ -168,15 +169,24 @@ function separateActors(shotCast) {
       const dx = b.at[0] - a.at[0];
       const dz = b.at[1] - a.at[1];
       const d = Math.hypot(dx, dz);
-      if (d < 1.55) {
-        const nx = d > 0.05 ? dx / d : 1;
-        const nz = d > 0.05 ? dz / d : 0.2;
-        const push = (1.6 - d) * 0.55;
-        a.at[0] = clamp(a.at[0] - nx * push, -4.8, 4.8);
-        a.at[1] = clamp(a.at[1] - nz * push, -3.8, 3.8);
-        b.at[0] = clamp(b.at[0] + nx * push, -4.8, 4.8);
-        b.at[1] = clamp(b.at[1] + nz * push, -3.8, 3.8);
+      // Push overlapping actors apart AND prevent one from standing right in front of the speaker along Z.
+      if (d < 1.85 || (Math.abs(dx) < 1.05 && Math.abs(dz) < 3.2)) {
+        const secondary = keys[i] === primary ? b : a;
+        const other = secondary === b ? a : b;
+        if (place === 'plane') {
+          secondary.at[0] = clamp(other.at[0] >= 0 ? -0.95 : 0.95, -xLim, xLim);
+          secondary.at[1] = clamp(other.at[1] - 2.3, -4.4, 3.6);
+        } else {
+          const dirX = secondary.at[0] >= other.at[0] ? 1 : -1;
+          secondary.at[0] = clamp(other.at[0] + dirX * 2.1, -xLim, xLim);
+          secondary.at[1] = clamp(Math.min(secondary.at[1], other.at[1] - 0.5), -3.8, 3.8);
+        }
       }
+    }
+  }
+  if (place === 'plane') {
+    for (const c of Object.values(shotCast)) {
+      c.at[0] = clamp(c.at[0], -xLim, xLim);
     }
   }
 }
@@ -271,6 +281,8 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget')
       .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|shadows? swallowing me|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays|its airstair humming low|my eyes widened|the distant wind|waiting for clues|case never truly ends|fuels podcasts|endless speculation)\b/gi, '')
       .replace(/\b(?:aviacionavion|july 2016)\s*/gi, '')
+      .replace(/\b(?:b-fbi|b fbi)\b/gi, 'FBI')
+      .replace(/\b[a-z]{4,}map\b/gi, (m) => (/^(?:road|mind|heat|site|home|star|sub|re)map$/i.test(m) ? m : 'map'))
       .replace(/\s{2,}/g, ' ')
       .replace(/\s+([.,!?])/g, '$1')
       .trim();
@@ -375,7 +387,34 @@ export function validateAndRepairStory(raw, seed = 7) {
         shotCast[camB] = { at: start[camB], yaw: 0, anim: pickLiveAnim(cast[camB].face, i + 1), face: cast[camB].face };
       }
     }
-    separateActors(shotCast);
+    let shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
+    let shotGround = VALID_GROUND.includes(s.env?.groundMode) ? s.env.groundMode : undefined;
+    // Strict word-to-scene matching so 3D sets always match what the narrator is talking about right now
+    const SCENE_MATCHERS = [
+      [/\b(water|ocean|bay|waves|raft|paddled|swam|river)\b/i, 'park', 'water'],
+      [/\b(woods|forest|trees|cabin|lighthouse|mountain|snow|camp)\b/i, 'cabin'],
+      [/\b(plane|flight|boeing|727|jet|aircraft|airliner|stewardess|cockpit|airstairs|parachute)\b/i, 'plane'],
+      [/\b(museum|gallery|paintings?|vermeer|rembrandt|degas|empty frames?|louvre)\b/i, 'museum'],
+      [/\b(vault|safe deposit|bank vault|strongroom|gold bars)\b/i, 'vault'],
+      [/\b(prison|cellblock|cell vent|inmate|bunk|dummy head|alcatraz|jail)\b/i, 'prison'],
+      [/\b(courtroom|judge|trial|jury|verdict|gavel)\b/i, 'courtroom'],
+      [/\b(precinct|police station|headquarters|detective desk|evidence board|case board|composite sketch|fbi)\b/i, 'precinct'],
+      [/\b(back alley|dark alley|freight yard|dumpster)\b/i, 'alley'],
+      [/\b(diner|cafe|restaurant|waitress)\b/i, 'diner'],
+      [/\b(school|locker|classroom|teacher)\b/i, 'school'],
+      [/\b(bedroom|my room|living room|desk drawer|apartment)\b/i, 'room'],
+      [/\b(city street|downtown|highway|crosswalk|sirens|roof|rooftop)\b/i, 'city'],
+      [/\b(neighborhood|suburb|mailbox|porch|front yard|driveway)\b/i, 'suburb'],
+      [/\b(park|bench|lawn|playground)\b/i, 'park'],
+    ];
+    for (const [re, pMatch, gMatch] of SCENE_MATCHERS) {
+      if (re.test(line)) {
+        shotPlace = pMatch;
+        if (gMatch) shotGround = gMatch;
+        break;
+      }
+    }
+    separateActors(shotCast, camA, shotPlace || env.place);
 
     const defaultSide = ['close', 'medium', 'low', 'dolly', 'top'].includes(camType)
       ? sidePool[(i + Math.abs(seed)) % sidePool.length]
@@ -419,6 +458,7 @@ export function validateAndRepairStory(raw, seed = 7) {
         ...(pSpec.from ? { from: vec3(pSpec.from, at) } : {}),
         ...(pSpec.scale !== undefined ? { scale: clamp(pSpec.scale, 0.25, 4) } : {}),
         ...(pSpec.scaleFrom !== undefined ? { scaleFrom: clamp(pSpec.scaleFrom, 0.25, 4) } : {}),
+        ...(pSpec.hold ? { hold: true } : {}),
         ...(pSpec.fall ? { fall: true } : {}),
         ...(pSpec.spin ? { spin: clamp(pSpec.spin, -3, 3) } : {}),
         show: pSpec.show !== false,
@@ -459,33 +499,6 @@ export function validateAndRepairStory(raw, seed = 7) {
       }
     }
 
-    let shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
-    let shotGround = VALID_GROUND.includes(s.env?.groundMode) ? s.env.groundMode : undefined;
-    // Strict word-to-scene matching so 3D sets always match what the narrator is talking about right now
-    const SCENE_MATCHERS = [
-      [/\b(water|ocean|bay|waves|raft|paddled|swam|river)\b/i, 'park', 'water'],
-      [/\b(woods|forest|trees|cabin|lighthouse|mountain|snow|camp)\b/i, 'cabin'],
-      [/\b(plane|flight|boeing|727|jet|aircraft|airliner|stewardess|cockpit|airstairs|parachute)\b/i, 'plane'],
-      [/\b(museum|gallery|paintings?|vermeer|rembrandt|degas|empty frames?|louvre)\b/i, 'museum'],
-      [/\b(vault|safe deposit|bank vault|strongroom|gold bars)\b/i, 'vault'],
-      [/\b(prison|cellblock|cell vent|inmate|bunk|dummy head|alcatraz|jail)\b/i, 'prison'],
-      [/\b(courtroom|judge|trial|jury|verdict|gavel)\b/i, 'courtroom'],
-      [/\b(precinct|police station|headquarters|detective desk|evidence board|case board|composite sketch|fbi)\b/i, 'precinct'],
-      [/\b(back alley|dark alley|freight yard|dumpster)\b/i, 'alley'],
-      [/\b(diner|cafe|restaurant|waitress)\b/i, 'diner'],
-      [/\b(school|locker|classroom|teacher)\b/i, 'school'],
-      [/\b(bedroom|my room|living room|desk drawer|apartment)\b/i, 'room'],
-      [/\b(city street|downtown|highway|crosswalk|sirens|roof|rooftop)\b/i, 'city'],
-      [/\b(neighborhood|suburb|mailbox|porch|front yard|driveway)\b/i, 'suburb'],
-      [/\b(park|bench|lawn|playground)\b/i, 'park'],
-    ];
-    for (const [re, pMatch, gMatch] of SCENE_MATCHERS) {
-      if (re.test(line)) {
-        shotPlace = pMatch;
-        if (gMatch) shotGround = gMatch;
-        break;
-      }
-    }
     const shotEnv = (s.env && typeof s.env === 'object') || shotPlace || shotGround
       ? {
           ...(shotGround ? { groundMode: shotGround } : {}),
@@ -543,7 +556,7 @@ function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], availablePhotos
     ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (naturally mention 4-6 of these real places/objects/people in separate narration lines, 1 per shot, NEVER all in shot 1 or sprint/bound shots, and NEVER read upload dates or weird filenames out loud):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${p.caption}`).join('\n')}\n`
     : '';
 
-  return `Direct a PROPER 60-80 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
+  return `Direct a TIGHT 50-65 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
 
 VERIFIED REAL CASE BRIEF:
 - Case: ${caseInfo?.title || 'Unsolved Mystery Case'} (${caseInfo?.year || 'Real Case'})
@@ -590,10 +603,11 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 }
 
 Story, Audio Hook & Cinematography Rules (STRICT):
-1. PLAIN, CONVERSATIONAL 1ST-PERSON POV + CATCHY HOOK (18-20 shots, ~60-75s):
-   - Talk like a curious teenager telling a wild real story to a friend — short, blunt, everyday words, contractions ("didn't", "wasn't", "couldn't"). Focus ONLY on real actions, clues, and what actually happened!
+1. PLAIN, CONVERSATIONAL 1ST-PERSON POV + CATCHY HOOK (15-17 short shots, ~50-62s total):
+   - Talk like a curious teenager telling a wild real story to a friend — short, blunt, everyday words (7-11 words per line), contractions ("didn't", "wasn't", "couldn't"). Focus ONLY on real actions, clues, and what actually happened!
+   - STRICT FACTUAL ACCURACY: ONLY state facts present in the Verified Facts brief above. NEVER invent extra discoveries, hikers, found parachutes, or wrong timing that contradict the brief.
    - STRICTLY BAN cheesy novel/poetic filler: NEVER write "heart pounding", "shadows swallowing", "whispered", "glimmer", "roiling", "trembling", "chilling silence", "eyes haunting", "lingers", "weight of my sins", "stale and cold", "faded newspaper", or dramatic metaphors.
-   - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud, and NEVER read upload dates (like "July 2016") or raw filenames out loud.
+   - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud, and NEVER read upload dates (like "July 2016"), mashed captions (like "Coopermap"), or hyphenated archive tags (like "B-FBI") out loud — call them "the map", "the FBI sketch", "the ticket", etc.
    - Shots 1-4 MUST nail the catchy Whisper-Rule Suspense Hook:
      * Shot 1: Start directly with the real year/place + shocking crime hook (e.g. "In 1990, fake cops walked straight into our locked Boston museum." — begin with "In ..." or "On ..."!) and show immediate action (run/sneak/point, never idle).
      * Shot 2: "Everybody missed the warning signs except me at first..." (curiosity blindspot!).

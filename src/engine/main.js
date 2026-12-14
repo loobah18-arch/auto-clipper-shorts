@@ -387,13 +387,28 @@ function applyShot(shot, t, actors) {
   const FLOOR_NAME_RE = /\b(car|van|truck|plane|jet|helicopter|boat|raft|ship|table|desk|cabinet|safe|vault|statue|altar|pedestal|door|wall|gate|rack|machine|urn)\b/i;
   const spk = actors[speaker];
   if (spk) spk.holder.updateMatrixWorld(true);
-  for (const [name, p] of Object.entries(shot.props || {})) {
+  // Allow only ONE hand-held prop per shot (prefer tools over flat paper notes) so props never stack.
+  const propEntries = Object.entries(shot.props || {});
+  const holdCandidate = propEntries
+    .filter(([name, p]) => {
+      if (!p || p.show === false || p.fall || !spk?.anchors?.hand) return false;
+      const obj = S.town.props[name];
+      if (!obj) return false;
+      const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
+      const isFloorOnly = FLOOR_PROPS.has(name) || FLOOR_NAME_RE.test(name) || (obj.userData?.scultaTarget > 1.3);
+      return dist < 0.25 && (p.hold || !isFloorOnly);
+    })
+    .sort(([aName, a], [bName, b]) => {
+      const aTool = aName !== 'note' && aName !== 'evidence_file' ? 1 : 0;
+      const bTool = bName !== 'note' && bName !== 'evidence_file' ? 1 : 0;
+      return (bTool - aTool) || (Number(Boolean(b.hold)) - Number(Boolean(a.hold)));
+    })[0]?.[0] || '';
+  for (const [name, p] of propEntries) {
     const obj = S.town.props[name];
     if (!obj) continue;
     obj.visible = p.show !== false;
     const dist = Math.hypot(p.from[0] - p.to[0], p.from[2] - p.to[2]);
-    const isFloorOnly = FLOOR_PROPS.has(name) || FLOOR_NAME_RE.test(name) || (obj.userData?.scultaTarget > 1.3);
-    const shouldHold = !p.fall && dist < 0.25 && spk?.anchors?.hand && (p.hold || !isFloorOnly);
+    const shouldHold = name === holdCandidate && dist < 0.25 && Boolean(spk?.anchors?.hand);
     if (shouldHold) {
       const hp = new THREE.Vector3();
       spk.anchors.hand.getWorldPosition(hp);

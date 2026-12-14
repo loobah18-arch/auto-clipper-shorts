@@ -20,7 +20,7 @@ const PROP_LABELS = {
   badge: 'POLICE BADGE',
   watch: 'WRISTWATCH',
   rope: 'BINDING ROPE',
-  painting: 'STOLEN CANVAS',
+  painting: 'ARTWORK',
   spoon: 'PRISON SPOON',
   note: 'SECRET NOTE',
   uniform: 'TORN UNIFORM',
@@ -74,7 +74,8 @@ export function deriveHudState(story = {}, shot = {}, activeEnv = {}, t = 0, evi
 
   const showDossier = shotIndex <= 1 && shotAge < 5.5;
   const visibleProps = Object.entries(shot.props || {}).filter(([, p]) => p && p.show !== false).map(([name]) => name);
-  const fallbackProp = visibleProps.find((n) => PROP_LABELS[n]);
+  const lineMentionsClue = TANGIBLE_CLUE_RE.test(String(shot.line || ''));
+  const fallbackProp = lineMentionsClue ? visibleProps.find((n) => PROP_LABELS[n]) : '';
   const clueLabel = evidenceLabel || (fallbackProp ? PROP_LABELS[fallbackProp] : '');
   const showClue = !showDossier && Boolean(clueLabel);
   const tenseCamera = lighting === 'night' || lighting === 'redalert' || lighting === 'space'
