@@ -96,6 +96,20 @@ if (stitchArg) {
   const shardTotal = Number(stitchArg) > 0 ? Number(stitchArg) : 12;
   const prep = loadPrep();
   const { story, timeline, voices, music, sfx, lutFile, work, slug, preview: wasPreview } = prep;
+  function findFileRecursive(dir, targetName) {
+    if (!fs.existsSync(dir)) return '';
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        const hit = findFileRecursive(full, targetName);
+        if (hit) return hit;
+      } else if (ent.isFile() && ent.name === targetName) {
+        return full;
+      }
+    }
+    return '';
+  }
+
   const shardFiles = [];
   for (let i = 0; i < shardTotal; i++) {
     const name = `shard-${String(i).padStart(2, '0')}.mp4`;
@@ -103,8 +117,10 @@ if (stitchArg) {
       path.join(work, name),
       path.join(ROOT, 'shards', name),
       path.join(ROOT, name),
-    ].find((p) => fs.existsSync(p) && fs.statSync(p).size > 0);
-    if (found) shardFiles.push(found);
+    ].find((p) => fs.existsSync(p) && fs.statSync(p).size > 0)
+      || findFileRecursive(path.join(ROOT, 'shards'), name)
+      || findFileRecursive(path.join(ROOT, 'work'), name);
+    if (found && fs.statSync(found).size > 0) shardFiles.push(found);
   }
   if (!shardFiles.length) throw new Error('No shard MP4 files found to stitch');
 
