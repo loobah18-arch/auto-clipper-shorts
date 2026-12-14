@@ -41,8 +41,9 @@ test('cleanPhotoCaption cleans Wikimedia filenames cleanly', () => {
   assert.equal(cleanPhotoCaption('File:SomertonManCode.jpg'), 'Somerton Man Code');
   assert.equal(
     cleanPhotoCaption('File:July_2016_D.B._Cooper_Plane_Ticket_(28379315406).jpg'),
-    'July 2016 D.B. Cooper Plane Ticket'
+    'D.B. Cooper Plane Ticket'
   );
+  assert.equal(cleanPhotoCaption('File:Alcatraz_Island_March_1962.jpg'), 'Alcatraz Island March 1962');
 });
 
 test('matchPhotosToShots shows real photos only on matching non-sprint non-bound narration lines', () => {

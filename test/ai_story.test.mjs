@@ -181,4 +181,15 @@ test('validateAndRepairStory preserves and sanitizes AI scultaScript models and 
   assert.equal(repaired.models[0].name, 'cipher_dial');
   assert.equal(repaired.models[0].scultaScript, 'base = cyl(0.2, 0.1)\ngear_part = gear(8)');
   assert.equal(repaired.structures[0].scultaScript, 'arch = box(3, 1, 3)');
+
+  const scrubbed = validateAndRepairStory({
+    title: 'Plain Talk Test',
+    shots: [
+      { line: 'In 1971 he walked off the plane, heart pounding like a drum.', cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0, 0] } } },
+      { line: 'I ran past the Aviacionavion door, shadows swallowing me.', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [0, 0] } } },
+      ...shots.slice(2),
+    ],
+  }, 12);
+  assert.doesNotMatch(scrubbed.shots[0].line, /heart pounding/i);
+  assert.doesNotMatch(scrubbed.shots[1].line, /aviacionavion|shadows swallowing/i);
 });

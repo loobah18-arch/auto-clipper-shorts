@@ -265,7 +265,12 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\bcrowd2\b/gi, 'Leo')
       .replace(/\bcrowd3\b/gi, 'Sam')
       .replace(/\bcustom[_ ]clue\s*(?:box|case|item)?\b/gi, 'hidden clue')
-      .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget');
+      .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget')
+      .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|shadows? swallowing me|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays)\b/gi, '')
+      .replace(/\b(?:aviacionavion|july 2016)\s*/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,!?])/g, '$1')
+      .trim();
     const words = line.split(/\s+/);
     if (words.length > 16) line = words.slice(0, 16).join(' ');
     if (i === 0 && !/^(in|on|at)\s+/i.test(line)) {
@@ -492,7 +497,7 @@ function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], availablePhotos
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
   const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
   const photoHint = availablePhotos.length
-    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (weave 4-6 of these EXACT subjects naturally into separate narration lines, 1 subject per shot, NEVER all in shot 1 or sprint/bound shots, so the real photo pops up strictly when spoken):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${p.caption}`).join('\n')}\n`
+    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (naturally mention 4-6 of these real places/objects/people in separate narration lines, 1 per shot, NEVER all in shot 1 or sprint/bound shots, and NEVER read upload dates or weird filenames out loud):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${p.caption}`).join('\n')}\n`
     : '';
 
   return `Direct a PROPER 60-80 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
@@ -542,17 +547,18 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 }
 
 Story, Audio Hook & Cinematography Rules (STRICT):
-1. REAL-CASE 1ST-PERSON POV + CATCHY MYSTERY HOOK (18-20 shots, ~62-80s, natural spoken English):
-   - Always sound like a real witness, guard, or investigator telling what actually happened to them ("I", "my", "me") with natural contractions ("didn't", "wasn't", "couldn't").
-   - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud; call them "Maya", "Leo", "the suspect", or "the witness".
+1. PLAIN, CONVERSATIONAL 1ST-PERSON POV + CATCHY HOOK (18-20 shots, ~60-75s):
+   - Talk like a curious teenager telling a wild real story to a friend — short, blunt, everyday words, contractions ("didn't", "wasn't", "couldn't"). Focus ONLY on real actions, clues, and what actually happened!
+   - STRICTLY BAN cheesy novel/poetic filler: NEVER write "heart pounding", "shadows swallowing", "whispered", "glimmer", "roiling", "trembling", "chilling silence", "eyes haunting", "lingers", "weight of my sins", "stale and cold", "faded newspaper", or dramatic metaphors.
+   - NEVER use internal placeholders like "Crowd1", "Crowd2", or "custom_clue" out loud, and NEVER read upload dates (like "July 2016") or raw filenames out loud.
    - Shots 1-4 MUST nail the catchy Whisper-Rule Suspense Hook:
      * Shot 1: Start directly with the real year/place + shocking crime hook (e.g. "In 1990, fake cops walked straight into our locked Boston museum." — begin with "In ..." or "On ..."!) and show immediate action (run/sneak/point, never idle).
      * Shot 2: "Everybody missed the warning signs except me at first..." (curiosity blindspot!).
-     * Shot 3: The eerie real clue or anomaly (e.g. "The alarm tapes didn't match the guard log at all.").
-     * Shot 4: Personal stakes pulling viewers to the end (e.g. "And before I could unlock the door, I was the only witness left.").
+     * Shot 3: The weird real clue (e.g. "The alarm tapes didn't match the guard log at all.").
+     * Shot 4: Personal stakes pulling viewers to the end (e.g. "And before I could lock the door, I was the only witness left.").
    - Shots 5-9 (Crime Scene Setup): Travel cleanly across 2-4 fitting worlds (vault, precinct, museum, prison, cabin, courtroom, diner, alley, city, suburb, school, room) using crime props!
-   - Shots 10-14 (Investigation / False Lead / Escalation): Suspect ("keeper") pulls off the real scheme while witnesses/detectives search with flashlights, evidence files, CCTV, police cars, or magnifying glasses.
-   - Shots 15-20 (Real Clue, Twist & Aftermath): Show the real historical clue or outcome accurately (solved catch or chilling unsolved ending!).
+   - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
+   - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
 2. Camera Variety: Alternate wide/top/whip/pan/dolly/low/close/two/orbit/crashzoom/pullback and vary "side" angles (-35 to +35). Use roll (-7 or 7) on tense moments. Keep actors >=1.8m apart inside [-3.4, 3.4].
 3. Sculta 3D Custom Models & Props: Invent 1-2 unique case-specific 3D props inside "models" using Sculta-Pipe "scultaScript" with AT LEAST 3 distinct connected parts and contrasting colors/materials (never a single flat box!; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent= or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat) AND spawn those custom model names in shots alongside builtin props: ${BUILTIN_PROPS.join(', ')}. Use realistic warm human skin hexes (#f1c27d, #e0a97c, #b98159, #8d5a3b).`;
 }

@@ -149,8 +149,17 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     ctx.strokeStyle = '#d4a72c'; ctx.lineWidth = 3 * unit; ctx.stroke();
 
     const pad = 10 * unit;
-    const innerX = boxX + pad, innerY = boxY + pad;
-    const innerW = boxW - pad * 2, innerH = boxH - pad * 2;
+    const headerH = 30 * unit;
+    const innerX = boxX + pad, innerY = boxY + headerH;
+    const innerW = boxW - pad * 2, innerH = boxH - headerH - pad;
+
+    // Archival header pill sits above the photo so it NEVER covers faces or FBI poster titles
+    ctx.fillStyle = '#fde047';
+    ctx.font = `700 ${Math.round(11.5 * unit)}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`ARCHIVE PHOTO • ${year}`, boxX + 14 * unit, boxY + headerH * 0.52);
+
     ctx.save();
     ctx.beginPath(); ctx.roundRect(innerX, innerY, innerW, innerH, 9 * unit); ctx.clip();
 
@@ -170,16 +179,6 @@ export function drawCutawayPanel(ctx, w, h, cutaway, shot, story = {}, t = 0, sc
     grad.addColorStop(1, 'rgba(5,8,16,0.92)');
     ctx.fillStyle = grad;
     ctx.fillRect(innerX, innerY + innerH - barH, innerW, barH);
-
-    // Top archival badge
-    const badgeW = 190 * unit, badgeH = 26 * unit;
-    ctx.fillStyle = 'rgba(10, 14, 24, 0.80)';
-    ctx.beginPath(); ctx.roundRect(innerX + 10 * unit, innerY + 10 * unit, badgeW, badgeH, 6 * unit); ctx.fill();
-    ctx.fillStyle = '#fde047';
-    ctx.font = `700 ${Math.round(11.5 * unit)}px monospace`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`ARCHIVE PHOTO • ${year}`, innerX + 20 * unit, innerY + 23 * unit);
 
     // Bottom wrapped caption + open-license source credit (never slices mid-word)
     ctx.fillStyle = '#ffffff';

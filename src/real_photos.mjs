@@ -3,7 +3,7 @@
 
 const UA = 'BlocktownDocShorts/1.0 (https://github.com/loobah18-arch/auto-clipper-shorts)';
 
-const BAD_FILE_RE = /(?:^file:.*\.(?:svg|pdf|tif|tiff|webp|gif|ogg|ogv|webm|djvu)$|logo|icon|flag|symbol|wikimedia|commons-logo|ambox|padlock|edit|arrow|blank|locator|stub|map_of|coat_of_arms|seal_of|signature|diagram|chart)/i;
+const BAD_FILE_RE = /(?:^file:.*\.(?:svg|pdf|tif|tiff|webp|gif|ogg|ogv|webm|djvu)$|logo|icon|flag|symbol|wikimedia|commons-logo|ambox|padlock|edit|arrow|blank|locator|stub|map_of|coat_of_arms|seal_of|signature|diagram|chart|clipart|silhouette|aviacionavion)/i;
 const SAFE_LICENSE_RE = /\b(public domain|pd[- ]|cc0|cc[- ]?by(?:[- ]?sa)?(?:[- ]?\d\.\d)?|creative commons)\b/i;
 const BLOCKED_LICENSE_RE = /\b(fair use|non-free|copyrighted|all rights reserved|nc|nd)\b/i;
 const RUN_VERB_RE = /\b(ran|run|running|sprint|sprinted|sprinting|dash|dashed|rushed|bolted|fled|chased|chasing)\b/i;
@@ -69,10 +69,11 @@ export function cleanPhotoCaption(fileTitle = '') {
     .replace(/^File:/i, '')
     .replace(/\.[a-z0-9]+$/i, '')
     .replace(/\s*\(cropped\)\s*/gi, '')
+    .replace(/[_"]+/g, ' ')
     .replace(/\s*\(\d{6,}\)\s*/g, '')
+    .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2}\s+/gi, '')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .replace(/[_"]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (base.length <= 74) return base;
@@ -93,6 +94,8 @@ function parseCommonsPages(pages = {}, existingTitles = new Set(), maxPhotos = 1
   for (const p of Object.values(pages || {})) {
     const rawTitle = String(p?.title || '');
     if (!rawTitle || existingTitles.has(rawTitle.toLowerCase()) || BAD_FILE_RE.test(rawTitle)) continue;
+    const rawStem = rawTitle.replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '').trim();
+    if (/^[a-zA-Z]{11,}$/.test(rawStem) && !/[a-z][A-Z]/.test(rawStem)) continue;
     const info = p?.imageinfo?.[0];
     if (!info) continue;
     if (!/^image\/(jpeg|png)$/i.test(info.mime || '')) continue;
@@ -195,22 +198,31 @@ export function scorePhotoForLine(line = '', photo = {}) {
   const lineTokens = new Set(tokenize(line));
   const titleKw = new Set(photo.titleKeywords || tokenize(photo.caption || ''));
   const descKw = new Set(photo.keywords || []);
+  let titleMatch = false;
   let score = 0;
 
   // Direct title hits are far stronger than incidental description hits
   for (const tok of lineTokens) {
-    if (titleKw.has(tok)) score += 6;
-    else if (descKw.has(tok)) score += 1;
+    if (titleKw.has(tok)) {
+      score += 6;
+      titleMatch = true;
+    } else if (descKw.has(tok)) {
+      score += 1;
+    }
   }
 
   const capLower = String(photo.caption || '').toLowerCase();
   for (const [lineRe, synWords] of TOPIC_SYNONYMS) {
     if (lineRe.test(lowerLine)) {
       const titleHits = synWords.filter((w) => titleKw.has(w) || capLower.includes(w));
-      if (titleHits.length) score += 5 + Math.min(4, titleHits.length * 2);
+      if (titleHits.length) {
+        score += 5 + Math.min(4, titleHits.length * 2);
+        titleMatch = true;
+      }
     }
   }
-  return score;
+  // Never show a photo purely from unrelated description words
+  return titleMatch ? score : 0;
 }
 
 export function matchPhotosToShots(shots = [], photos = []) {
