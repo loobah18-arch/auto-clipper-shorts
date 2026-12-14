@@ -432,10 +432,11 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
     plane.add(box(0.28, 0.08, 14, '#ffffff', sx, 5.55, -1.5, { material: stripMat }));
   }
   const seatTag = signTexture(['2A   2B   2C'], { width: 512, height: 110, font: '54px Arial', bg: '#1d4ed8', fg: '#ffffff' });
-  for (const sx of [-3.1, 3.1]) {
-    plane.add(rbox(2.5, 0.72, 14, '#2563eb', sx, 4.95, -1.5)); // overhead blue bins
-    plane.add(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.34, 14), new THREE.MeshLambertMaterial({ map: seatTag })));
-    plane.children[plane.children.length - 1].position.set(sx < 0 ? -2.05 : 2.05, 4.65, -1.5);
+  for (const sx of [-3.35, 3.35]) {
+    plane.add(rbox(1.9, 0.64, 14, '#2563eb', sx, 5.15, -1.5)); // overhead blue bins pushed wide so high cameras stay clear
+    const binLabel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 14), new THREE.MeshLambertMaterial({ map: seatTag }));
+    binLabel.position.set(sx < 0 ? -2.38 : 2.38, 5.02, -1.5);
+    plane.add(binLabel);
     for (const sz of [-6.0, -3.6, -1.2, 1.2, 3.6]) {
       plane.add(rbox(2.15, 0.86, 1.15, '#1d4ed8', sx, 0.52, sz)); // cushioned seat base
       plane.add(rbox(2.1, 1.65, 0.34, '#2563eb', sx, 1.42, sz - 0.38)); // seatback

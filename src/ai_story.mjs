@@ -26,6 +26,13 @@ const VOICES = [
 ];
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const SKIN_HEX_SET = new Set(['#f1c27d', '#e0a97c', '#b98159', '#8d5a3b', '#f0c4a0', '#f6c9a0']);
+const OUTFIT_COLORS = ['#1e3a8a', '#0f766e', '#b91c1c', '#334155', '#4338ca', '#15803d', '#0369a1', '#f8fafc'];
+const HAIR_COLORS = ['#2a1d17', '#4b2e1e', '#1e293b', '#7c2d12', '#d97706', '#3b2f2f'];
+const pickNonSkinColor = (hex, fallbackList, idx = 0) => {
+  const c = String(hex || '').trim().toLowerCase();
+  return !HEX_RE.test(c) || SKIN_HEX_SET.has(c) ? fallbackList[Math.abs(idx) % fallbackList.length] : c;
+};
 const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(Number(v)) ? Number(v) : a));
 const cleanColor = (c, fallback) => (typeof c === 'string' && HEX_RE.test(c.trim()) ? c.trim() : fallback);
 const vec2 = (v, fallback = [0, 0]) =>
@@ -217,11 +224,11 @@ export function validateAndRepairStory(raw, seed = 7) {
     hero: {
       ...HERO_LOOK,
       skin: cleanSkin(rawHero.skin || HERO_LOOK.skin, 'hero', 0),
-      shirt: cleanColor(rawHero.shirt, HERO_LOOK.shirt),
-      ...(rawHero.jacket ? { jacket: cleanColor(rawHero.jacket, '#1e3a8a') } : {}),
+      shirt: pickNonSkinColor(rawHero.shirt, [HERO_LOOK.shirt, ...OUTFIT_COLORS], 0),
+      jacket: pickNonSkinColor(rawHero.jacket || '#1e3a8a', OUTFIT_COLORS, 0),
       topKind: VALID_TOP_KINDS.includes(rawHero.topKind) ? rawHero.topKind : 'suit',
-      pants: cleanColor(rawHero.pants, HERO_LOOK.pants),
-      hair: cleanColor(rawHero.hair, '#3b2f2f'),
+      pants: pickNonSkinColor(rawHero.pants, ['#1e293b', '#334155'], 0),
+      hair: pickNonSkinColor(rawHero.hair, HAIR_COLORS, 0),
       hairStyle: VALID_HAIR.includes(rawHero.hairStyle) ? rawHero.hairStyle : 'short',
       face: VALID_FACES.includes(rawHero.face) ? rawHero.face : 'smile',
     },
@@ -231,16 +238,17 @@ export function validateAndRepairStory(raw, seed = 7) {
     if (!name || name === 'hero' || !def || typeof def !== 'object') continue;
     if (Object.keys(cast).length >= 6) break;
     const rolePreset = ROLE_STYLES[name] || ROLE_STYLES[Object.keys(ROLE_STYLES)[(Math.abs(seed) + Object.keys(cast).length) % 8]];
+    const cIdx = Object.keys(cast).length;
     cast[name] = {
-      skin: cleanSkin(def.skin || rolePreset.skin, name, Object.keys(cast).length),
-      shirt: cleanColor(def.shirt, rolePreset.shirt || '#c0392b'),
+      skin: cleanSkin(def.skin || rolePreset.skin, name, cIdx),
+      shirt: pickNonSkinColor(def.shirt, [rolePreset.shirt, ...OUTFIT_COLORS], cIdx),
       topKind: VALID_TOP_KINDS.includes(def.topKind) ? def.topKind : (rolePreset.topKind || 'hoodie'),
-      pants: cleanColor(def.pants, rolePreset.pants || '#2b2f3a'),
-      hair: cleanColor(def.hair, rolePreset.hair || '#1f1a17'),
+      pants: pickNonSkinColor(def.pants, [rolePreset.pants, '#1e293b'], cIdx + 1),
+      hair: pickNonSkinColor(def.hair, HAIR_COLORS, cIdx),
       hairStyle: VALID_HAIR.includes(def.hairStyle) ? def.hairStyle : (rolePreset.hairStyle || 'short'),
       face: VALID_FACES.includes(def.face) ? def.face : 'smile',
       height: clamp(def.height ?? rolePreset.height ?? 1.0, 0.45, 3.2),
-      ...(def.jacket ? { jacket: cleanColor(def.jacket, '#ffcf3f') } : {}),
+      ...(def.jacket ? { jacket: pickNonSkinColor(def.jacket, OUTFIT_COLORS, cIdx + 2) } : {}),
       ...(def.undershirt ? { undershirt: cleanColor(def.undershirt, '#f7f3e8') } : {}),
       ...(VALID_ACCESSORIES.includes(def.accessory) ? { accessory: def.accessory } : (rolePreset.accessory ? { accessory: rolePreset.accessory } : {})),
     };
@@ -677,7 +685,7 @@ Story, Audio Hook & Cinematography Rules (STRICT):
    - Shots 10-14 (Investigation / Action): Show the real scheme and concrete detective clues plainly — no fluff.
    - Shots 15-20 (Real Clue, Twist & Outcome): State the exact real historical clue or ending plainly and punchily!
 2. Shot List, Camera Variety & Prop Whitelist: Include explicit "framing" (wide|medium|close|insert|over), "subject", and "prop" per shot — NEVER place two "medium" shots of the same character back-to-back! Choose "prop" STRICTLY from builtin props [${BUILTIN_PROPS.join(', ')}] or your invented model names; if no prop fits cleanly, omit "prop" and set a short "evidenceCard" instead. Vary "side" angles (-35 to +35) and keep actors >=1.8m apart inside [-3.4, 3.4].
-3. Sculta 3D Custom Models & Role Looks: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model in at least 1 shot! Give every role ("detective", "guard", "thief", "witness", "crowd1") its own distinct outfit, hat, hair, and realistic warm skin hex (#f1c27d, #e0a97c, #b98159, #8d5a3b). Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
+3. Sculta 3D Custom Models & Role Looks: Invent 1-2 REAL props actually belonging to THIS case inside "models" (NEVER invent unrelated gadgets!) AND spawn every custom model in at least 1 shot! Give every role ("detective", "guard", "thief", "witness", "crowd1") vivid non-skin outfit/hair colors (e.g. navy #1e3a8a, white #f8fafc, crimson #b91c1c, teal #0f766e, espresso hair #2a1d17, chestnut #7c2d12) and warm skin hexes. Use Sculta-Pipe "scultaScript" with AT LEAST 3 solid connected 3D parts (thickness >= 0.06; Z-up, newline separated, unique mat("name",...) per part using ONLY valid keys: color, metallic, roughness, alpha, emissive, emissive_strength, transmission, ior — NEVER transparent=, spacing=, segments=, or pivot(); primitives: box, cyl, cone, sphere, torus, gear, extrude2d, revolve, arc_tube, tube, thread, text3d [A-Z 0-9 space -._: only]; ops: bevel, shell, cut, add, move, rot, pattern_radial, pattern_linear, mat).`;
 }
 
 export function extractJson(text) {

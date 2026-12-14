@@ -136,17 +136,18 @@ function drawStylizedFace(expr, skinHex = SKIN_DEFAULT, blink = false, talk = 0)
 const HAIR_STYLES = {
   bun(g, color) {
     const m = smoothMat(color);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), m);
-    dome.position.set(0, 0.08, -0.04);
-    dome.scale.set(1.04, 0.96, 1.06);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.305, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44), m);
+    dome.position.set(0, -0.02, -0.04);
+    dome.rotation.x = -0.22;
+    dome.scale.set(1.03, 0.96, 1.05);
     g.add(dome);
-    const topBun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), m);
-    topBun.position.set(0, 0.38, -0.14);
+    const topBun = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), m);
+    topBun.position.set(0, 0.28, -0.15);
     g.add(topBun);
     for (const sx of [-1, 1]) {
-      const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.18, 6, 10), m);
-      bang.position.set(sx * 0.16, 0.24, 0.22);
-      bang.rotation.z = sx * -0.45;
+      const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.14, 6, 10), m);
+      bang.position.set(sx * 0.19, 0.08, 0.18);
+      bang.rotation.z = sx * -0.55;
       g.add(bang);
     }
   },
@@ -155,46 +156,49 @@ const HAIR_STYLES = {
   },
   cap(g, color) {
     const m = smoothMat(color || '#1e3a8a');
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), m);
-    dome.position.set(0, 0.14, 0);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.31, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44), m);
+    dome.position.set(0, 0.0, -0.02);
+    dome.rotation.x = -0.14;
     g.add(dome);
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.03, 18, 1, false, -0.78, 1.56), m);
-    brim.position.set(0, 0.17, 0.14);
+    brim.position.set(0, 0.09, 0.14);
     brim.rotation.x = 0.08;
     g.add(brim);
   },
   short(g, color) {
     const m = smoothMat(color);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), m);
-    dome.position.set(0, 0.09, -0.02);
-    dome.scale.set(1.03, 0.95, 1.06);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.305, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45), m);
+    dome.position.set(0, -0.01, -0.04);
+    dome.rotation.x = -0.24;
+    dome.scale.set(1.03, 0.95, 1.05);
     g.add(dome);
-    const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.10, 0.22, 6, 10), m);
-    crest.rotation.x = Math.PI * 0.42;
-    crest.position.set(0.04, 0.29, 0.08);
+    const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.20, 6, 10), m);
+    crest.rotation.x = Math.PI * 0.36;
+    crest.position.set(0.04, 0.21, 0.07);
     g.add(crest);
     for (const sx of [-1, 1]) {
       const sideburn = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.14, 4, 8), m);
-      sideburn.position.set(sx * 0.26, 0.04, 0.05);
+      sideburn.position.set(sx * 0.26, -0.06, 0.02);
       g.add(sideburn);
     }
   },
   tophat(g, color) {
     HAIR_STYLES.short(g, color);
     const hatMat = smoothMat('#1f2937');
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 18), hatMat);
-    brim.position.set(0, 0.32, 0);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.22, 16), hatMat);
-    crown.position.set(0, 0.43, 0);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.03, 18), hatMat);
+    brim.position.set(0, 0.24, 0);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.20, 16), hatMat);
+    crown.position.set(0, 0.35, 0);
     g.add(brim, crown);
   },
   beanie(g, color) {
     const m = smoothMat(color || '#475569');
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), m);
-    dome.position.set(0, 0.12, -0.01);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.045, 8, 18), m);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.31, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45), m);
+    dome.position.set(0, 0.0, -0.02);
+    dome.rotation.x = -0.14;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.042, 8, 18), m);
     cuff.rotation.x = Math.PI * 0.5;
-    cuff.position.set(0, 0.15, 0);
+    cuff.position.set(0, 0.08, -0.01);
     g.add(dome, cuff);
   },
   hood(g, color) { HAIR_STYLES.short(g, color); },
@@ -245,27 +249,31 @@ export function makeAvatar(def = {}) {
     knees.push(knee);
   }
 
-  // Smooth contoured torso + fitted blazer/shirt lapels
+  // Smooth contoured torso + fitted blazer coat over inner collar
+  const hasSuit = def.topKind === 'suit' || !!def.jacket;
+  const torsoMat = hasSuit ? blazerMat : shirtMat;
   const torso = new THREE.Group();
   torso.position.set(0, 1.28, 0);
   const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.24, 16), pantsMat);
   pelvis.position.set(0, -0.34, 0);
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.38, 16), shirtMat);
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.38, 16), torsoMat);
   waist.position.set(0, -0.06, 0);
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.34, 16), shirtMat);
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.34, 16), torsoMat);
   chest.position.set(0, 0.26, 0);
   chest.scale.set(1, 1, 0.72);
   torso.add(pelvis, waist, chest);
   chest.castShadow = true;
   waist.castShadow = true;
 
-  if (def.topKind === 'suit' || def.jacket) {
-    for (const sx of [-1, 1]) {
-      const lapel = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.56, 6, 10), blazerMat);
-      lapel.position.set(sx * 0.16, 0.08, 0.11);
-      lapel.rotation.z = sx * -0.06;
-      torso.add(lapel);
-    }
+  if (hasSuit) {
+    const vShirt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 4), smoothMat(def.shirt || '#f8fafc'));
+    vShirt.rotation.z = Math.PI;
+    vShirt.rotation.y = Math.PI * 0.25;
+    vShirt.scale.set(1.0, 1.0, 0.45);
+    vShirt.position.set(0, 0.27, 0.205);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.24, 0.03), smoothMat('#991b1b'));
+    tie.position.set(0, 0.23, 0.23);
+    torso.add(vShirt, tie);
   }
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.20, 12), skinMat);
   neck.position.set(0, 0.50, 0);
@@ -351,8 +359,8 @@ export function makeAvatar(def = {}) {
   headPivot.add(faceDome);
 
   const hairGroup = new THREE.Group();
-  hairGroup.position.y = 0.28;
-  (HAIR_STYLES[def.hairStyle] || HAIR_STYLES.short)(hairGroup, def.hair || '#d97706');
+  hairGroup.position.y = 0.34;
+  (HAIR_STYLES[def.hairStyle] || HAIR_STYLES.short)(hairGroup, def.hair || '#2a1d17');
   headPivot.add(hairGroup);
   body.add(headPivot);
 
