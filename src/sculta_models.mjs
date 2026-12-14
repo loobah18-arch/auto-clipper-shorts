@@ -89,7 +89,7 @@ led = sphere(0.026, segs=10) | move(0.08, -0.33, 0.40) | mat("cc_red", color=(0.
   money_stack: `
 slab = box(0.92, 0.52, 0.42, at=(0, 0, 0.21)) | bevel("all", 0.03) | mat("mn_green", color=(0.26, 0.66, 0.35), roughness=0.75)
 band = box(0.24, 0.54, 0.44, at=(0, 0, 0.21)) | bevel("all", 0.01) | mat("mn_gold", color=(0.95, 0.75, 0.20), metallic=0.65, roughness=0.3)
-sign_s = text3d("$", height=0.22, depth=0.04) | move(-0.07, -0.09, 0.43) | mat("mn_ink", color=(0.10, 0.32, 0.14), roughness=0.6)
+sign_s = text3d("100", height=0.14, depth=0.03) | move(-0.11, -0.06, 0.43) | mat("mn_ink", color=(0.10, 0.32, 0.14), roughness=0.6)
 `,
   police_car: `
 hull = box(2.05, 3.9, 0.74, at=(0, 0, 0.58)) | bevel("all", 0.08) | mat("pc_black", color=(0.08, 0.11, 0.17), metallic=0.35, roughness=0.35)
@@ -163,7 +163,7 @@ coil = thread(0.28, 0.38, 0.12, 4) | mat("rp_hemp", color=(0.78, 0.60, 0.34), ro
 loop = torus(0.32, 0.05, segs=20) | move(0, 0, 0.48) | mat("rp_knot", color=(0.76, 0.58, 0.32), roughness=0.9)
 `,
   chest: `
-base = box(1.18, 0.86, 0.70, at=(0, 0, 0.35)) | bevel("all", 0.04) | shell(0.08, open_top=true) | mat("ch_wood", color=(0.68, 0.44, 0.20), roughness=0.72)
+base = box(1.18, 0.86, 0.70, at=(0, 0, 0.35)) | bevel(vertical, 0.04) | shell(0.06, open_top=true) | mat("ch_wood", color=(0.68, 0.44, 0.20), roughness=0.72)
 lid = box(1.22, 0.90, 0.22, at=(0, 0, 0.78)) | bevel("all", 0.05) | mat("ch_gold", color=(0.94, 0.74, 0.22), metallic=0.88, roughness=0.24)
 `,
   cage: `
@@ -250,13 +250,13 @@ screen = box(1.85, 0.05, 1.05, at=(0, -0.10, 0.85)) | mat("tv_glow", color=(0.48
 stand = box(0.5, 0.4, 0.25, at=(0, 0, 0.125)) | bevel("all", 0.02) | mat("tv_foot", color=(0.22, 0.26, 0.32), metallic=0.5)
 `,
   ball: `
-orb = icosphere(0.34, subdiv=2) | move(0, 0, 0.34) | smooth(angle=40) | mat("bl_ball", color=(0.91, 0.28, 0.29), roughness=0.35)
+orb = sphere(0.34, segs=24) | move(0, 0, 0.34) | smooth(angle=40) | mat("bl_ball", color=(0.91, 0.28, 0.29), roughness=0.35)
 stripe = torus(0.335, 0.015, segs=24) | move(0, 0, 0.34) | mat("bl_line", color=(0.98, 0.98, 0.98), roughness=0.4)
 `,
 };
 
 export function buildSignPlaqueScript(signText = 'CASE FILE') {
-  const safe = String(signText || 'CASE FILE').toUpperCase().replace(/[^A-Z0-9 .!:-]/g, '').trim().slice(0, 14) || 'CASE FILE';
+  const safe = String(signText || 'CASE FILE').toUpperCase().replace(/[^A-Z0-9 ._:-]/g, '').trim().slice(0, 14) || 'CASE FILE';
   const charH = safe.length > 10 ? 0.56 : 0.74;
   const boardW = Math.max(4.6, safe.length * charH * 0.68 + 1.1);
   return `
