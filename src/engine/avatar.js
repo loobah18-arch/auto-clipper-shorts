@@ -10,21 +10,25 @@ const SKIN_DEFAULT = '#f0c4a0';
 
 // Stylized semi-realistic expressive facial features inspired by @herytstory character animation
 function drawStylizedFace(expr, skinHex = SKIN_DEFAULT, blink = false, talk = 0) {
+  void skinHex;
   return canvasTexture(256, 256, (ctx, w) => {
-    ctx.fillStyle = skinHex;
-    ctx.fillRect(0, 0, w, w);
+    ctx.clearRect(0, 0, w, w);
 
-    // Subtle soft cheek blush + nose shadow gradient
-    const blush = ctx.createRadialGradient(54, 152, 2, 54, 152, 26);
-    blush.addColorStop(0, 'rgba(235, 118, 112, 0.34)');
+    // Subtle soft cheek blush on transparent canvas (no square edges on round head)
+    const blush = ctx.createRadialGradient(58, 152, 2, 58, 152, 24);
+    blush.addColorStop(0, 'rgba(235, 118, 112, 0.28)');
     blush.addColorStop(1, 'rgba(235, 118, 112, 0)');
     ctx.fillStyle = blush;
-    ctx.fillRect(20, 120, 70, 65);
-    const blushR = ctx.createRadialGradient(202, 152, 2, 202, 152, 26);
-    blushR.addColorStop(0, 'rgba(235, 118, 112, 0.34)');
+    ctx.beginPath();
+    ctx.arc(58, 152, 24, 0, Math.PI * 2);
+    ctx.fill();
+    const blushR = ctx.createRadialGradient(198, 152, 2, 198, 152, 24);
+    blushR.addColorStop(0, 'rgba(235, 118, 112, 0.28)');
     blushR.addColorStop(1, 'rgba(235, 118, 112, 0)');
     ctx.fillStyle = blushR;
-    ctx.fillRect(166, 120, 70, 65);
+    ctx.beginPath();
+    ctx.arc(198, 152, 24, 0, Math.PI * 2);
+    ctx.fill();
 
     const eyePair = (lx, rx, ey) => {
       if (blink) {
@@ -151,11 +155,12 @@ const HAIR_STYLES = {
   },
   cap(g, color) {
     const m = smoothMat(color || '#1e3a8a');
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), m);
-    dome.position.set(0, 0.12, 0);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), m);
+    dome.position.set(0, 0.14, 0);
     g.add(dome);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.035, 16, 1, false, -0.9, 1.8), m);
-    brim.position.set(0, 0.14, 0.12);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.03, 18, 1, false, -0.78, 1.56), m);
+    brim.position.set(0, 0.17, 0.14);
+    brim.rotation.x = 0.08;
     g.add(brim);
   },
   short(g, color) {
@@ -164,13 +169,34 @@ const HAIR_STYLES = {
     dome.position.set(0, 0.09, -0.02);
     dome.scale.set(1.03, 0.95, 1.06);
     g.add(dome);
-    const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.24, 6, 10), m);
+    const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.10, 0.22, 6, 10), m);
     crest.rotation.x = Math.PI * 0.42;
-    crest.position.set(0, 0.30, 0.08);
+    crest.position.set(0.04, 0.29, 0.08);
     g.add(crest);
+    for (const sx of [-1, 1]) {
+      const sideburn = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.14, 4, 8), m);
+      sideburn.position.set(sx * 0.26, 0.04, 0.05);
+      g.add(sideburn);
+    }
   },
-  tophat(g, color) { HAIR_STYLES.short(g, color); },
-  beanie(g, color) { HAIR_STYLES.cap(g, color); },
+  tophat(g, color) {
+    HAIR_STYLES.short(g, color);
+    const hatMat = smoothMat('#1f2937');
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 18), hatMat);
+    brim.position.set(0, 0.32, 0);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.22, 16), hatMat);
+    crown.position.set(0, 0.43, 0);
+    g.add(brim, crown);
+  },
+  beanie(g, color) {
+    const m = smoothMat(color || '#475569');
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), m);
+    dome.position.set(0, 0.12, -0.01);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.045, 8, 18), m);
+    cuff.rotation.x = Math.PI * 0.5;
+    cuff.position.set(0, 0.15, 0);
+    g.add(dome, cuff);
+  },
   hood(g, color) { HAIR_STYLES.short(g, color); },
   spiky(g, color) { HAIR_STYLES.short(g, color); },
   curly(g, color) { HAIR_STYLES.bun(g, color); },
@@ -308,18 +334,21 @@ export function makeAvatar(def = {}) {
     blinks[e] = drawStylizedFace(e, skin, true, 0);
     talks[e] = [faces[e], drawStylizedFace(e, skin, false, 0.3), drawStylizedFace(e, skin, false, 0.65), drawStylizedFace(e, skin, false, 1.0)];
   }
-  const faceMat = new THREE.MeshLambertMaterial({ map: faces[def.face || 'smile'], transparent: true, depthWrite: false });
+  const faceMat = new THREE.MeshLambertMaterial({
+    map: faces[def.face || 'smile'],
+    transparent: true,
+    alphaTest: 0.02,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
   const faceDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.304, 18, 14, -Math.PI * 0.28, Math.PI * 0.56, Math.PI * 0.2, Math.PI * 0.62),
+    new THREE.SphereGeometry(0.304, 18, 14, Math.PI * 0.5 - 0.52, 1.04, Math.PI * 0.24, Math.PI * 0.52),
     faceMat
   );
-  faceDome.rotation.y = Math.PI * 0.5;
   faceDome.position.set(0, 0.26, 0);
   faceDome.scale.set(0.92, 1.06, 0.96);
-  // Subtle fallback crisp front projection quad
-  const faceQuad = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.44), faceMat);
-  faceQuad.position.set(0, 0.25, 0.275);
-  headPivot.add(faceQuad);
+  headPivot.add(faceDome);
 
   const hairGroup = new THREE.Group();
   hairGroup.position.y = 0.28;

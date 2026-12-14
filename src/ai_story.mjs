@@ -211,10 +211,21 @@ export function validateAndRepairStory(raw, seed = 7) {
   const customPropNames = new Set(models.map((m) => m.name));
   const validProp = (n) => BUILTIN_PROPS.includes(n) || customPropNames.has(n);
 
-  const cast = {
-    hero: { ...HERO_LOOK, topKind: 'hoodie', face: 'grin' },
-  };
   const rawCast = raw.cast && typeof raw.cast === 'object' ? raw.cast : {};
+  const rawHero = rawCast.hero && typeof rawCast.hero === 'object' ? rawCast.hero : {};
+  const cast = {
+    hero: {
+      ...HERO_LOOK,
+      skin: cleanSkin(rawHero.skin || HERO_LOOK.skin, 'hero', 0),
+      shirt: cleanColor(rawHero.shirt, HERO_LOOK.shirt),
+      ...(rawHero.jacket ? { jacket: cleanColor(rawHero.jacket, '#1e3a8a') } : {}),
+      topKind: VALID_TOP_KINDS.includes(rawHero.topKind) ? rawHero.topKind : 'suit',
+      pants: cleanColor(rawHero.pants, HERO_LOOK.pants),
+      hair: cleanColor(rawHero.hair, '#3b2f2f'),
+      hairStyle: VALID_HAIR.includes(rawHero.hairStyle) ? rawHero.hairStyle : 'short',
+      face: VALID_FACES.includes(rawHero.face) ? rawHero.face : 'smile',
+    },
+  };
   for (const [key, def] of Object.entries(rawCast)) {
     const name = String(key).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
     if (!name || name === 'hero' || !def || typeof def !== 'object') continue;
@@ -596,21 +607,18 @@ export function validateAndRepairStory(raw, seed = 7) {
   };
 }
 
-function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [], availablePhotos = [] }) {
+function buildDirectorPrompt(seed, { caseInfo, avoidTitles = [] }) {
   const avoid = avoidTitles.length ? `Do NOT repeat these recent titles: ${avoidTitles.slice(-6).join('; ')}.` : '';
   const worldPlace = VALID_PLACES.includes(caseInfo?.world) ? caseInfo.world : 'precinct';
-  const photoHint = availablePhotos.length
-    ? `\nREAL ARCHIVAL PHOTOS AVAILABLE FOR THIS CASE (mention 4-6 of these subjects naturally in separate lines using plain English — never copy raw archive tags or codes word-for-word):\n${availablePhotos.slice(0, 10).map((p, i) => `- ${i + 1}. ${String(p.caption || '').replace(/\b\d{4}\b/g, '').replace(/\s+/g, ' ').trim()}`).join('\n')}\n`
-    : '';
 
-  return `Direct a TIGHT 50-65 second 3D blocky YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
+  return `Direct a TIGHT 45-60 second 3D stylized cinema YouTube Short recreating a REAL-WORLD CRIMINAL CASE / MYSTERY INVESTIGATION in 1st-Person POV!
 
 VERIFIED REAL CASE BRIEF:
 - Case: ${caseInfo?.title || 'Unsolved Mystery Case'} (${caseInfo?.year || 'Real Case'})
 - Recommended Narrator POV ("hero"): ${caseInfo?.pov || 'firsthand witness or detective'}
 - Primary World Setting: "${worldPlace}" | Music Mood: "${caseInfo?.mood || 'suspense'}"
 - Verified Facts: ${caseInfo?.facts || ''}
-${avoid}${photoHint}
+${avoid}
 
 YOUTUBE SAFETY (STRICT): No graphic gore, blood, or gloating as a killer. Tell it strictly from a gripping survivor, witness, security guard, or detective investigation POV!
 
@@ -618,12 +626,12 @@ Return ONLY compact JSON (no markdown, omit default 0/1/false fields) with this 
 {
   "title": "3-6 word catchy real-case title",
   "mood": "suspense|sneaky",
-  "env": { "place": "${VALID_PLACES.join('|')}", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "night|dusk|redalert|morning|noon|afternoon|space", "groundMode": "paving|water|void|gold|lava", "signText": "2-3 WORD SIGN" },
+  "env": { "place": "${VALID_PLACES.join('|')}", "palette": "sunny|pastel|neon|autumn|arctic|retro", "theme": "plaza|market|festival|dusk|tower|shacks", "lighting": "morning|noon|afternoon", "groundMode": "paving|water|void|gold|lava", "signText": "2-3 WORD SIGN" },
   "cast": {
-    "hero": { "face": "shock|grin|smirk" },
-    "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "tophat|cap|beanie|headphones|spiky|bob|bun|curly|mohawk|hood|headband", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.05, "accessory": "monocle|glasses|backpack" },
-    "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "spiky|bob|cap|beanie|headphones|bun|curly", "face": "shock|smile", "height": 1.0 },
-    "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "hood|mohawk|bob|beanie", "face": "smile", "height": 0.95 }
+    "hero": { "skin": "#hex", "shirt": "#hex", "jacket": "#hex", "topKind": "suit|tee|vest|hoodie", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bun|bob|curly", "face": "shock|grin|smirk|smile" },
+    "keeper": { "skin": "#hex", "shirt": "#hex", "topKind": "suit|hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bun|bob|tophat|cap|beanie|curly", "face": "smug|angry|smile|grin|shock|flat|sweat|scared|smirk|deadpan", "height": 1.05, "accessory": "monocle|glasses|backpack" },
+    "crowd1": { "skin": "#hex", "shirt": "#hex", "topKind": "hoodie|stripes|vest|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "bun|bob|short|spiky|curly", "face": "shock|smile", "height": 1.0 },
+    "crowd2": { "skin": "#hex", "shirt": "#hex", "topKind": "vest|hoodie|tee", "pants": "#hex", "hair": "#hex", "hairStyle": "short|bob|bun|beanie", "face": "smile", "height": 0.95 }
   },
   "models": [
     {
