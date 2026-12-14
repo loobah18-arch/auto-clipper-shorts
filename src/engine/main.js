@@ -189,7 +189,7 @@ window.studio = {
     S.town.update(t);
     updateFX(t);
 
-    const cam = computeCamera(shot.cam, snapshot(actors, shot), shotK(shot, t), t);
+    const cam = computeCamera(shot.cam, snapshot(actors, shot), shotK(shot, t), t, activeEnv.place || S.story.env?.place || '');
     camera.fov = cam.fov;
     camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);

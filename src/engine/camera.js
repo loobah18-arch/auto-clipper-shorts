@@ -13,7 +13,22 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const lerpN = (a, b, t) => a + (b - a) * t;
 const rad = (d) => ((Number(d) || 0) * Math.PI) / 180;
 
-export function computeCamera(cam, actors, k, t) {
+const CAM_BOUNDS = {
+  room:      { x: [-5.5, 5.5], y: [0.85, 5.8], z: [-5.0, 5.4] },
+  alley:     { x: [-3.7, 3.7], y: [0.85, 6.2], z: [-8.6, 6.6] },
+  school:    { x: [-3.6, 3.6], y: [0.85, 6.1], z: [-14.0, 7.6] },
+  diner:     { x: [-5.5, 5.5], y: [0.85, 5.6], z: [-6.0, 5.4] },
+  vault:     { x: [-5.5, 5.5], y: [0.85, 5.9], z: [-7.0, 5.6] },
+  precinct:  { x: [-6.0, 6.0], y: [0.85, 5.9], z: [-8.4, 6.4] },
+  prison:    { x: [-5.0, 5.0], y: [0.85, 5.8], z: [-6.4, 5.2] },
+  museum:    { x: [-6.0, 6.0], y: [0.85, 6.2], z: [-7.4, 6.4] },
+  courtroom: { x: [-6.0, 6.0], y: [0.85, 6.1], z: [-7.4, 6.4] },
+  plane:     { x: [-3.6, 3.6], y: [0.95, 4.9], z: [-7.8, 6.4] },
+  park:      { x: [-6.4, 6.4], y: [0.90, 8.0], z: [-4.5, 9.0] },
+};
+const clampRange = (v, r) => Math.min(r[1], Math.max(r[0], v));
+
+export function computeCamera(cam, actors, k, t, place = '') {
   const c = Object.assign({ fov: 44 }, cam || {});
   const a = actors[c.a] || Object.values(actors)[0] || { x: 0, z: 0, y0: 0, h: 2.9, yaw: 0 };
   const b = actors[c.b];
@@ -164,11 +179,19 @@ export function computeCamera(cam, actors, k, t) {
     }
   }
 
-  const focus = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
   if (c.shake) {
     const jolt = Math.max(0, (k - 0.72) / 0.28);
     const j = (Math.sin(t * 63) * 0.055 + Math.sin(t * 41) * 0.035) * jolt;
     pos = [pos[0] + j, pos[1] + j * 0.6, pos[2] + j * 0.4];
   }
+  const bounds = CAM_BOUNDS[place];
+  if (bounds) {
+    pos = [
+      clampRange(pos[0], bounds.x),
+      clampRange(pos[1], bounds.y),
+      clampRange(pos[2], bounds.z),
+    ];
+  }
+  const focus = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
   return { pos, target, fov, focus, roll: rad(c.roll || 0) };
 }

@@ -22,7 +22,7 @@ export const VALID_LIGHTING = ['morning', 'noon', 'afternoon', 'dusk', 'night', 
 export const VALID_GROUND = ['paving', 'lava', 'water', 'gold', 'void'];
 export const VALID_PLACES = [
   'plaza', 'suburb', 'city', 'park', 'school', 'diner', 'floating', 'room', 'alley',
-  'vault', 'precinct', 'prison', 'museum', 'cabin', 'courtroom',
+  'vault', 'precinct', 'prison', 'museum', 'cabin', 'courtroom', 'plane',
 ];
 export const VALID_MOODS = ['sneaky', 'suspense'];
 export const VALID_PALETTES = ['sunny', 'pastel', 'neon', 'autumn', 'arctic', 'retro'];

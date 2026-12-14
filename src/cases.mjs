@@ -7,7 +7,7 @@ export const REAL_CASES = [
     title: '1971 Flight 305 Skyjacker Mystery',
     year: 1971,
     pov: 'flight witness / detective',
-    world: 'city',
+    world: 'plane',
     mood: 'suspense',
     wikiTitle: 'D._B._Cooper',
     facts: 'In November 1971 a polite man in a black tie using the name Dan Cooper handed a stewardess a note claiming a briefcase bomb on Northwest Flight 305, collected 200000 dollars ransom and four parachutes in Seattle, ordered the plane south toward Mexico, and lowered the rear stairs mid-flight into dark rainy skies over Washington—leaving only a few buried bills found years later and an unsolved FBI mystery.',

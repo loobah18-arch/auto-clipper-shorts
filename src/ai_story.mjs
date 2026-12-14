@@ -264,9 +264,12 @@ export function validateAndRepairStory(raw, seed = 7) {
       .replace(/\bcrowd1\b/gi, 'Maya')
       .replace(/\bcrowd2\b/gi, 'Leo')
       .replace(/\bcrowd3\b/gi, 'Sam')
+      .replace(/\b(?:detective|officer|agent|inspector|mister|mr\.?)\s+keeper\b/gi, 'Detective Voss')
+      .replace(/^keeper\s+/i, 'The suspect ')
+      .replace(/\b(?:the\s+)?keeper\s+(smirked|snatched|grabbed|ran|bolted|vanished|laughed|pointed|slipped|pulled)\b/gi, 'the suspect $1')
       .replace(/\bcustom[_ ]clue\s*(?:box|case|item)?\b/gi, 'hidden clue')
       .replace(/\bcustom[_ ]gadget\b/gi, 'glowing gadget')
-      .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|shadows? swallowing me|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays)\b/gi, '')
+      .replace(/,?\s*\b(?:heart pounding(?: like a drum| in the rain| behind my chest)?|shadows? swallowing me|whispered silent tides|sunrise glimmer|eyes haunting|trembling in my grip|chilling silence(?: inside)?|the air stale and cold|felt the weight of my sins|mystery still lingers|evidence stays|its airstair humming low|my eyes widened|the distant wind|waiting for clues|case never truly ends|fuels podcasts|endless speculation)\b/gi, '')
       .replace(/\b(?:aviacionavion|july 2016)\s*/gi, '')
       .replace(/\s{2,}/g, ' ')
       .replace(/\s+([.,!?])/g, '$1')
@@ -317,6 +320,20 @@ export function validateAndRepairStory(raw, seed = 7) {
         }
       } else if (sneakLine && cSpec.anim === 'idle') {
         cSpec.anim = 'sneak';
+      } else if (/\b(sat|seated|sitting)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'sit';
+      } else if (/\b(collapsed|fell down|tripped|dropped to the floor)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'collapse';
+      } else if (/\b(jumped|leapt|hopped)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'jump';
+      } else if (/\b(climbed|crawled|hoisted)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'climb';
+      } else if (/\b(cried|sobbed)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'cry';
+      } else if (/\b(waved|signaled|flagged)\b/i.test(line) && !runLine) {
+        cSpec.anim = 'wave';
+      } else if (/\b(pointed|showed|examined|spotted|stared)\b/i.test(line) && !runLine && cSpec.anim === 'idle') {
+        cSpec.anim = 'point';
       } else if (cSpec.anim === 'idle' && !freezeLine) {
         cSpec.anim = pickLiveAnim(cSpec.face, i);
       }
@@ -408,40 +425,66 @@ export function validateAndRepairStory(raw, seed = 7) {
       };
     }
 
-    if (Object.keys(shotProps).length === 0) {
-      const SPOKEN_PROPS = [
-        [/\b(flashlight|torch)\b/i, 'flashlight', true],
-        [/\b(walkie|radio)\b/i, 'walkie_talkie', true],
-        [/\b(phone|called|dialed)\b/i, 'phone', true],
-        [/\b(badge|fake id)\b/i, 'badge', true],
-        [/\b(watch|wristwatch)\b/i, 'watch', true],
-        [/\b(spoon|carved)\b/i, 'spoon', true],
-        [/\b(note|cipher|letter|poem|scrap)\b/i, 'note', true],
-        [/\b(key|unlocked|keyhole)\b/i, 'key', true],
-        [/\b(magnifying|clue|examined)\b/i, 'magnifying_glass', true],
-        [/\b(painting|paintings|canvas|frame)\b/i, 'painting', false],
-        [/\b(money|cash|ransom|dollar|million|bills)\b/i, 'money_stack', false],
-        [/\b(diamond|gem|jewel)\b/i, 'diamond', true],
-        [/\b(briefcase|bag)\b/i, 'briefcase', true],
-        [/\b(police arrived|sirens|patrol)\b/i, 'police_car', false],
-      ];
-      for (const [re, pName, hold] of SPOKEN_PROPS) {
-        if (re.test(line)) {
-          shotProps[pName] = { at: [1.6, 0, 1.5], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
-          break;
-        }
+    const SPOKEN_PROPS = [
+      [/\b(flashlight|torch)\b/i, 'flashlight', true],
+      [/\b(walkie|radio)\b/i, 'walkie_talkie', true],
+      [/\b(phone|called|dialed)\b/i, 'phone', true],
+      [/\b(badge|fake id)\b/i, 'badge', true],
+      [/\b(watch|wristwatch)\b/i, 'watch', true],
+      [/\b(spoon|carved)\b/i, 'spoon', true],
+      [/\b(note|cipher|letter|poem|scrap)\b/i, 'note', true],
+      [/\b(key|unlocked|keyhole)\b/i, 'key', true],
+      [/\b(magnifying|examined)\b/i, 'magnifying_glass', true],
+      [/\b(painting|paintings|canvas|frame)\b/i, 'painting', false],
+      [/\b(money|cash|ransom|dollar|million|bills)\b/i, 'money_stack', false],
+      [/\b(diamond|gem|jewel)\b/i, 'diamond', true],
+      [/\b(briefcase|bag)\b/i, 'briefcase', true],
+      [/\b(handcuff|cuffed|arrested)\b/i, 'handcuffs', true],
+      [/\b(cctv|camera|surveillance|recorded)\b/i, 'cctv', false],
+      [/\b(caution tape|red tape|cordoned|perimeter)\b/i, 'caution_tape', false],
+      [/\b(spotlight|beam)\b/i, 'spotlight', false],
+      [/\b(thick rope|with rope|\brope\b)\b/i, 'rope', false],
+      [/\b(clock|midnight)\b/i, 'clock', false],
+      [/\b(stopwatch|timer|countdown)\b/i, 'stopwatch', true],
+      [/\b(police arrived|sirens|patrol)\b/i, 'police_car', false],
+      [/\b(sandwich|lunch)\b/i, 'sandwich', true],
+      [/\b(crown)\b/i, 'crown', true],
+      [/\b(trophy)\b/i, 'trophy', true],
+      [/\b(getaway car|parked car|sedan)\b/i, 'car', false],
+    ];
+    for (const [re, pName, hold] of SPOKEN_PROPS) {
+      if (Object.keys(shotProps).length >= 2) break;
+      if (!shotProps[pName] && re.test(line)) {
+        shotProps[pName] = { at: Object.keys(shotProps).length ? [-1.8, 0, 1.5] : [1.6, 0, 1.5], scale: 1, show: true, ...(hold ? { hold: true } : {}) };
       }
     }
 
     let shotPlace = VALID_PLACES.includes(s.place) ? s.place : (VALID_PLACES.includes(s.env?.place) ? s.env.place : undefined);
     let shotGround = VALID_GROUND.includes(s.env?.groundMode) ? s.env.groundMode : undefined;
-    if (/\b(water|ocean|bay|waves|raft|paddled|swam)\b/i.test(line)) {
-      shotPlace = 'park';
-      shotGround = 'water';
-    } else if (/\b(roof|rooftop|ladder to the roof)\b/i.test(line)) {
-      shotPlace = 'city';
-    } else if (/\b(back alley|dark alley)\b/i.test(line)) {
-      shotPlace = 'alley';
+    // Strict word-to-scene matching so 3D sets always match what the narrator is talking about right now
+    const SCENE_MATCHERS = [
+      [/\b(water|ocean|bay|waves|raft|paddled|swam|river)\b/i, 'park', 'water'],
+      [/\b(woods|forest|trees|cabin|lighthouse|mountain|snow|camp)\b/i, 'cabin'],
+      [/\b(plane|flight|boeing|727|jet|aircraft|airliner|stewardess|cockpit|airstairs|parachute)\b/i, 'plane'],
+      [/\b(museum|gallery|paintings?|vermeer|rembrandt|degas|empty frames?|louvre)\b/i, 'museum'],
+      [/\b(vault|safe deposit|bank vault|strongroom|gold bars)\b/i, 'vault'],
+      [/\b(prison|cellblock|cell vent|inmate|bunk|dummy head|alcatraz|jail)\b/i, 'prison'],
+      [/\b(courtroom|judge|trial|jury|verdict|gavel)\b/i, 'courtroom'],
+      [/\b(precinct|police station|headquarters|detective desk|evidence board|case board|composite sketch|fbi)\b/i, 'precinct'],
+      [/\b(back alley|dark alley|freight yard|dumpster)\b/i, 'alley'],
+      [/\b(diner|cafe|restaurant|waitress)\b/i, 'diner'],
+      [/\b(school|locker|classroom|teacher)\b/i, 'school'],
+      [/\b(bedroom|my room|living room|desk drawer|apartment)\b/i, 'room'],
+      [/\b(city street|downtown|highway|crosswalk|sirens|roof|rooftop)\b/i, 'city'],
+      [/\b(neighborhood|suburb|mailbox|porch|front yard|driveway)\b/i, 'suburb'],
+      [/\b(park|bench|lawn|playground)\b/i, 'park'],
+    ];
+    for (const [re, pMatch, gMatch] of SCENE_MATCHERS) {
+      if (re.test(line)) {
+        shotPlace = pMatch;
+        if (gMatch) shotGround = gMatch;
+        break;
+      }
     }
     const shotEnv = (s.env && typeof s.env === 'object') || shotPlace || shotGround
       ? {

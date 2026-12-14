@@ -422,6 +422,23 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
   courtroom.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 0.12), new THREE.MeshLambertMaterial({ map: jSign })));
   courtroom.children[courtroom.children.length - 1].position.set(0, 4.4, -8.8);
 
+  // --- 15. AIRPLANE CABIN (aisle, seats, overhead bins, glowing windows, cockpit door) ---
+  const plane = makeZone('plane');
+  addRoomShell(plane, '#1e3a5f', '#e2e8f0', '#f1f5f9', 10, 5.8, 16, -1.5);
+  plane.add(box(2.0, 0.12, 16, '#334155', 0, 0.06, -1.5)); // center aisle carpet
+  for (const sx of [-3.1, 3.1]) {
+    plane.add(box(2.6, 0.55, 14, '#cbd5e1', sx, 5.0, -1.5)); // overhead luggage bins
+    for (const sz of [-6.0, -3.6, -1.2, 1.2, 3.6]) {
+      plane.add(rbox(2.1, 0.9, 1.1, '#1d4ed8', sx, 0.55, sz)); // seat cushion
+      plane.add(rbox(2.1, 1.5, 0.35, '#1e40af', sx, 1.35, sz - 0.38)); // seatback
+      plane.add(rbox(0.55, 0.85, 0.14, '#38bdf8', sx < 0 ? -4.78 : 4.78, 2.85, sz, { material: winBlue })); // cabin window
+    }
+  }
+  plane.add(box(2.0, 3.6, 0.18, '#475569', 0, 1.8, -9.25)); // cockpit door
+  const flightSign = signTexture(['COCKPIT'], { width: 512, height: 140, font: '64px Anton', bg: '#0f172a', fg: '#fde047' });
+  plane.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.72, 0.12), new THREE.MeshLambertMaterial({ map: flightSign })));
+  plane.children[plane.children.length - 1].position.set(0, 4.3, -9.2);
+
   return {
     zones,
     scalableBuildings,

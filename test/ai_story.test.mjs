@@ -9,6 +9,7 @@ import { pickRealCase } from '../src/cases.mjs';
 import { makeMusic } from '../src/music.mjs';
 import { HERO_LOOK, VALID_PLACES, BUILTIN_PROPS } from '../src/storygen.mjs';
 import { buildTimeline } from '../src/timeline.mjs';
+import { computeCamera } from '../src/engine/camera.js';
 
 test('pickDailyTrend picks evergreen fallback and avoids repeats offline', async () => {
   const t1 = await pickDailyTrend(1, { allowNetwork: false });
@@ -131,8 +132,8 @@ test('validateAndRepairStory separates overlapping actors, replaces dead idle, a
   assert.equal(tl.shots[1].buildingScale.to, 0.28);
 });
 
-test('pickRealCase, 15 worlds, 43 assets, and suspense BGM work offline cleanly', async () => {
-  assert.equal(VALID_PLACES.length, 15);
+test('pickRealCase, 16 worlds, 43 assets, and suspense BGM work offline cleanly', async () => {
+  assert.equal(VALID_PLACES.length, 16);
   assert.equal(BUILTIN_PROPS.length, 43);
   const c1 = await pickRealCase(3, { allowNetwork: false });
   assert.ok(c1.title && c1.facts && c1.world);
@@ -192,4 +193,22 @@ test('validateAndRepairStory preserves and sanitizes AI scultaScript models and 
   }, 12);
   assert.doesNotMatch(scrubbed.shots[0].line, /heart pounding/i);
   assert.doesNotMatch(scrubbed.shots[1].line, /aviacionavion|shadows swallowing/i);
+
+  const aligned = validateAndRepairStory({
+    title: 'Scene Sync Test',
+    shots: [
+      { line: 'On Flight 305 I boarded the plane.', place: 'precinct', cam: { type: 'wide', a: 'hero' }, cast: { hero: { at: [0, 0] } } },
+      { line: 'Detective Keeper checked the woods near the river.', place: 'museum', cam: { type: 'close', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'idle' } } },
+      { line: 'Keeper smirked at the judge in the courtroom.', place: 'city', cam: { type: 'medium', a: 'hero' }, cast: { hero: { at: [0, 0], anim: 'idle' } } },
+      ...shots.slice(3),
+    ],
+  }, 15);
+  assert.equal(aligned.shots[0].env?.place, 'plane');
+  assert.doesNotMatch(aligned.shots[1].line, /detective keeper/i);
+  assert.equal(aligned.shots[1].env?.groundMode, 'water');
+  assert.doesNotMatch(aligned.shots[2].line, /^keeper\b/i);
+  assert.equal(aligned.shots[2].env?.place, 'courtroom');
+
+  const cam = computeCamera({ type: 'pullback', a: 'hero', at: [12, 9, 14] }, { hero: { x: 0, z: 0, y0: 0, h: 2.9, yaw: 0 } }, 1, 0, 'room');
+  assert.ok(cam.pos[0] <= 5.5 && cam.pos[1] <= 5.8 && cam.pos[2] <= 5.4, 'camera stays strictly inside room walls');
 });
