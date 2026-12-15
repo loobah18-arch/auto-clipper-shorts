@@ -75,18 +75,19 @@ window.studio = {
     scene.add(rim);
 
     const lightPresets = {
-      morning:   { sun: '#fff4e0', sunI: 1.55, sunPos: [9, 14, 10], hemi: 0.56, amb: 0.16 },
-      noon:      { sun: '#ffffff', sunI: 1.65, sunPos: [6, 22, 8], hemi: 0.62, amb: 0.18 },
-      afternoon: { sun: '#ffe8c8', sunI: 1.48, sunPos: [14, 15, 10], hemi: 0.52, amb: 0.15 },
-      dusk:      { sun: '#ffbf8a', sunI: 1.32, sunPos: [16, 10, 11], hemi: 0.44, amb: 0.13 },
-      night:     { sun: '#b8d4ff', sunI: 1.12, sunPos: [-10, 14, 9], hemi: 0.34, amb: 0.12 },
-      space:     { sun: '#dbe8ff', sunI: 1.20, sunPos: [12, 18, 10], hemi: 0.28, amb: 0.10 },
-      redalert:  { sun: '#ff7a4d', sunI: 1.45, sunPos: [10, 14, 10], hemi: 0.38, amb: 0.14 },
+      morning:   { sun: '#fff4e0', sunI: 1.55, sunPos: [9, 14, 10], hemi: 0.56, amb: 0.16, fog: '#dce8f4', fogD: 0.011 },
+      noon:      { sun: '#ffffff', sunI: 1.65, sunPos: [6, 22, 8], hemi: 0.62, amb: 0.18, fog: '#e2ebf5', fogD: 0.009 },
+      afternoon: { sun: '#ffe8c8', sunI: 1.48, sunPos: [14, 15, 10], hemi: 0.52, amb: 0.15, fog: '#e7ddd0', fogD: 0.013 },
+      dusk:      { sun: '#ffbf8a', sunI: 1.32, sunPos: [16, 10, 11], hemi: 0.44, amb: 0.13, fog: '#5b4b63', fogD: 0.017 },
+      night:     { sun: '#b8d4ff', sunI: 1.12, sunPos: [-10, 14, 9], hemi: 0.34, amb: 0.12, fog: '#162032', fogD: 0.020 },
+      space:     { sun: '#dbe8ff', sunI: 1.20, sunPos: [12, 18, 10], hemi: 0.28, amb: 0.10, fog: '#05070f', fogD: 0.006 },
+      redalert:  { sun: '#ff7a4d', sunI: 1.45, sunPos: [10, 14, 10], hemi: 0.38, amb: 0.14, fog: '#3b1515', fogD: 0.018 },
     };
     const applyLighting = (name) => {
       const lp = lightPresets[name] || lightPresets.morning;
       sun.color.set(lp.sun); sun.intensity = lp.sunI; sun.position.set(...lp.sunPos);
       hemi.intensity = lp.hemi; amb.intensity = lp.amb;
+      scene.fog = new THREE.FogExp2(lp.fog || '#dce8f4', lp.fogD ?? 0.010);
     };
     S.applyLighting = applyLighting;
     applyLighting(story.env?.lighting);
@@ -229,7 +230,6 @@ window.studio = {
     }
 
     S.whip = makeWhipPost(W, H);
-    scene.fog = null;
 
     // wait for the caption font
     try {

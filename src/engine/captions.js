@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const EMPHASIS_RE = /^(stolen|missing|vanished|secret|locked|vault|guard|tunnel|dna|clue|nobody|million|never|trapped|police|fbi|suspect|tape|escaped|heist|alcatraz|evidence|hidden|zero|midnight)$/i;
+const EMPHASIS_RE = /^(stolen|missing|vanished|secret|locked|vault|guard|tunnel|dna|clue|nobody|million|never|trapped|police|fbi|suspect|tape|escaped|heist|alcatraz|evidence|hidden|zero|midnight|ransom|bomb|note|ticket|parachute|hijacked|unsolved|cash|arrest|arrested|murder|killed|disappeared|burned|crashed)$/i;
 
 // Big karaoke captions drawn on a 2D canvas used as a screen-space overlay.
 export class Captions {
@@ -82,14 +82,17 @@ export class Captions {
       let x = w / 2 - total / 2;
       const y = y0 + li * lineH;
       for (const word of line) {
+        const cleanWord = String(word.text || '').replace(/[^a-zA-Z0-9]/g, '');
+        const isKey = EMPHASIS_RE.test(cleanWord);
         ctx.save();
         ctx.translate(x + word.w / 2, y);
+        if (word.active) ctx.scale(1.05, 1.05);
         ctx.lineJoin = 'round';
-        ctx.lineWidth = size * 0.14;
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
-        ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-        ctx.shadowBlur = size * 0.35;
+        ctx.lineWidth = size * (word.active ? 0.16 : 0.14);
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
+        ctx.fillStyle = word.active ? (isKey ? '#fb923c' : '#fde047') : (isKey ? '#fef08a' : '#ffffff');
+        ctx.shadowColor = word.active ? 'rgba(0, 0, 0, 0.90)' : 'rgba(0, 0, 0, 0.78)';
+        ctx.shadowBlur = size * (word.active ? 0.42 : 0.34);
         ctx.shadowOffsetY = size * 0.06;
         ctx.strokeText(word.text, 0, 0);
         ctx.shadowColor = 'transparent';

@@ -582,6 +582,166 @@ export function buildRealisticPainting() {
   return g;
 }
 
+function buildSedanBase(bodyHex, trimHex = '#cbd5e1', isPolice = false) {
+  const g = new THREE.Group();
+  const bodyMat = stdMat(bodyHex, { roughness: 0.28, metalness: 0.55 });
+  const whiteMat = stdMat('#f1f5f9', { roughness: 0.26, metalness: 0.35 });
+  const glassMat = stdMat('#0f172a', { roughness: 0.08, metalness: 0.72, transparent: true, opacity: 0.88 });
+  const tireMat = stdMat('#111827', { roughness: 0.90, metalness: 0.02 });
+  const rimMat = stdMat(trimHex, { roughness: 0.22, metalness: 0.92 });
+  const headMat = stdMat('#fef9c3', { emissive: '#fef08a', emissiveIntensity: 1.4, roughness: 0.1 });
+  const tailMat = stdMat('#dc2626', { emissive: '#ef4444', emissiveIntensity: 1.1, roughness: 0.15 });
+
+  // Lower sculpted chassis + sloped passenger greenhouse
+  const chassis = new THREE.Mesh(new RoundedBoxGeometry(3.8, 0.72, 1.72, 3, 0.12), bodyMat);
+  chassis.position.set(0, 0.62, 0);
+  chassis.castShadow = true;
+  chassis.receiveShadow = true;
+  const cabin = new THREE.Mesh(new RoundedBoxGeometry(2.05, 0.62, 1.48, 3, 0.14), isPolice ? whiteMat : bodyMat);
+  cabin.position.set(-0.18, 1.22, 0);
+  cabin.castShadow = true;
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.44, 1.38), glassMat);
+  windshield.position.set(-0.18, 1.20, 0);
+  g.add(chassis, cabin, windshield);
+
+  // Side white police doors + crisp POLICE stripe decal
+  if (isPolice) {
+    const doorBand = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.68, 1.76, 2, 0.04), whiteMat);
+    doorBand.position.set(-0.12, 0.63, 0);
+    g.add(doorBand);
+    const barBase = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.08, 1.12, 2, 0.02), rimMat);
+    barBase.position.set(-0.10, 1.56, 0);
+    const redBar = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.12, 0.48, 2, 0.03), stdMat('#ef4444', { emissive: '#ef4444', emissiveIntensity: 1.8, roughness: 0.15 }));
+    redBar.position.set(-0.10, 1.63, -0.28);
+    const blueBar = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.12, 0.48, 2, 0.03), stdMat('#3b82f6', { emissive: '#3b82f6', emissiveIntensity: 1.8, roughness: 0.15 }));
+    blueBar.position.set(-0.10, 1.63, 0.28);
+    g.add(barBase, redBar, blueBar);
+    const decalTex = canvasTexture(256, 64, (ctx, w, h) => {
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 34px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('POLICE', w / 2, h / 2 + 2);
+    });
+    for (const side of [-1, 1]) {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.30), stdMat('#ffffff', { map: decalTex, roughness: 0.35 }));
+      decal.position.set(-0.12, 0.64, side * 0.885);
+      decal.rotation.y = side > 0 ? 0 : Math.PI;
+      g.add(decal);
+    }
+  }
+
+  // Headlights, tail lights, front & rear chrome bumpers
+  for (const sz of [-0.56, 0.56]) {
+    const hl = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.16, 0.34, 2, 0.02), headMat);
+    hl.position.set(1.89, 0.68, sz);
+    const tl = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.16, 0.38, 2, 0.02), tailMat);
+    tl.position.set(-1.89, 0.68, sz);
+    g.add(hl, tl);
+  }
+  const fBump = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.18, 1.68, 2, 0.04), rimMat);
+  fBump.position.set(1.90, 0.34, 0);
+  const rBump = fBump.clone();
+  rBump.position.set(-1.90, 0.34, 0);
+  g.add(fBump, rBump);
+
+  // Four rubber tires + alloy rims seated cleanly at y = 0
+  for (const wx of [-1.18, 1.18]) {
+    for (const wz of [-0.84, 0.84]) {
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18), tireMat);
+      tire.rotation.x = Math.PI / 2;
+      tire.position.set(wx, 0.34, wz);
+      tire.castShadow = true;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.26, 12), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(wx, 0.34, wz);
+      g.add(tire, rim);
+    }
+  }
+  return g;
+}
+
+export function buildRealisticPoliceCar() {
+  return buildSedanBase('#172554', '#cbd5e1', true);
+}
+
+export function buildRealisticCar() {
+  return buildSedanBase('#334155', '#cbd5e1', false);
+}
+
+export function buildRealisticCautionTape() {
+  const g = new THREE.Group();
+  const metal = stdMat('#475569', { roughness: 0.32, metalness: 0.82 });
+  const tapeTex = canvasTexture(512, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#facc15'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#111827';
+    for (let x = -40; x < w + 40; x += 48) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 22, 0); ctx.lineTo(x - 10, h); ctx.lineTo(x - 32, h); ctx.fill();
+    }
+    ctx.fillStyle = '#facc15'; ctx.fillRect(72, 10, 368, 44);
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 30px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CRIME SCENE • DO NOT CROSS', w / 2, h / 2 + 1);
+  });
+  const tapeMat = stdMat('#ffffff', { map: tapeTex, roughness: 0.65, side: THREE.DoubleSide });
+  for (const sx of [-1.2, 1.2]) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.06, 14), metal);
+    base.position.set(sx, 0.03, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.08, 12), metal);
+    pole.position.set(sx, 0.56, 0);
+    pole.castShadow = true;
+    g.add(base, pole);
+  }
+  const tape = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.14), tapeMat);
+  tape.position.set(0, 0.94, 0);
+  g.add(tape);
+  return g;
+}
+
+export function buildRealisticVaultDoor() {
+  const g = new THREE.Group();
+  const steel = stdMat('#64748b', { roughness: 0.28, metalness: 0.88 });
+  const darkSteel = stdMat('#1e293b', { roughness: 0.38, metalness: 0.78 });
+  const brass = stdMat('#d4af37', { roughness: 0.22, metalness: 0.92 });
+  const frame = new THREE.Mesh(new RoundedBoxGeometry(2.8, 3.0, 0.42, 3, 0.08), darkSteel);
+  frame.position.set(0, 1.5, -0.05);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.32, 28), steel);
+  disc.rotation.x = Math.PI / 2;
+  disc.position.set(0, 1.48, 0.16);
+  disc.castShadow = true;
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 10, 24), brass);
+  wheel.position.set(0, 1.48, 0.38);
+  g.add(frame, disc, wheel);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.82, 8), brass);
+    spoke.rotation.z = a;
+    spoke.position.set(0, 1.48, 0.38);
+    g.add(spoke);
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 10), steel);
+    bolt.rotation.z = Math.PI / 2;
+    bolt.position.set(Math.cos(a) * 1.12, 1.48 + Math.sin(a) * 0.92, 0.12);
+    g.add(bolt);
+  }
+  return g;
+}
+
+export function buildRealisticCctv() {
+  const g = new THREE.Group();
+  const housing = stdMat('#e2e8f0', { roughness: 0.35, metalness: 0.3 });
+  const dark = stdMat('#0f172a', { roughness: 0.15, metalness: 0.72 });
+  const led = stdMat('#ef4444', { emissive: '#ef4444', emissiveIntensity: 1.5, roughness: 0.2 });
+  const mount = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.18, 0.12, 2, 0.02), dark);
+  mount.position.set(0, 0.22, -0.18);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.16, 0.36, 3, 0.03), housing);
+  body.position.set(0, 0.22, 0.04);
+  body.rotation.x = 0.28;
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 16), dark);
+  lens.rotation.x = Math.PI / 2 + 0.28;
+  lens.position.set(0, 0.16, 0.22);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), led);
+  dot.position.set(0.06, 0.24, 0.21);
+  g.add(mount, body, lens, dot);
+  return g;
+}
+
 export function buildRealisticPropsMap() {
   return {
     briefcase: buildRealisticBriefcase(),
@@ -600,5 +760,10 @@ export function buildRealisticPropsMap() {
     diamond: buildRealisticDiamond(),
     watch: buildRealisticWatch(),
     painting: buildRealisticPainting(),
+    police_car: buildRealisticPoliceCar(),
+    car: buildRealisticCar(),
+    caution_tape: buildRealisticCautionTape(),
+    vault_door: buildRealisticVaultDoor(),
+    cctv: buildRealisticCctv(),
   };
 }

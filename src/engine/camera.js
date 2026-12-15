@@ -91,16 +91,32 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'two': {
-      if (!b) return computeCamera({ ...c, type: 'medium' }, actors, k, t);
+      if (!b) return computeCamera({ ...c, type: 'medium' }, actors, k, t, place);
       const mx = (ax + b.x) / 2, mz = (az + b.z) / 2;
       const dx = b.x - ax, dz = b.z - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const nx = -dz / len, nz = dx / len;
-      const d = (c.dist || H * 2.0) * push;
-      const side = c.side < 0 ? -1 : 1;
-      pos = [mx + nx * d * side, base + (c.height ?? H * 0.6) + drift(6) * 0.03, mz + nz * d * side];
-      target = [mx, (head + (b.y0 || 0) + (b.h || 2.9) * HEAD) / 2, mz];
-      fov = c.fov || 42;
+      const sep = Math.hypot(dx, dz) || 1;
+      let nx = -dz / sep, nz = dx / sep;
+      let side = c.side < 0 ? -1 : 1;
+      // Always stay on the front (+Z) side of a two-shot so the camera never stares at a back wall.
+      if (nz * side < 0.15) {
+        if (Math.abs(nz) >= 0.15) side = -side;
+        else { nx = 0; nz = 1; side = 1; }
+      }
+      const chosenFov = c.fov || 50;
+      const hHalfTan = Math.tan(rad(chosenFov / 2)) * (9 / 16);
+      const minFitDist = (sep * 0.5 + 0.68) / Math.max(0.22, hHalfTan);
+      const rawDist = Math.max(c.dist || H * 2.1, Math.min(minFitDist, 6.2)) * push;
+      const bounds = CAM_BOUNDS[place];
+      const maxSafeZ = bounds ? Math.max(2.0, bounds.z[1] - mz) : 9.0;
+      // If actors are spread wider than a narrow indoor room lets us fit both, favor the focal speaker cleanly.
+      const tooWideForRoom = minFitDist > maxSafeZ + 0.8;
+      if (tooWideForRoom) {
+        return computeCamera({ ...c, type: 'medium', fov: 44 }, actors, k, t, place);
+      }
+      const d = Math.min(rawDist, maxSafeZ);
+      pos = [mx + nx * d * side, base + (c.height ?? H * 0.66) + drift(6) * 0.02, mz + nz * d * side];
+      target = [mx, (head + (b.y0 || 0) + (b.h || 2.9) * (b.headFrac || HEAD)) / 2 - H * 0.05, mz];
+      fov = chosenFov;
       break;
     }
     case 'over': {
@@ -124,13 +140,14 @@ export function computeCamera(cam, actors, k, t, place = '') {
       break;
     }
     case 'orbit': {
-      const d = (c.dist || H * 2.0) * push;
-      const from = rad(c.from ?? -38);
-      const to = rad(c.to ?? 28);
+      const indoorNarrow = ['plane', 'vault', 'museum', 'precinct', 'cabin', 'courtroom', 'room', 'prison'].includes(place);
+      const d = (c.dist || H * (indoorNarrow ? 1.65 : 2.0)) * push;
+      const from = rad(c.from ?? (indoorNarrow ? -24 : -38));
+      const to = rad(c.to ?? (indoorNarrow ? 22 : 28));
       const ang = (a.yaw || 0) + from + (to - from) * ek;
-      pos = [ax + Math.sin(ang) * d, base + (c.height ?? H * 0.58) + drift(9) * 0.02, az + Math.cos(ang) * d];
-      target = [ax, head, az];
-      fov = c.fov || 44;
+      pos = [ax + Math.sin(ang) * d, base + (c.height ?? H * (isHumanRig ? 0.70 : 0.58)) + drift(9) * 0.02, az + Math.cos(ang) * d];
+      target = [ax, head - H * (isHumanRig ? 0.06 : 0), az];
+      fov = c.fov || (indoorNarrow ? 42 : 44);
       break;
     }
     case 'pan': {

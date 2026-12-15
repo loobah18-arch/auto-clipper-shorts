@@ -518,18 +518,47 @@ export function buildWorldZones({ rng, theme, envOpts, cars, trees, flags }) {
 
   // --- 2. CITY ---
   const city = makeZone('city');
-  city.add(box(120, 0.06, 28, '#475569', 0, 0.03, -2, { material: pbr('#475569', { roughness: 0.82 }) }));
-  city.add(box(120, 0.08, 10, '#1e293b', 0, 0.04, -10, { material: pbr('#1e293b', { roughness: 0.85 }) }));
+  city.add(box(120, 0.06, 28, '#3f4756', 0, 0.03, -2, { material: pbr('#3f4756', { roughness: 0.85 }) }));
+  city.add(box(120, 0.08, 10, '#1e293b', 0, 0.04, -10, { material: pbr('#1e293b', { roughness: 0.88 }) }));
+  const cityFacadeTex = (baseHex, accentHex, seedIdx) => canvasTexture(256, 512, (ctx, w, h) => {
+    ctx.fillStyle = baseHex; ctx.fillRect(0, 0, w, h);
+    // Vertical architectural curtain-wall mullions
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let x = 0; x < w; x += 32) ctx.fillRect(x, 0, 3, h);
+    // Office window grid with realistic mix of lit warm, cool sky-reflected, and dark panes
+    const cols = 4, rows = 14;
+    const padX = 12, padY = 8;
+    const cw = (w - padX * (cols + 1)) / cols;
+    const ch = (h - 70 - padY * (rows + 1)) / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hash = (r * 37 + c * 17 + seedIdx * 29) % 11;
+        ctx.fillStyle = hash < 3 ? '#fde68a' : (hash < 6 ? '#38bdf8' : accentHex);
+        ctx.globalAlpha = hash < 3 ? 0.85 : (hash < 6 ? 0.48 : 0.72);
+        ctx.fillRect(padX + c * (cw + padX), padY + r * (ch + padY), cw, ch);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // Recessed dark storefront lobby band
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, h - 54, w, 54);
+    ctx.fillStyle = '#fde68a';
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(24, h - 42, w - 48, 32);
+    ctx.globalAlpha = 1;
+  });
   [[-16, -21, 8, 18, 8], [-6.5, -22, 7.5, 24, 7.5], [3.5, -21.5, 8.5, 20, 8], [13.5, -20.5, 8, 16, 7.5]].forEach(([x, z, w, h, d], i) => {
     const t = new THREE.Group();
     t.position.set(x, 0, z);
-    const bodyCol = ['#475569', '#334155', '#64748b', '#1e293b'][i % 4];
-    t.add(box(w, h, d, bodyCol, 0, h / 2, 0, { material: pbr(bodyCol, { roughness: 0.55, metalness: 0.25 }) }));
-    for (let f = 1; f < Math.floor(h / 2.6); f++) {
-      for (const wx of [-w * 0.25, 0, w * 0.25]) {
-        t.add(box(w * 0.18, 1.1, 0.08, '#7dd3fc', wx, f * 2.5, d / 2 + 0.05, { material: (f + i) % 3 === 0 ? winGold : winBlue }));
-      }
-    }
+    const bodyCol = ['#334155', '#1e293b', '#475569', '#2b3445'][i % 4];
+    const sideMat = pbr(bodyCol, { roughness: 0.55, metalness: 0.3 });
+    const frontMat = pbr('#ffffff', { map: cityFacadeTex(bodyCol, '#1e293b', i + 1), roughness: 0.35, metalness: 0.45 });
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
+    tower.position.y = h / 2;
+    tower.castShadow = true;
+    tower.receiveShadow = true;
+    const parapet = box(w + 0.35, 0.55, d + 0.35, '#1e293b', 0, h + 0.25, 0, { material: pbr('#1e293b', { roughness: 0.65 }) });
+    t.add(tower, parapet);
     city.add(t);
     scalableBuildings.push(t);
   });

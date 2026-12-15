@@ -817,12 +817,12 @@ async function callGroq(key, prompt, temperature = 0.85, startIdx = 0) {
   ].filter((v, i, a) => v && a.indexOf(v) === i);
 
   let lastErr;
-  for (const model of candidates.slice(startIdx, startIdx + 4)) {
+  for (const model of candidates.slice(startIdx, startIdx + 6)) {
     try {
       return await callOpenAICompat('https://api.groq.com/openai/v1/chat/completions', key, model, prompt, true, temperature);
     } catch (err) {
       lastErr = err;
-      if (!/404|model_not_found|400/i.test(err.message)) throw err;
+      if (!/404|model_not_found|400|429|rate_limit|503|overloaded/i.test(err.message)) throw err;
     }
   }
   throw lastErr || new Error('No Groq model available');

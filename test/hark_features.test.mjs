@@ -158,6 +158,15 @@ test('pov gender strictly aligns hero avatar, narrator voice, and humanizer v5.0
   );
   assert.ok(camOverPlane.pos[2] > -2.5, 'over camera in narrow plane aisle avoids clipping shoulder behind keeper');
 
+  const camTwoWide = computeCamera(
+    { type: 'two', a: 'hero', b: 'keeper', fov: 40 },
+    { hero: { x: 1.5, z: 0.5, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 }, keeper: { x: -1.5, z: 0, y0: 0, h: 2.1, yaw: 0, headFrac: 0.88 } },
+    0.5,
+    1.0,
+    'museum'
+  );
+  assert.ok(camTwoWide.pos[2] > 2.0, 'two-shot always stays on front (+Z) side and frames speaker instead of empty back wall');
+
   const mMap = resolveCastRocketboxMap({
     title: 'Museum Heist',
     seed: 7,
