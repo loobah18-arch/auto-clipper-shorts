@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
-import { Canvas } from '@remotion/three';
+import { ThreeCanvas } from '@remotion/three';
 import { Scene, shotAt, captionAt } from './Scene';
 import meta from './meta.json';
 
@@ -43,7 +43,7 @@ export const Video: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#10141c' }}>
-      <Canvas
+      <ThreeCanvas
         width={meta.width}
         height={meta.height}
         dpr={1}
@@ -52,7 +52,7 @@ export const Video: React.FC = () => {
         shadows
       >
         <Scene t={t} frame={frame} payload={payload} />
-      </Canvas>
+      </ThreeCanvas>
       {words.length > 0 && (
         <div
           style={{
