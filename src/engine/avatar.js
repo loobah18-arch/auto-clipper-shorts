@@ -69,11 +69,11 @@ export function makeAvatar(def = {}) {
       }
     } else if (mode === 'walk') {
       const sn = Math.sin(gait);
-      M = P({ swing: sn * 0.62, armSwing: Math.sin(gait - 0.7) * 0.45, bounce: Math.abs(sn) * 0.035, twist: sn * 0.16, knee: [0.3, 0.3] });
+      M = P({ swing: sn * 0.62, armSwing: Math.sin(gait - 0.7) * 0.45, bounce: Math.abs(sn) * 0.035, twist: sn * 0.16, knee: [0.16, 0.16] });
       hairLag = Math.cos(gait) * 0.055;
     } else if (mode === 'run') {
       const sn = Math.sin(gait);
-      M = P({ swing: sn * 0.9, armSwing: Math.sin(gait - 0.8) * 0.85, bounce: Math.abs(sn) * 0.07, lean: 0.14, twist: sn * 0.22, knee: [0.55, 0.55] });
+      M = P({ swing: sn * 0.9, armSwing: Math.sin(gait - 0.8) * 0.85, bounce: Math.abs(sn) * 0.07, lean: 0.14, twist: sn * 0.22, knee: [0.4, 0.4] });
       hairLag = Math.cos(gait) * 0.07;
     } else if (mode === 'jump') {
       M = P({ swing: -0.5, armLift: [-0.9 + Math.sin(p * 5) * 0.15, -0.9 + Math.sin(p * 5 + 1) * 0.15], knee: [0.5, 0.5] });
@@ -116,7 +116,7 @@ export function makeAvatar(def = {}) {
       M = P({ armLift: [-1.35, -1.35], armOut: [0.35 - c * 0.35, -0.35 + c * 0.35], bounce: c * 0.025 });
     } else if (mode === 'sneak') {
       const sn = Math.sin(gait);
-      M = P({ lean: 0.28, bounce: -0.08 + Math.abs(sn) * 0.02, swing: sn * 0.4, armLift: [-0.5, -0.5], armOut: [-0.25, 0.25], knee: [0.35, 0.35] });
+      M = P({ lean: 0.28, bounce: -0.08 + Math.abs(sn) * 0.02, swing: sn * 0.4, armLift: [-0.5, -0.5], armOut: [-0.25, 0.25], knee: [0.25, 0.25] });
     }
 
     const swingVal = lerp(idle.swing, M.swing, b);
@@ -168,8 +168,8 @@ export function makeAvatar(def = {}) {
       talk: talking ? (talkProg !== null ? talkProg : (Math.floor(p * 9) % 3) / 2) : 0,
       back: state.back,
       armLU: aL.u, armLF: aL.f, armRU: aR.u, armRF: aR.f,
-      legL: -0.07 + swingVal * 0.55,
-      legR: 0.07 - swingVal * 0.55,
+      legL: -0.07 + swingVal * 0.44,
+      legR: 0.07 - swingVal * 0.44,
       kneeL: knee[0], kneeR: knee[1],
       lean: clamp(twist * 0.85 + lean3d * 0.25, -0.4, 0.4),
       bodyX: twist * 26,

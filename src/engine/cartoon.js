@@ -84,8 +84,8 @@ export function posePoints(s) {
     const ha = { x: el.x + Math.sin(f) * 78, y: el.y + Math.cos(f) * 78 };
     return { sh, el, ha };
   };
-  const shL = { x: cx - 74 * (1 - s.sq * 0.4), y: shY };
-  const shR = { x: cx + 74 * (1 - s.sq * 0.4), y: shY };
+  const shL = { x: cx - 84 * (1 - s.sq * 0.4), y: shY };
+  const shR = { x: cx + 84 * (1 - s.sq * 0.4), y: shY };
   const leg = (hip, ang, knee, side) => {
     const kn = { x: hip.x + Math.sin(ang) * 104, y: hip.y + Math.cos(ang) * 104 };
     const ft = { x: kn.x + Math.sin(ang - side * knee) * 104, y: kn.y + Math.cos(ang - side * knee) * 104 };
@@ -139,10 +139,9 @@ function drawArm(ctx, arm, sleeve, skin, longSleeve) {
   strokePath(ctx, [arm.sh, arm.el], 26, sleeve);
   if (longSleeve) {
     strokePath(ctx, [arm.el, arm.ha], 23, sleeve);
-    const wx = arm.el.x + (arm.ha.x - arm.el.x) * 0.78;
-    const wy = arm.el.y + (arm.ha.y - arm.el.y) * 0.78;
-    ctx.fillStyle = '#f3f4f6';
-    ctx.beginPath(); ctx.arc(wx, wy, 13, 0, Math.PI * 2); ctx.fill();
+    const cuffA = { x: arm.el.x + (arm.ha.x - arm.el.x) * 0.7, y: arm.el.y + (arm.ha.y - arm.el.y) * 0.7 };
+    const cuffB = { x: arm.el.x + (arm.ha.x - arm.el.x) * 0.9, y: arm.el.y + (arm.ha.y - arm.el.y) * 0.9 };
+    strokePath(ctx, [cuffA, cuffB], 24, '#f3f4f6');
   } else {
     strokePath(ctx, [arm.el, arm.ha], 21, skin);
   }
@@ -154,8 +153,8 @@ function drawArm(ctx, arm, sleeve, skin, longSleeve) {
 
 function torsoPath(ctx, s, pts) {
   const midY = (pts.hipY + pts.shoulderY) / 2 + 6;
-  const rx = 86 * (1 - s.sq * 0.45);
-  const ry = (pts.hipY - pts.shoulderY) * 0.62 * (1 + s.sq * 0.3);
+  const rx = 80 * (1 - s.sq * 0.45);
+  const ry = (pts.hipY - pts.shoulderY) * 0.6 * (1 + s.sq * 0.3);
   ctx.beginPath();
   ctx.ellipse(pts.cx, midY, rx, ry, s.lean * 0.6, 0, Math.PI * 2);
   return { midY, rx, ry };
@@ -254,7 +253,7 @@ function drawHair(ctx, s, c, hs, squircle) {
   ctx.lineWidth = 5;
   switch (s.hairStyle) {
     case 'spiky': {
-      cap(0.1);
+      cap(0.55);
       ctx.beginPath();
       for (let i = 0; i < 5; i++) {
         const x = c.x - rx * 0.62 + i * rx * 0.31;
@@ -272,7 +271,7 @@ function drawHair(ctx, s, c, hs, squircle) {
         const py = c.y + Math.sin(a) * ry * 0.82 - ry * 0.08;
         ctx.beginPath(); ctx.arc(px, py, 21 * hs, 0, Math.PI * 2); ctx.fill();
       }
-      cap(0.15);
+      cap(0.6);
       break;
     }
     case 'bob': {
@@ -288,7 +287,7 @@ function drawHair(ctx, s, c, hs, squircle) {
       break;
     }
     case 'bun': {
-      cap(0.16);
+      cap(0.68);
       ctx.beginPath(); ctx.arc(c.x, c.y - ry * 1.02, 21 * hs, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       break;
     }
@@ -302,19 +301,23 @@ function drawHair(ctx, s, c, hs, squircle) {
       break;
     }
     case 'cap': {
+      // dome with a high hairline, then a shallow crescent brim under its front edge
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, rx * 1.05, ry * 1.02, 0, Math.PI, Math.PI * 2);
-      ctx.quadraticCurveTo(c.x, c.y - ry * 0.42, c.x - rx * 1.05, c.y);
+      ctx.quadraticCurveTo(c.x, c.y - ry * 0.78, c.x - rx * 1.05, c.y);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = shadeCol(col, -0.25);
+      const by = c.y - ry * 0.52;
+      ctx.fillStyle = shadeCol(col, -0.3);
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y - ry * 0.44, rx * 0.92, 17 * hs, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.moveTo(c.x - rx * 0.98, by);
+      ctx.quadraticCurveTo(c.x, by + 20 * hs, c.x + rx * 0.98, by);
+      ctx.quadraticCurveTo(c.x, by - 7 * hs, c.x - rx * 0.98, by);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = col;
       break;
     }
     case 'beanie': {
-      cap(0.2);
+      cap(0.45);
       ctx.fillStyle = shadeCol(col, -0.28);
       ctx.fillRect(c.x - rx * 1.04, c.y - ry * 0.62, rx * 2.08, 20 * hs);
       ctx.strokeRect(c.x - rx * 1.04, c.y - ry * 0.62, rx * 2.08, 20 * hs);
@@ -322,7 +325,7 @@ function drawHair(ctx, s, c, hs, squircle) {
       break;
     }
     case 'headphones': {
-      cap(0.12);
+      cap(0.55);
       ctx.strokeStyle = LINE; ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, rx * 1.12, ry * 1.12, 0, Math.PI * 1.08, Math.PI * 1.92);
@@ -364,7 +367,7 @@ function drawHair(ctx, s, c, hs, squircle) {
       break;
     }
     case 'baby_curl': {
-      cap(0.06);
+      cap(0.5);
       ctx.strokeStyle = col; ctx.lineWidth = 9 * hs; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(c.x + 8 * hs, c.y - ry * 1.02, 13 * hs, Math.PI * 0.2, Math.PI * 1.5);
@@ -372,10 +375,10 @@ function drawHair(ctx, s, c, hs, squircle) {
       break;
     }
     case 'headband': {
-      cap(0.05);
+      cap(0.82);
       ctx.fillStyle = s.accent || col;
-      ctx.fillRect(c.x - rx * 1.02, c.y - ry * 0.5, rx * 2.04, 19 * hs);
-      ctx.strokeRect(c.x - rx * 1.02, c.y - ry * 0.5, rx * 2.04, 19 * hs);
+      ctx.fillRect(c.x - rx * 1.02, c.y - ry * 0.58, rx * 2.04, 19 * hs);
+      ctx.strokeRect(c.x - rx * 1.02, c.y - ry * 0.58, rx * 2.04, 19 * hs);
       break;
     }
     case 'hood': {
@@ -393,7 +396,7 @@ function drawHair(ctx, s, c, hs, squircle) {
     }
     case 'short':
     default: {
-      cap(0.3);
+      cap(0.78);
       break;
     }
   }
@@ -559,8 +562,8 @@ function drawChar(ctx, s, pts) {
 
   drawLeg(ctx, pts.legL, s.pants, s.shoe);
   drawLeg(ctx, pts.legR, s.pants, s.shoe);
-  drawArm(ctx, pts.armL, s.jacket || s.shirt, s.skin, longSleeve);
   drawTorso(ctx, s, pts);
+  drawArm(ctx, pts.armL, s.jacket || s.shirt, s.skin, longSleeve);
   if (s.accessory === 'backpack' && s.back) {
     ctx.fillStyle = '#5c4033';
     ctx.strokeStyle = LINE; ctx.lineWidth = 6;
