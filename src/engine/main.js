@@ -4,6 +4,7 @@ import { makeAvatar } from './avatar.js';
 import { computeCamera } from './camera.js';
 import { Captions } from './captions.js';
 import { clamp, lerp, smooth, discTexture } from './util.js';
+import { smootherstep, jumpArc, jumpSquash, fallY, fallTiming, verticalMove, springDecay, dragParticle, bounceY } from './physics.js';
 
 const S = {};
 
@@ -69,10 +70,22 @@ window.studio = {
       space:     { sun: '#dbe8ff', sunI: 1.35, sunPos: [12, 20, 10], hemi: 0.5, amb: 0.25 },
       redalert:  { sun: '#ff8a5b', sunI: 1.8, sunPos: [10, 14, 10], hemi: 0.7, amb: 0.3 },
     };
+    // Painted cards are unlit sprites, so the shot's light grade is baked
+    // onto them as a tint (dim blue at night, warm at dusk, ...).
+    const LIGHT_TINT = {
+      morning: ['#ffffff', 1], noon: ['#fff6e8', 1], afternoon: ['#ffedd6', 0.97],
+      dusk: ['#ffb98a', 0.92], night: ['#8fb0e8', 0.62], space: ['#a8c4f0', 0.7], redalert: ['#ff9a72', 0.85],
+    };
     const applyLighting = (name) => {
       const lp = lightPresets[name] || lightPresets.morning;
       sun.color.set(lp.sun); sun.intensity = lp.sunI; sun.position.set(...lp.sunPos);
       hemi.intensity = lp.hemi; amb.intensity = lp.amb;
+      if (S._tintName !== name) {
+        S._tintName = name;
+        const [hex, v] = LIGHT_TINT[name] || LIGHT_TINT.morning;
+        const col = new THREE.Color(hex).multiplyScalar(v);
+        for (const a of Object.values(S.actors || {})) a.setTint?.(col);
+      }
     };
     S.applyLighting = applyLighting;
     applyLighting(story.env?.lighting);
@@ -169,7 +182,6 @@ window.studio = {
     S.town.setEnv({ ...activeEnv, buildingScale: bScale });
     S.applyLighting(activeEnv.lighting || S.story.env?.lighting || 'morning');
     applyShot(shot, t, actors);
-    S.town.update(t);
     updateFX(t);
 
     const cam = computeCamera(shot.cam, snapshot(actors, shot), shotK(shot, t), t);
@@ -178,6 +190,17 @@ window.studio = {
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
     if (cam.roll) camera.rotateZ(cam.roll);
     camera.updateProjectionMatrix();
+
+    S.town.update(t, camera.position);
+    // painted cards show the back of the head when the camera is behind the
+    // actor (over-shoulder / follow shots), front otherwise
+    for (const a of Object.values(actors)) {
+      if (!a.holder.visible || !a.setBackView) continue;
+      const dx = camera.position.x - a.x, dz = camera.position.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const back = (Math.sin(a.yaw) * dx + Math.cos(a.yaw) * dz) / len < -0.25;
+      if (a._back !== back) { a._back = back; a.setBackView(back); }
+    }
 
     const cap = captionAt(shot, t);
     const pop = cap ? 1 + 0.16 * Math.exp(-(t - cap.start) * 18) : 1;
@@ -229,7 +252,12 @@ function collectBursts(tl) {
     const names = Object.keys(shot.cast || {});
     const primary = shot.cast?.[shot.cam?.a] || shot.cast?.[names[0]];
     for (const p of Object.values(shot.props || {})) {
-      if (p.fall && p.at) out.push({ type: 'dust', t0: shot.start + shot.duration * 0.72, x: p.at[0], y: Math.max(0.12, (p.at[1] || 0) + 0.1), z: p.at[2] });
+      if (p.fall && p.at) {
+        // dust puffs at the real first-impact time of the ballistic fall
+        const fromY = p.from ? p.from[1] : p.at[1];
+        const t0 = shot.start + fallTiming(fromY - p.at[1], shot.duration).impactTau;
+        out.push({ type: 'dust', t0, x: p.at[0], y: Math.max(0.12, (p.at[1] || 0) + 0.1), z: p.at[2] });
+      }
     }
     if (/\b(glow|pulse|flash|magic|power|revers|portal|blast|light)\b/i.test(shot.line || '') && primary) {
       const to = primary.to || primary.at || [0, 0];
@@ -260,17 +288,21 @@ function updateFX(t) {
       const r1 = hash01(bi * 997 + i * 3 + 1), r2 = hash01(bi * 997 + i * 3 + 2), r3 = hash01(bi * 997 + i * 3 + 3);
       let x, y, z, col;
       if (b.type === 'dust') {
+        // draggy dust kicked outward: rises a touch, stalls, settles to the floor
         const ang = r1 * FX_TAU, sp = 0.5 + r2 * 1.3;
-        const rad = sp * tau * (1 - 0.45 * (tau / life));
-        x = b.x + Math.cos(ang) * rad;
-        z = b.z + Math.sin(ang) * rad;
-        y = Math.max(0.04, b.y + (0.25 + r3 * 0.7) * tau - 1.15 * tau * tau);
+        [x, y, z] = dragParticle(
+          [b.x, b.y, b.z],
+          [Math.cos(ang) * sp, 0.25 + r3 * 0.7, Math.sin(ang) * sp],
+          tau, { drag: 1.9, gravity: 1.15, floorY: 0.04 }
+        );
         col = [0.84, 0.75, 0.6];
       } else {
+        // confetti: projectile launch, light air drag, small floor bounces
         const ang = r1 * FX_TAU, sp = 0.4 + r2 * 1.1;
-        x = b.x + Math.cos(ang) * sp * tau;
-        z = b.z + Math.sin(ang) * sp * tau;
-        y = Math.max(0.05, b.y + (1.1 + r3 * 1.5) * tau - 2.4 * tau * tau + Math.sin(tau * 9 + i) * 0.05);
+        const f = (1 - Math.exp(-0.6 * tau)) / 0.6;
+        x = b.x + Math.cos(ang) * sp * f;
+        z = b.z + Math.sin(ang) * sp * f;
+        y = Math.max(0.04, bounceY(tau, b.y, 1.1 + r3 * 1.5, 4.8, 0.05, 0.25) + Math.sin(tau * 9 + i) * 0.04);
         col = CONFETTI_COLS[Math.floor(r3 * CONFETTI_COLS.length) % CONFETTI_COLS.length];
       }
       S.fxPos[n * 3] = x; S.fxPos[n * 3 + 1] = y; S.fxPos[n * 3 + 2] = z;
@@ -317,7 +349,7 @@ function applyShot(shot, t, actors) {
     a.shadow.visible = false;
   }
   const k = shotK(shot, t);
-  const e = smooth(k);
+  const e = smootherstep(k);
 
   // whoever the camera points at is the one saying the line
   const cap = captionAt(shot, t);
@@ -334,8 +366,22 @@ function applyShot(shot, t, actors) {
     const x = lerp(s.from[0], s.to[0], e);
     const z = lerp(s.from[1], s.to[1], e);
     const dist = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]);
-    const jump = s.jump ? Math.sin(k * Math.PI) * 0.85 : 0;
-    const y0 = lerp(s.yFrom ?? (s.y0 || 0), s.y0 || 0, e) + jump;
+    // vertical physics: jumps follow a projectile arc, rises ease out
+    // (float-up), descents accelerate and land with a bounce + squash
+    const yFromRaw = s.yFrom ?? (s.y0 || 0);
+    const yToRaw = s.y0 || 0;
+    const vm = verticalMove(k, yFromRaw, yToRaw, shot.duration);
+    let y0 = vm.y;
+    let squash = 0;
+    if (s.jump) {
+      y0 += jumpArc(k, 0.85);
+      squash = jumpSquash(k, shot.duration, 0.85);
+    }
+    if (vm.impactTau !== null) {
+      const lt = (t - shot.start) - vm.impactTau;
+      if (lt >= 0) squash += -0.16 * springDecay(lt);
+    }
+    a.setSquash?.(squash);
     const sc = lerp(s.scaleFrom ?? 1, s.scale ?? 1, e);
     a.holder.scale.setScalar(sc);
     a.h = a.baseH * sc;
@@ -350,7 +396,8 @@ function applyShot(shot, t, actors) {
     let mode = s.anim || (dist > 0.15 ? 'walk' : 'idle');
     if (s.anim === 'auto') mode = dist > 0.15 ? 'walk' : 'idle';
     if (s.face && a.setFace) a.setFace(s.face);
-    a.update(t, mode, dist > 0.15 ? e * dist * 1.9 : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend);
+    // gait phase is distance travelled (e*dist), so footsteps track the body
+    a.update(t, mode, dist > 0.15 ? e * dist : (a.phaseOff || 0), name === speaker ? talkProg : false, poseBlend);
 
     a.x = x;
     a.z = z;
@@ -374,8 +421,30 @@ function applyShot(shot, t, actors) {
       obj.position.copy(hp);
       obj.scale.multiplyScalar(lerp(p.scaleFrom ?? 0.65, p.scale ?? 0.65, smooth(k)));
       obj.rotation.set(0, spk.yaw || 0, Math.sin(t * 5) * 0.12);
+    } else if (p.fall) {
+      // ballistic fall: wind-up, gravity, impact, decaying bounces
+      const tau = t - shot.start;
+      const fy = fallY(tau, p.from[1], p.to[1], shot.duration);
+      obj.position.set(
+        lerp(p.from[0], p.to[0], fy.progress),
+        fy.y,
+        lerp(p.from[2], p.to[2], fy.progress)
+      );
+      const ps = lerp(p.scaleFrom ?? 1, p.scale ?? 1, fy.progress);
+      obj.scale.multiplyScalar(ps);
+      const lt = tau - fy.impactTau;
+      if (lt > 0) { // landing squash rings down after impact
+        const sd = springDecay(lt);
+        obj.scale.y *= 1 - 0.16 * sd;
+        obj.scale.x *= 1 + 0.09 * sd;
+        obj.scale.z *= 1 + 0.09 * sd;
+      }
+      if (p.spin) {
+        const wob = lt > 0 ? Math.sin(lt * 18) * 0.07 * Math.exp(-lt * 4) : 0;
+        obj.rotation.set(fy.progress * p.spin * 3 + wob, fy.progress * p.spin * 2, fy.progress * p.spin * 5 + wob * 0.6);
+      } else if (p.rot) obj.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
     } else {
-      const tt = p.fall ? k * k : smooth(k);
+      const tt = smooth(k);
       obj.position.set(
         lerp(p.from[0], p.to[0], tt),
         lerp(p.from[1], p.to[1], tt),
