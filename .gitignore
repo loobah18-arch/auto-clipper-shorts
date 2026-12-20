@@ -1,5 +1,7 @@
 node_modules/
 work/
+workpack/
 out/
+remotion/public/payload.json
 .DS_Store
 *.log

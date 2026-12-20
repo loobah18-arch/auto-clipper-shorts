@@ -73,13 +73,15 @@ jobs:
             echo "proceed=false" >> "$GITHUB_OUTPUT"
           fi
 
-  render_and_upload:
-    name: Render & Publish Short
+  prep:
+    name: Invent story, voices & timeline
     needs: spacing_check
     if: needs.spacing_check.outputs.proceed == 'true' || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == false)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-
+    timeout-minutes: 30
+    outputs:
+      slug: ${{ steps.prep.outputs.slug }}
+      frames: ${{ steps.prep.outputs.frames }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,30 +94,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Cache chrome
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/puppeteer
-          key: puppeteer-${{ hashFiles('package-lock.json') }}
-
-      - name: Install Node dependencies
-        run: npm ci
-
-      - name: Install headless chrome
-        run: npx puppeteer browsers install chrome
-
       - name: Install Python dependencies
         run: pip install -q -r requirements.txt
-
-      - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Run tests
         run: |
           node --test test/*.test.mjs
           python3 -m unittest test_youtube_upload.py
 
-      - name: Invent & Render Blocktown Short
+      - name: Invent story & prepare workpack
+        id: prep
         env:
           TOPIC: ${{ inputs.topic }}
           PREVIEW: ${{ inputs.preview }}
@@ -125,7 +113,114 @@ jobs:
           set -e
           ARGS=""
           if [ "$PREVIEW" = "true" ]; then ARGS="$ARGS --preview"; fi
-          node src/build.mjs auto $ARGS
+          node src/build_remotion.mjs prep auto $ARGS --workpack workpack | tee prep.log
+          python3 - <<'PY'
+          import json, os
+          result = None
+          for line in open('prep.log'):
+              if line.startswith('PREP_RESULT '):
+                  result = json.loads(line[len('PREP_RESULT '):])
+          assert result, 'prep did not report PREP_RESULT'
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"slug={result['slug']}\n")
+              f.write(f"frames={result['frames']}\n")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workpack
+          path: workpack/
+          retention-days: 2
+          if-no-files-found: error
+
+  render:
+    name: Render shard ${{ matrix.shard }}/16
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: workpack
+          path: wp/
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+
+      - name: Install Remotion dependencies
+        working-directory: remotion
+        run: npm ci
+
+      - name: Render frame shard (${{ matrix.shard }}/16)
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 16
+          TOTAL: ${{ needs.prep.outputs.frames }}
+        run: |
+          CHUNK=$(( (TOTAL + SHARDS - 1) / SHARDS ))
+          START=$(( SHARD * CHUNK ))
+          END=$(( START + CHUNK - 1 ))
+          if [ "$END" -ge "$TOTAL" ]; then END=$(( TOTAL - 1 )); fi
+          echo "Rendering frames ${START}-${END} of $TOTAL"
+          mkdir -p shards
+          node src/build_remotion.mjs render --workpack wp --frames="${START}-${END}" --out "shards/part_$(printf '%02d' "$SHARD").mp4"
+          ls -lh shards/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-shard-${{ matrix.shard }}
+          path: shards/part_*.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  stitch:
+    name: Stitch, mix & publish Short
+    needs: [prep, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: workpack
+          path: wp/
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: film-shard-*
+          merge-multiple: true
+          path: shards/
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Stitch shards & mix audio
+        env:
+          SLUG: ${{ needs.prep.outputs.slug }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          set -e
+          OUT="out/${SLUG}.mp4"
+          if [ "$PREVIEW" = "true" ]; then OUT="out/${SLUG}-preview.mp4"; fi
+          node src/build_remotion.mjs stitch --workpack wp --shards shards --out "$OUT"
+          mkdir -p "work/${SLUG}"
+          cp wp/story.json "work/${SLUG}/story.json"
+          ls -lh "$OUT"
 
       - name: Upload Short to YouTube (@woosclips)
         if: (github.event_name == 'schedule' && vars.AUTO_UPLOAD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == true)
@@ -148,6 +243,7 @@ jobs:
       - name: Save updated history
         if: inputs.dry_run != true
         run: |
+          cp wp/story_history.json state/story_history.json 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add upload_history.json state/story_history.json 2>/dev/null || true
@@ -165,6 +261,6 @@ jobs:
           name: blocktown-short
           path: |
             out/*.mp4
-            work/*/story.json
+            wp/story.json
           if-no-files-found: error
           retention-days: 30
