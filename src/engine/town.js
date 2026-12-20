@@ -59,6 +59,13 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   const root = new THREE.Group();
   scene.add(root);
 
+  // registries for lighting-driven dressing (lit windows, lamp glow, ...)
+  const windowMats = [];
+  const bulbMats = [];
+  const lampGlowMats = [];
+  const lampLights = [];
+  const skylineMats = [];
+
   const skies = {
     default: makeSky('morning'),
     dusk: makeSky('dusk'),
@@ -177,6 +184,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       g.add(box(w * 0.19, h * 0.44, 0.12, '#6b4a33', 0, h * 0.22, d / 2 + 0.04));
       g.add(box(w * 0.26, h * 0.48, 0.06, '#faf7ee', 0, h * 0.22, d / 2 + 0.02, { cast: false }));
       const glass = new THREE.MeshLambertMaterial({ color: '#7fc6e8', emissive: '#1d4a63', emissiveIntensity: 0.25 });
+      windowMats.push(glass);
       for (const sx of [-1, 1]) {
         g.add(box(w * 0.24, h * 0.26, 0.06, '#faf7ee', sx * w * 0.3, h * 0.66, d / 2 + 0.02, { cast: false }));
         const win = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.18, h * 0.18), glass);
@@ -290,12 +298,35 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     pole.castShadow = true;
     g.add(pole);
     g.add(box(0.9, 0.12, 0.12, '#3d4450', 0.4, 4.15, 0));
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: '#fff6cf', emissive: '#ffe9a8', emissiveIntensity: theme === 'dusk' ? 2.0 : 0.6 }));
+    const bulbMat = new THREE.MeshLambertMaterial({ color: '#fff6cf', emissive: '#ffe9a8', emissiveIntensity: theme === 'dusk' ? 2.0 : 0.6 });
+    bulbMats.push(bulbMat);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bulbMat);
     bulb.position.set(0.8, 4.0, 0);
     g.add(bulb);
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: '#ffcf8a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    lampGlowMats.push(glowMat);
+    const glow = new THREE.Sprite(glowMat);
+    glow.scale.set(2.4, 2.4, 1);
+    glow.position.set(0.8, 4.0, 0);
+    g.add(glow);
     plazaFurniture.add(g);
   }
+  const glowTex = canvasTexture(128, 128, (ctx, w, h) => {
+    const gr = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+    gr.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, w, h);
+  });
   lamp(-5.2, 2.6); lamp(5.2, 3.4); lamp(-11.5, -7.5); lamp(11.5, -7.5);
+  // real light pools under the two plaza lamps when it gets dark
+  for (const [lx, lz] of [[-4.4, 2.6], [6.0, 3.4]]) {
+    const pl = new THREE.PointLight('#ffd9a0', 0, 20, 2);
+    pl.position.set(lx, 4.0, lz);
+    plazaFurniture.add(pl);
+    lampLights.push(pl);
+  }
 
   function bench(x, z, rot) {
     const g = new THREE.Group();
@@ -462,6 +493,30 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   // --- outdoor horizon (birds, clouds, distant hills) ---------------------
   const outdoorDecor = new THREE.Group();
   root.add(outdoorDecor);
+
+  // --- distant skyline silhouette (depth behind the back row) -------------
+  const facadeTex = canvasTexture(256, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#55627f';
+    ctx.fillRect(0, 0, w, h);
+    const frng = mulberry32(seed * 31 + 7);
+    for (let wy = 12; wy < h - 16; wy += 26) {
+      for (let wx = 12; wx < w - 16; wx += 26) {
+        const lit = frng() < 0.38;
+        ctx.fillStyle = lit ? '#ffca7a' : '#33405c';
+        ctx.fillRect(wx, wy, 15, 19);
+      }
+    }
+  });
+  facadeTex.wrapS = facadeTex.wrapT = THREE.RepeatWrapping;
+  for (let i = 0; i < 15; i++) {
+    const bw = 9 + rng() * 6;
+    const bh = 11 + rng() * 17;
+    const bmat = new THREE.MeshLambertMaterial({ map: facadeTex });
+    skylineMats.push(bmat);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 8), bmat);
+    b.position.set(-98 + i * 14 + rng() * 6, bh / 2 - 0.5, -64 - rng() * 20);
+    outdoorDecor.add(b);
+  }
   for (let i = 0; i < 3; i++) {
     const b = new THREE.Group();
     const bodyM = new THREE.MeshLambertMaterial({ color: '#40506b' });
@@ -662,23 +717,49 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     carsGroup.position.z = curPlace === 'suburb' ? 4.5 : (curPlace === 'city' ? 2.5 : 0);
     extrasGroup.visible = (curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb' || curPlace === 'park') && curLighting !== 'space';
   }
+  const FOG_COL = {
+    morning: '#cfe8f5', noon: '#d8eef7', afternoon: '#f2ddba', dusk: '#e8a37e',
+    night: '#141c38', space: '#0a0f24', redalert: '#7a2a1c',
+  };
+  // lighting/place-driven dressing: fog, lit windows, lamp pools, skyline tint
+  function applyAtmosphere(lt, pl) {
+    const isIndoor = ['room', 'school', 'diner', 'alley', 'vault', 'precinct', 'prison', 'museum', 'courtroom'].includes(pl);
+    scene.fog = isIndoor || pl === 'floating' ? null : new THREE.Fog(FOG_COL[lt] || FOG_COL.morning, 48, 165);
+    const litwarm = lt === 'night' || lt === 'dusk' || lt === 'space' || lt === 'redalert';
+    for (const m of windowMats) {
+      m.emissive.set(litwarm ? '#ffb45e' : '#1d4a63');
+      m.emissiveIntensity = lt === 'night' ? 1.1 : lt === 'dusk' ? 0.7 : litwarm ? 0.55 : 0.25;
+    }
+    const bulbI = lt === 'night' ? 2.4 : lt === 'dusk' ? 1.7 : lt === 'redalert' ? 1.3 : lt === 'space' ? 0.9 : 0.5;
+    for (const m of bulbMats) m.emissiveIntensity = bulbI;
+    const glowO = lt === 'night' ? 0.5 : lt === 'dusk' ? 0.34 : lt === 'redalert' ? 0.24 : lt === 'space' ? 0.14 : 0.04;
+    for (const m of lampGlowMats) m.opacity = glowO;
+    const poolI = lt === 'night' ? 26 : lt === 'dusk' ? 13 : lt === 'redalert' ? 7 : lt === 'space' ? 4 : 0;
+    for (const l of lampLights) l.intensity = isIndoor ? 0 : poolI;
+    const skyCol = lt === 'night' ? '#5b6f9e' : lt === 'space' ? '#3c4a78' : lt === 'dusk' ? '#c99b7d' : lt === 'redalert' ? '#a86a58' : '#ffffff';
+    for (const m of skylineMats) m.color.set(skyCol);
+  }
   function setEnv(next = {}) {
     const gm = next.groundMode || envOpts.groundMode || 'paving';
     const lt = next.lighting || envOpts.lighting || 'morning';
     const pl = next.place || envOpts.place || 'plaza';
     const bs = Number.isFinite(next.buildingScale) ? next.buildingScale : 1;
     if (gm !== curGround) applyGround(gm);
+    let atmosphereDirty = false;
     if (lt !== curLighting) {
       curLighting = lt;
       scene.background = pickSky(lt, theme);
+      atmosphereDirty = true;
     }
-    if (pl !== curPlace) applyPlace(pl);
+    if (pl !== curPlace) { applyPlace(pl); atmosphereDirty = true; }
+    if (atmosphereDirty) applyAtmosphere(curLighting, curPlace);
     setBuildingScale(bs);
   }
   applyGround(curGround);
   applyPlace(curPlace);
+  applyAtmosphere(curLighting, curPlace);
 
-  function update(t) {
+  function update(t, camPos = null) {
     for (const c of clouds) {
       c.position.x = ((((c.userData.baseX + t * c.userData.speed + 50) % 100) + 100) % 100) - 50;
     }
@@ -689,7 +770,14 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     for (const h of extras) {
       const u = h.userData;
       h.position.x = ((((u.baseX + t * u.speed + 40) % 80) + 80) % 80) - 40;
-      u.av.update(t, 'walk', u.phase + t * Math.abs(u.speed) * 0.8, false, 1);
+      // gait phase = distance travelled, matching the story actors
+      u.av.update(t, 'walk', u.phase * 3 + t * Math.abs(u.speed), false, 1);
+      if (camPos && u.av.setBackView) {
+        const dx = camPos.x - h.position.x, dz = camPos.z - h.position.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const back = (Math.sin(h.rotation.y) * dx + Math.cos(h.rotation.y) * dz) / len < -0.25;
+        if (u.back !== back) { u.back = back; u.av.setBackView(back); }
+      }
     }
     trees.forEach((g, i) => {
       g.rotation.z = Math.sin(t * 1.2 + i * 1.7) * 0.02;
