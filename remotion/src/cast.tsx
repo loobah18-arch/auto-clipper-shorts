@@ -134,8 +134,8 @@ export function specFor(def: any, pose: PoseInput): CharSpec {
   let mouth = mood.mouth;
   if (talking) {
     const lvl = talkProg !== null ? talkProg : (Math.floor(p * 9) % 3) / 2;
-    if (lvl > 0.66) mouth = 'open';
-    else if (lvl > 0.33) mouth = 'teeth';
+    // Drive 'teeth' reads as a grimace at this size; open mouth reads as speech
+    if (lvl > 0.33) mouth = 'open';
     else if (mood.mouth === 'o') mouth = 'o';
   }
 
@@ -168,8 +168,8 @@ export function specFor(def: any, pose: PoseInput): CharSpec {
     armR: uR,
     bendL: bendPx(bend[0]),
     bendR: bendPx(bend[1]),
-    legL: -0.07 + swingVal * 0.48 + (sitAmt ? -0.4 * sitAmt : 0),
-    legR: 0.07 - swingVal * 0.48 + (sitAmt ? 0.4 * sitAmt : 0),
+    legL: -0.07 + swingVal * (mode === 'run' ? 0.44 : 0.34) + (sitAmt ? -0.4 * sitAmt : 0),
+    legR: 0.07 - swingVal * (mode === 'run' ? 0.44 : 0.34) + (sitAmt ? 0.4 * sitAmt : 0),
     legBend: 7 + kneeMax * 42 + sitAmt * 40,
     lean: clamp(twist * 0.7 + lean3d * 0.55, -0.45, 1.15),
     bodyX: twist * 14,

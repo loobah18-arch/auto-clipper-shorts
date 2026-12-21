@@ -99,7 +99,7 @@ function computeActors(payload: any, shot: any, t: number, camPos: V3): ActorEnt
       blend: poseBlend,
       face: s.face || def.face || 'smile',
       seed,
-      back: facingDot < -0.25,
+      back: facingDot < -0.6,
       turn: clamp(Math.sin(yaw - camYaw), -1, 1) * 0.7,
     });
     out.push({ id: name, name, def, spec, pos: [x, y0, z], groundY, scale, yaw });
@@ -310,7 +310,7 @@ export const Scene: React.FC<{ t: number; frame: number; payload: any }> = ({ t,
   for (const a of actors) {
     const camYaw = Math.atan2(camPos[0] - a.pos[0], camPos[2] - a.pos[2]);
     const dot = (Math.sin(a.yaw) * (camPos[0] - a.pos[0]) + Math.cos(a.yaw) * (camPos[2] - a.pos[2])) / (Math.hypot(camPos[0] - a.pos[0], camPos[2] - a.pos[2]) || 1);
-    a.spec.back = dot < -0.25 || undefined;
+    a.spec.back = dot < -0.6 || undefined;
     a.spec.turn = clamp(Math.sin(a.yaw - camYaw), -1, 1) * 0.7;
   }
 
@@ -340,7 +340,9 @@ export const Scene: React.FC<{ t: number; frame: number; payload: any }> = ({ t,
   }
   const cardLights: any[] = [{ dir: sunDir, col: preset.sun, i: preset.sunI * 1.12, rim: preset.rim }];
   if (nearestLamp && (lampPool[lightingName] || 0) > 0) {
-    cardLights.push({ pos: nearestLamp.pos, col: '#ffd9a0', i: lampPool[lightingName], rim: 2.4 });
+    // card rim/fill uses a gentler intensity than the world light pool:
+    // at full pool intensity the rim crescent blows out white on noodle limbs
+    cardLights.push({ pos: nearestLamp.pos, col: '#ffd9a0', i: Math.min(lampPool[lightingName], 10), rim: 1.1 });
   }
   setCardLights(cardLights, { amb: '#7A78FF', ambI: 0.055 * preset.hemiI + 0.02, at: lead ? lead.pos : cam.target, level: preset.cardLevel / preset.expo });
 
