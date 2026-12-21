@@ -26,6 +26,8 @@ const REMOTION_DIR = path.join(ROOT, 'remotion');
 const args = process.argv.slice(2);
 const phase = args[0];
 const flag = (name, fallback = undefined) => {
+  const eq = args.find((a) => a.startsWith(`--${name}=`));
+  if (eq) return eq.slice(name.length + 3);
   const i = args.indexOf(`--${name}`);
   if (i === -1) return fallback;
   const next = args[i + 1];
