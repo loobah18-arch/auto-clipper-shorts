@@ -118,6 +118,19 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
   const shots = [];
   let clock = 0;
 
+  // Directed faces: when a shot does not name a face, read one off the beat
+  // (the action first, then shock words in the line, then opening/closing).
+  // Explicit story faces always win.
+  const beatFace = (spec, shot, index) => {
+    if (spec.face) return spec.face;
+    const byAnim = { collapse: 'scared', cower: 'scared', cheer: 'grin', laugh: 'grin', cry: 'cry', point: 'intent' };
+    if (byAnim[spec.anim]) return byAnim[spec.anim];
+    if (/\b(fell|fall|falls|gun|fire|fired|shot|dead|slipped|tripped|ran|suddenly|snapped|shock)\b/i.test(shot.line || '')) return 'shock';
+    if (index === 0) return 'intent';
+    if (index === story.shots.length - 1) return 'smile';
+    return undefined;
+  };
+
   story.shots.forEach((shot, index) => {
     const v = voices[index] || { duration: 2, words: [] };
     const duration = Math.max(1.1, lead + v.duration + tail);
@@ -167,7 +180,7 @@ export function buildTimeline(story, voices, { preview = false } = {}) {
         scaleFrom: sFrom,
         scale: sTo,
         anim: spec.anim,
-        face: spec.face,
+        face: beatFace(spec, shot, index),
         jump: !!spec.jump,
       };
       pos[name] = to;

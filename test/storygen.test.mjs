@@ -26,10 +26,10 @@ test('a different run gets a different story', () => {
   assert.notEqual(a.title + lines(a), b.title + lines(b));
 });
 
-test('the writer uses all eight story families', () => {
+test('the writer uses all nine story families', () => {
   const seen = new Set();
   for (let seed = 1; seed <= 120; seed++) seen.add(generateStory(seed).family);
-  assert.deepEqual([...seen].sort(), ['giants', 'ground', 'lava', 'loud', 'share', 'trending', 'wealth', 'word']);
+  assert.deepEqual([...seen].sort(), ['giants', 'ground', 'lava', 'loud', 'share', 'townday', 'trending', 'wealth', 'word']);
 });
 
 test('the channel hero is the same person in every episode', () => {

@@ -77,6 +77,17 @@ function makeSky(mode) {
       ctx.globalAlpha = 1;
     });
   }
+  if (mode === 'dawn') {
+    return canvasTexture(64, 512, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#7d8fd0');
+      g.addColorStop(0.55, '#d9a37e');
+      g.addColorStop(0.8, '#f7bd8a');
+      g.addColorStop(1, '#ffd9a3');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+  }
   if (mode === 'redalert') {
     return canvasTexture(64, 512, (ctx, w, h) => {
       const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -104,13 +115,14 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
 
   const skies = {
     default: makeSky('morning'),
+    dawn: makeSky('dawn'),
     dusk: makeSky('dusk'),
     night: makeSky('night'),
     space: makeSky('space'),
     redalert: makeSky('redalert'),
   };
   const pickSky = (l, th) => {
-    if (l === 'night' || l === 'space' || l === 'redalert' || l === 'dusk') return skies[l];
+    if (l === 'night' || l === 'space' || l === 'redalert' || l === 'dusk' || l === 'dawn') return skies[l];
     if (th === 'dusk') return skies.dusk;
     return skies.default;
   };
@@ -754,25 +766,25 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     extrasGroup.visible = (curPlace === 'plaza' || curPlace === 'city' || curPlace === 'suburb' || curPlace === 'park') && curLighting !== 'space';
   }
   const FOG_COL = {
-    morning: '#cfe8f5', noon: '#d8eef7', afternoon: '#f2ddba', dusk: '#e8a37e',
+    dawn: '#E8C9A8', morning: '#cfe8f5', noon: '#d8eef7', afternoon: '#f2ddba', dusk: '#e8a37e',
     night: '#141c38', space: '#0a0f24', redalert: '#7a2a1c',
   };
   // lighting/place-driven dressing: fog, lit windows, lamp pools, skyline tint
   function applyAtmosphere(lt, pl) {
     const isIndoor = ['room', 'school', 'diner', 'alley', 'vault', 'precinct', 'prison', 'museum', 'courtroom'].includes(pl);
     scene.fog = isIndoor || pl === 'floating' ? null : new THREE.Fog(FOG_COL[lt] || FOG_COL.morning, 48, 165);
-    const litwarm = lt === 'night' || lt === 'dusk' || lt === 'space' || lt === 'redalert';
+    const litwarm = lt === 'night' || lt === 'dusk' || lt === 'dawn' || lt === 'space' || lt === 'redalert';
     for (const m of windowMats) {
       m.emissive.set(litwarm ? '#ffb45e' : '#1d4a63');
-      m.emissiveIntensity = lt === 'night' ? 1.1 : lt === 'dusk' ? 0.7 : litwarm ? 0.55 : 0.25;
+      m.emissiveIntensity = lt === 'night' ? 1.1 : lt === 'dusk' ? 0.7 : lt === 'dawn' ? 0.45 : litwarm ? 0.55 : 0.25;
     }
-    const bulbI = lt === 'night' ? 2.4 : lt === 'dusk' ? 1.7 : lt === 'redalert' ? 1.3 : lt === 'space' ? 0.9 : 0.5;
+    const bulbI = lt === 'night' ? 2.4 : lt === 'dusk' ? 1.7 : lt === 'dawn' ? 1.1 : lt === 'redalert' ? 1.3 : lt === 'space' ? 0.9 : 0.5;
     for (const m of bulbMats) m.emissiveIntensity = bulbI;
-    const glowO = lt === 'night' ? 0.5 : lt === 'dusk' ? 0.34 : lt === 'redalert' ? 0.24 : lt === 'space' ? 0.14 : 0.04;
+    const glowO = lt === 'night' ? 0.5 : lt === 'dusk' ? 0.34 : lt === 'dawn' ? 0.18 : lt === 'redalert' ? 0.24 : lt === 'space' ? 0.14 : 0.04;
     for (const m of lampGlowMats) m.opacity = glowO;
-    const poolI = lt === 'night' ? 26 : lt === 'dusk' ? 13 : lt === 'redalert' ? 7 : lt === 'space' ? 4 : 0;
+    const poolI = lt === 'night' ? 26 : lt === 'dusk' ? 13 : lt === 'dawn' ? 4 : lt === 'redalert' ? 7 : lt === 'space' ? 4 : 0;
     for (const l of lampLights) l.intensity = isIndoor ? 0 : poolI;
-    const skyCol = lt === 'night' ? '#5b6f9e' : lt === 'space' ? '#3c4a78' : lt === 'dusk' ? '#c99b7d' : lt === 'redalert' ? '#a86a58' : '#ffffff';
+    const skyCol = lt === 'night' ? '#5b6f9e' : lt === 'space' ? '#3c4a78' : lt === 'dusk' ? '#c99b7d' : lt === 'dawn' ? '#e8b48c' : lt === 'redalert' ? '#a86a58' : '#ffffff';
     for (const m of skylineMats) m.color.set(skyCol);
   }
   function setEnv(next = {}) {

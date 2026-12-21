@@ -1,4 +1,6 @@
 // Camera director: every shot type is a pure function of shot progress `k` (0..1).
+// Distances are tightened vs the old engine (directed-template pass): subjects
+// fill more of the vertical frame, so nobody reads as a tiny stick figure.
 // yaw 0 faces +z, which is the default camera side.
 //
 // Every character-framed shot supports `side` (orbit offset in degrees around the subject)
@@ -30,28 +32,28 @@ export function computeCamera(cam, actors, k, t) {
 
   switch (c.type) {
     case 'wide': {
-      const at = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
+      const at = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.0];
       pos = [at[0] + drift(1), at[1] + drift(2), at[2] - 1.4 * k];
       target = c.target || [ax * 0.85, head, az - 2.2];
       fov = c.fov || 52;
       break;
     }
     case 'close': {
-      const d = (c.dist || H * 1.8) * push;
+      const d = (c.dist || H * 1.45) * push;
       pos = [ax + fx * d, head + H * 0.02 + drift(3) * 0.03, az + fz * d];
       target = [ax, head, az];
       fov = c.fov || 40;
       break;
     }
     case 'low': {
-      const d = (c.dist || H * 1.95) * push;
+      const d = (c.dist || H * 1.6) * push;
       pos = [ax + fx * d, base + (c.height ?? H * 0.34), az + fz * d];
       target = [ax, head + H * 0.06, az];
       fov = c.fov || 45;
       break;
     }
     case 'top': {
-      const d = (c.dist || H * 2.2) * (1 - 0.05 * k);
+      const d = (c.dist || H * 1.85) * (1 - 0.05 * k);
       pos = [ax + fx * d * 0.9, base + H * 2.3 + drift(4) * 0.04, az + fz * d * 0.95];
       target = [ax, base + H * 0.48, az];
       fov = c.fov || 48;
@@ -59,7 +61,7 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'follow': {
       const [bfx, bfz] = dirFromYaw(a.yaw || 0);
-      const d = (c.dist || H * 1.55) * push;
+      const d = (c.dist || H * 1.3) * push;
       pos = [ax - bfx * d + fx * 0.5, base + (c.height ?? H * 0.65) + drift(5) * 0.03, az - bfz * d];
       target = [ax + bfx * 1.4, head, az + bfz * 1.4];
       fov = c.fov || 46;
@@ -71,7 +73,7 @@ export function computeCamera(cam, actors, k, t) {
       const dx = b.x - ax, dz = b.z - az;
       const len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      const d = (c.dist || H * 2.0) * push;
+      const d = (c.dist || H * 1.7) * push;
       const side = c.side < 0 ? -1 : 1;
       pos = [mx + nx * d * side, base + (c.height ?? H * 0.6) + drift(6) * 0.03, mz + nz * d * side];
       target = [mx, (head + (b.y0 || 0) + (b.h || 2.9) * HEAD) / 2, mz];
@@ -93,7 +95,7 @@ export function computeCamera(cam, actors, k, t) {
       break;
     }
     case 'orbit': {
-      const d = (c.dist || H * 2.0) * push;
+      const d = (c.dist || H * 1.65) * push;
       const from = rad(c.from ?? -38);
       const to = rad(c.to ?? 28);
       const ang = (a.yaw || 0) + from + (to - from) * k;
@@ -103,7 +105,7 @@ export function computeCamera(cam, actors, k, t) {
       break;
     }
     case 'pan': {
-      const d = c.dist || H * 2.5;
+      const d = c.dist || H * 2.05;
       const span = c.span || 2.8;
       const s = (k - 0.5) * span * (c.side < 0 ? -1 : 1);
       pos = [ax + s, base + (c.height ?? H * 0.65), az + d];
@@ -113,7 +115,7 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'whip': {
       const e = 1 - Math.pow(1 - clamp01(k / 0.45), 3);
-      const d = c.dist || H * 2.0;
+      const d = c.dist || H * 1.65;
       const angFrom = (a.yaw || 0) + rad(c.from ?? -65);
       const angTo = (a.yaw || 0) + rad(c.to ?? 12);
       const ang = lerpN(angFrom, angTo, e);
@@ -124,8 +126,8 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'dolly': {
       const e = k * k * (3 - 2 * k);
-      const d0 = c.dist || H * 2.6;
-      const d1 = c.distIn || H * 1.65;
+      const d0 = c.dist || H * 2.1;
+      const d1 = c.distIn || H * 1.38;
       const d = lerpN(d0, d1, e);
       pos = [ax + fx * d, head + H * 0.03, az + fz * d];
       target = [ax, head, az];
@@ -135,8 +137,8 @@ export function computeCamera(cam, actors, k, t) {
     case 'crashzoom': {
       const u = clamp01(k / 0.28);
       const e = u * u * u;
-      const d0 = c.dist || H * 3.1;
-      const d1 = c.distIn || H * 1.55;
+      const d0 = c.dist || H * 2.5;
+      const d1 = c.distIn || H * 1.32;
       let d = lerpN(d0, d1, e);
       if (k > 0.28) d -= Math.sin(Math.min(1, (k - 0.28) / 0.3) * Math.PI) * d1 * 0.06;
       pos = [ax + fx * d, head + H * 0.02 + drift(3) * 0.03, az + fz * d];
@@ -146,9 +148,9 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'pullback': {
       const e = 1 - Math.pow(1 - k, 3);
-      const dIn = c.distIn || H * 1.7;
+      const dIn = c.distIn || H * 1.42;
       const closePos = [ax + fx * dIn, head + H * 0.05, az + fz * dIn];
-      const widePos = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.9];
+      const widePos = c.at || [ax * 0.7 + 0.4, base + H * 1.65, az + H * 3.0];
       const wideTar = c.target || [ax * 0.85, head, az - 2.2];
       pos = [lerpN(closePos[0], widePos[0], e), lerpN(closePos[1], widePos[1], e), lerpN(closePos[2], widePos[2], e)];
       target = [lerpN(ax, wideTar[0], e), lerpN(head, wideTar[1], e), lerpN(az, wideTar[2], e)];
@@ -157,7 +159,7 @@ export function computeCamera(cam, actors, k, t) {
     }
     case 'medium':
     default: {
-      const d = (c.dist || H * 1.9) * push;
+      const d = (c.dist || H * 1.55) * push;
       pos = [ax + fx * d, base + (c.height ?? H * 0.62) + drift(8) * 0.02, az + fz * d];
       target = [ax, head, az];
       fov = c.fov || 42;

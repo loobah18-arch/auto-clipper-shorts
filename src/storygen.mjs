@@ -18,7 +18,7 @@ export const VALID_FACES = ['smile', 'grin', 'angry', 'shock', 'flat', 'smug', '
 export const VALID_HAIR = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'mohawk', 'hood', 'tophat', 'crown', 'baby_curl', 'headband', 'beanie', 'headphones'];
 export const VALID_ACCESSORIES = ['glasses', 'monocle', 'cape', 'backpack'];
 export const VALID_THEMES = ['plaza', 'market', 'festival', 'dusk', 'tower', 'shacks'];
-export const VALID_LIGHTING = ['morning', 'noon', 'afternoon', 'dusk', 'night', 'space', 'redalert'];
+export const VALID_LIGHTING = ['dawn', 'morning', 'noon', 'afternoon', 'dusk', 'night', 'space', 'redalert'];
 export const VALID_GROUND = ['paving', 'lava', 'water', 'gold', 'void'];
 export const VALID_PLACES = [
   'plaza', 'suburb', 'city', 'park', 'school', 'diner', 'floating', 'room', 'alley',
@@ -108,6 +108,7 @@ export function generateStory(seed = 7) {
     () => lavaStory(rng, pick, { heroName, keeperName }),
     () => giantsStory(rng, pick, { heroName, keeperName }),
     () => gtaWaitStory(rng, pick, { heroName, keeperName }),
+    () => towndayStory(rng, pick, { heroName, keeperName }),
   ])();
 
   if (family.castExtra) Object.assign(cast, family.castExtra);
@@ -121,6 +122,7 @@ export function generateStory(seed = 7) {
     lava: { theme: 'plaza', lighting: 'noon', groundMode: 'paving', place: 'plaza', palette: 'sunny', signText: 'LAVA TUESDAY' },
     giants: { theme: 'plaza', lighting: 'morning', groundMode: 'paving', place: 'park', palette: 'pastel', signText: 'GIANT ZONE' },
     trending: { theme: 'dusk', lighting: 'night', groundMode: 'paving', place: 'city', palette: 'neon', signText: 'GTA 6 WAIT' },
+    townday: { theme: 'plaza', lighting: 'dawn', groundMode: 'paving', place: 'plaza', palette: 'sunny', signText: 'IN THIS TOWN' },
   };
 
   // Vary camera side angles and dynamic shots per seed so no two videos reuse exact framing.
@@ -1076,6 +1078,90 @@ function gtaWaitStory(rng, pick, { heroName, keeperName }) {
         place: 'plaza',
         cam: closeUp('hero', { side: -20 }),
         cast: { hero: { at: [1.1, 1.4], yaw: 0, anim: 'shrug', face: 'smirk' } },
+      },
+    ],
+  };
+}
+
+// One Day in This Town: the hand-authored template (six shots, dawn -> noon
+// -> dusk -> lamplight, word-tied faces and palettes) as an automatic family.
+// It mirrors the in-this-town main film's structure inside the daily factory:
+// the story, voices and upload stay fully automatic, the directing is fixed.
+function towndayStory(rng, pick) {
+  const BAKER = [-3.4, -7.2];
+  return {
+    id: 'townday',
+    title: pick(['One Day in This Town', "The Baker's Day", 'A Day in This Town']),
+    castExtra: {
+      hero: { skin: '#f1c27d', shirt: '#2f4a6b', pants: '#1e2533', hair: '#1f1a17', hairStyle: 'cap', height: 1.0, topKind: 'tee', face: 'grin' },
+    },
+    shots: [
+      {
+        line: pick(['In this town, the bakery opens before the sun.', 'In this town, dawn smells like warm bread.']),
+        cam: gate,
+        env: { lighting: 'dawn' },
+        cast: {
+          hero: { at: BAKER, yaw: 0, anim: 'wave', face: 'grin' },
+          crowd1: { at: [2.5, -4], yaw: 0, face: 'smile' },
+        },
+      },
+      {
+        line: 'The baker waves at the waking street.',
+        cam: closeUp('hero'),
+        env: { lighting: 'dawn' },
+        cast: { hero: { at: BAKER, yaw: 0, anim: 'wave', face: 'smile' } },
+      },
+      {
+        line: 'First comes the smell of warm bread.',
+        cam: medium('crowd1'),
+        env: { lighting: 'dawn' },
+        cast: {
+          crowd1: { at: [1.8, -3], yaw: 0, face: 'smile' },
+          hero: { at: BAKER, yaw: 0, face: 'grin' },
+        },
+      },
+      {
+        line: pick(['At noon, everybody hurries past his door.', 'By noon the whole street is rushing.']),
+        cam: crowdCam,
+        env: { lighting: 'noon' },
+        cast: {
+          crowd1: { from: [-6, -2.5], at: [5.5, -2.5], yaw: 90, anim: 'walk', face: 'flat' },
+          crowd2: { from: [6, -1], at: [-5, -1], yaw: -90, anim: 'walk', face: 'flat' },
+          hero: { at: BAKER, yaw: 0, face: 'smile' },
+        },
+      },
+      {
+        line: 'He waves at every single one of them.',
+        cam: medium('hero'),
+        env: { lighting: 'noon' },
+        cast: { hero: { at: BAKER, yaw: 0, anim: 'wave', face: 'smile' } },
+      },
+      {
+        line: 'By dusk, the street is empty again.',
+        cam: square,
+        env: { lighting: 'dusk' },
+        cast: { hero: { at: BAKER, yaw: 0, face: 'deadpan' } },
+      },
+      {
+        line: 'The lamps come on, one by one.',
+        cam: medium('hero'),
+        env: { lighting: 'dusk' },
+        cast: { hero: { at: BAKER, yaw: 0, anim: 'point', face: 'shock' } },
+      },
+      {
+        line: 'Then every window in town lights up.',
+        cam: { type: 'wide', at: [0, 3.4, 10.8], target: [0, 2.2, -6], fov: 52 },
+        env: { lighting: 'night' },
+        cast: {
+          hero: { at: BAKER, yaw: 0, anim: 'point', face: 'grin' },
+          crowd1: { at: [2.5, -4], yaw: 0, face: 'shock' },
+        },
+      },
+      {
+        line: pick(['And he waves goodbye in the lamplight.', 'And the baker waves the day goodbye.']),
+        cam: closeUp('hero'),
+        env: { lighting: 'night' },
+        cast: { hero: { at: BAKER, yaw: 0, anim: 'wave', face: 'smile' } },
       },
     ],
   };

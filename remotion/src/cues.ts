@@ -13,7 +13,9 @@ export type LightPreset = {
 };
 
 export const LIGHT_PRESETS: Record<string, LightPreset> = {
-  morning:   { sun: '#fff1d6', sunI: 2.0,  sunPos: [10, 16, 12],  hemiSky: '#cdeaff', hemiGround: '#cdbf9b', hemiI: 1.0,  ambI: 0.28, expo: 1.08, cardLevel: 1.3,  rim: 0.6, bloom: 0.16 },
+  // dawn: low warm sun behind the houses (in-this-town main palette, adapted)
+  dawn:      { sun: '#FFD9A8', sunI: 2.2,  sunPos: [8, 3.2, -14], hemiSky: '#8C9CFF', hemiGround: '#7A5A6E', hemiI: 0.75, ambI: 0.42, expo: 1.15, cardLevel: 1.25, rim: 1.4, bloom: 0.2 },
+  morning:   { sun: '#fff1d6', sunI: 2.15, sunPos: [10, 16, 12],  hemiSky: '#cdeaff', hemiGround: '#cdbf9b', hemiI: 1.0,  ambI: 0.28, expo: 1.14, cardLevel: 1.3,  rim: 0.6, bloom: 0.16 },
   noon:      { sun: '#fff6e0', sunI: 2.3,  sunPos: [6, 26, 8],    hemiSky: '#cdeaff', hemiGround: '#cdbf9b', hemiI: 1.05, ambI: 0.3,  expo: 1.12, cardLevel: 1.3,  rim: 0,   bloom: 0.14 },
   afternoon: { sun: '#ffecca', sunI: 2.05, sunPos: [16, 18, 10],  hemiSky: '#cdeaff', hemiGround: '#c9b48f', hemiI: 0.95, ambI: 0.26, expo: 1.05, cardLevel: 1.25, rim: 0.8, bloom: 0.16 },
   dusk:      { sun: '#ffb37a', sunI: 1.55, sunPos: [18, 8, 12],   hemiSky: '#b8c4ea', hemiGround: '#a8896b', hemiI: 0.8,  ambI: 0.22, expo: 0.98, cardLevel: 1.25, rim: 1.2, bloom: 0.24 },
