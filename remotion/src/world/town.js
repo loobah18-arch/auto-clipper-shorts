@@ -1,8 +1,44 @@
 import * as THREE from 'three';
-import { box, prism, signTexture, canvasTexture, skyTexture, mulberry32, lerp } from './util.js';
+import { box, prism, signTexture, canvasTexture, skyTexture, mulberry32, lerp, clamp } from './util.js';
 import { createBuiltinProps, buildCustomModel } from './props.js';
-import { makeAvatar } from './avatar.js';
 import { buildWorldZones } from './worlds.js';
+import { charTexture } from '../draw.ts';
+import { hatFor, outfitFor, headShapeFor } from '../mapping.ts';
+import { stridePhase } from '../../../src/engine/physics.js';
+
+// Background townsfolk as painted Drive cards on camera-facing planes.
+function makeNpc(def) {
+  const s = clamp(Number(def.height) || 1, 0.35, 4);
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, side: THREE.DoubleSide });
+  const H = 2.35 * s;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry((H * 448) / 576, H), mat);
+  mesh.position.y = H * (0.5 - (576 - 544) / 576); // canvas feet sit at the group origin
+  group.add(mesh);
+  const specAt = (travelled) => {
+    const g = stridePhase(travelled, 1.5);
+    const sn = Math.sin(g);
+    const hat = hatFor(def);
+    return {
+      coat: def.shirt, trousers: def.pants, accent: '#F2EDE2', skin: def.skin,
+      hat: hat.hat, hatCol: def.hair, hairStyle: hat.hairStyle, hairCol: def.hair,
+      outfit: outfitFor(def), headShape: headShapeFor(def), bodyShape: 'bean',
+      eyes: 'dot', mouth: 'smile', brow: 0.08, blush: true, nose: true,
+      armL: 0.28 + Math.sin(g - 0.7) * 0.26, armR: 0.28 - Math.sin(g - 0.7) * 0.26,
+      bendL: 20, bendR: 20, legL: sn * 0.3, legR: -sn * 0.3, legBend: 12,
+      lean: sn * 0.1, bodyY: -Math.abs(sn) * 4, headDY: Math.sin(g * 2) * 1.5, look: 0,
+    };
+  };
+  mat.map = charTexture(specAt(0));
+  return {
+    group,
+    update(_t, _mode, travelled) { mat.map = charTexture(specAt(travelled)); },
+    faceCamera(camPos, holder) {
+      const yaw = Math.atan2(camPos.x - holder.position.x, camPos.z - holder.position.z);
+      group.rotation.y = yaw - holder.rotation.y;
+    },
+  };
+}
 
 const PASTEL = ['#ffe0a8', '#bfe4bb', '#ffccb3', '#d6c9f0', '#f5f1e2', '#b9e0f0', '#ffd2dd'];
 const ROOFS = ['#b9503a', '#7f4530', '#3a6280', '#6d5280', '#a84a35'];
@@ -599,7 +635,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
   const npcShirts = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
   const npcHair = ['spiky', 'bob', 'cap', 'bun', 'curly', 'short', 'hood'];
   for (let i = 0; i < 5; i++) {
-    const av = makeAvatar({
+    const av = makeNpc({
       skin: npcSkins[(i + Math.floor(rng() * 4)) % npcSkins.length],
       shirt: npcShirts[(i + Math.floor(rng() * 6)) % npcShirts.length],
       pants: '#2b2f3a',
@@ -772,12 +808,7 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
       h.position.x = ((((u.baseX + t * u.speed + 40) % 80) + 80) % 80) - 40;
       // gait phase = distance travelled, matching the story actors
       u.av.update(t, 'walk', u.phase * 3 + t * Math.abs(u.speed), false, 1);
-      if (camPos && u.av.setBackView) {
-        const dx = camPos.x - h.position.x, dz = camPos.z - h.position.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const back = (Math.sin(h.rotation.y) * dx + Math.cos(h.rotation.y) * dz) / len < -0.25;
-        if (u.back !== back) { u.back = back; u.av.setBackView(back); }
-      }
+      if (camPos) u.av.faceCamera(camPos, h);
     }
     trees.forEach((g, i) => {
       g.rotation.z = Math.sin(t * 1.2 + i * 1.7) * 0.02;
@@ -800,5 +831,6 @@ export function buildTown(scene, seed = 7, theme = 'plaza', preset = {}, envOpts
     }
   }
 
-  return { root, props, structures, resetProps, update, setEnv, setBuildingScale, roof: RH };
+  const lampPoints = [[-5.2, 2.6], [5.2, 3.4], [-11.5, -7.5], [11.5, -7.5]].map(([x, z]) => ({ pos: [x + 0.8, 4.0, z], col: '#ffd9a0' }));
+  return { root, props, structures, resetProps, update, setEnv, setBuildingScale, roof: RH, lampPoints };
 }

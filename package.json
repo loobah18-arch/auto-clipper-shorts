@@ -3,15 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Blocky story shorts, rendered on a free cloud runner.",
+  "description": "Automated painted-cartoon crime Shorts (Remotion), rendered on free cloud runners.",
   "scripts": {
-    "render": "node src/build.mjs auto",
-    "preview": "node src/build.mjs auto --preview",
-    "still": "node src/build.mjs auto --still",
+    "render": "node src/build_remotion.mjs prep auto",
+    "preview": "node src/build_remotion.mjs prep auto --preview",
+    "still": "node src/build_remotion.mjs still",
     "test": "node --test test/*.test.mjs"
-  },
-  "dependencies": {
-    "puppeteer": "^26.1.0",
-    "three": "^0.187.0"
   }
 }
