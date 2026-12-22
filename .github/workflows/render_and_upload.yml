@@ -225,6 +225,13 @@ jobs:
           cp wp/story.json "work/${SLUG}/story.json"
           ls -lh "$OUT"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install -q -r requirements.txt
+
       - name: Upload Short to YouTube (@woosclips)
         if: (github.event_name == 'schedule' && vars.AUTO_UPLOAD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.upload_to_youtube == true)
         env:
